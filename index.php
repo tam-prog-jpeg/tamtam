@@ -2,336 +2,981 @@
 /**
  * index.php
  * -----------------------------------------------------------------
- * Public landing page. Logged-in users are sent straight to their
- * role dashboard; visitors see the hero, About, Services (pulled
- * live from application_types), audience cards, and Contact.
+ * ZPPSU Intellectual Property Office — Public Institutional Website
+ * Official Philippine state-university / government portal inspired
+ * by IPOPHL (ipophil.gov.ph) and USWDS government typography
+ * (Merriweather + Public Sans + IBM Plex Mono).
  *
- * CUSTOMIZING THE HERO PHOTO:
- * Drop your own photo in at assets/images/hero.jpg (recommended
- * ~1200x900px, landscape). If that file doesn't exist yet, a
- * placeholder pattern is shown instead so the page never looks
- * broken — just add the file whenever you're ready, no code changes
- * needed.
+ * Section Order:
+ *  1. Dynamic Hero Announcement Carousel (`is_active = 1`)
+ *  2. e-Services Quick-Access Bar & Live Registry Counts
+ *  3. Mission, Vision, Institutional Identity & University Leadership
+ *  4. Intellectual Property Filing Services (`application_types`)
+ *  5. News, Announcements & Advisories
+ *  6. Application Process & Eligibility
+ *  7. Important Filing Guidelines & FAQs
+ *  8. Contact Office & Portal Access
  * -----------------------------------------------------------------
  */
 require_once __DIR__ . '/database.php';
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/auth.php';
+require_once __DIR__ . '/includes/public_helpers.php';
 
-// Logged-in users normally get bounced straight to their dashboard here —
-// EXCEPT when they deliberately clicked the logo/brand (sidebar or public
-// nav), which links here with ?view=home to intentionally show the public
-// landing page content without logging them out.
+// Preserve existing route rule: signed-in users go to their portal unless viewing public home explicitly
 if (is_logged_in() && !isset($_GET['view'])) {
     redirect(role_home($_SESSION['role_name']));
 }
 
-// Application types, pulled live so this section never goes stale.
-$serviceTypes = mysqli_query($conn, "SELECT type_name, description FROM application_types WHERE is_active = 1 ORDER BY type_name");
+$publicSiteCfg       = get_public_site_config($conn);
+$publicNavServices   = get_ip_service_catalog($conn);
+$heroAnnouncements   = get_published_announcements($conn, null); // ALL active published records for carousel
+$recentAnnouncements = array_slice($heroAnnouncements, 0, 5);
+$totalHeroSlides     = count($heroAnnouncements);
 
-// Published announcements for the landing page
-$landingAnnouncements = mysqli_query($conn, "
-    SELECT a.*, u.first_name, u.last_name 
-    FROM announcements a 
-    JOIN users u ON u.user_id = a.posted_by 
-    WHERE a.is_active = 1 
-    ORDER BY a.posted_at DESC 
-    LIMIT 6
-");
+$campusFallbackUrl = BASE_URL . 'assets/images/zppsu_campus_ict.jpg';
+$publicPreloadImage = ($totalHeroSlides > 0 && !empty($heroAnnouncements[0]['image_url']))
+    ? $heroAnnouncements[0]['image_url']
+    : $campusFallbackUrl;
 
-$typeIcons = [
-    'Patent' => '💡', 'Utility Model' => '⚙️', 'Industrial Design' => '🎨',
-    'Trademark' => '™️', 'Copyright' => '📖',
-];
+$publicNavActive = 'home';
+$publicPageTitle = '';
+$publicPageDesc  = 'Official Intellectual Property Office portal of Zamboanga Peninsula Polytechnic State University (ZPPSU). Submit and track patent, utility model, industrial design, trademark, and copyright filings under RA 8293.';
+
+$portalFileUrl  = is_logged_in() ? (BASE_URL . role_home($_SESSION['role_name'])) : (BASE_URL . 'register.php');
+$portalTrackUrl = is_logged_in() ? (BASE_URL . role_home($_SESSION['role_name'])) : (BASE_URL . 'login.php');
+
+require_once __DIR__ . '/includes/public_head.php';
+require_once __DIR__ . '/includes/navbar.php';
 ?>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ZPPSU Intellectual Property Office</title>
-    <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css">
-    <style>
-        .landing-section { max-width: 1080px; margin: 0 auto; padding: 64px 32px; }
-        .landing-eyebrow { font-family: var(--font-mono); letter-spacing:.08em; text-transform:uppercase; color: var(--color-primary-600); font-size:11.5px; font-weight:600; }
-        .landing-h2 { font-size: 24px; margin: 6px 0 12px; }
-        .landing-lead { color: var(--color-text-muted); font-size: 14px; max-width: 620px; line-height:1.7; }
 
-        /* ---- Hero ---- */
-        .hero { background: linear-gradient(180deg, var(--color-primary-900), var(--color-primary-700)); color:#fff; }
-        .hero-inner { max-width: 1080px; margin: 0 auto; padding: 64px 32px; display:grid; grid-template-columns: 1.1fr 1fr; gap: 40px; align-items:center; }
-        .hero-tag { font-family: var(--font-mono); letter-spacing:.08em; text-transform:uppercase; color: var(--color-gold); font-size:12px; }
-        .hero-inner h1 { font-family: var(--font-heading); font-size: 32px; line-height:1.3; margin: 12px 0 16px; color: #fff; }
-        .hero-inner p { color:#AFC2E3; font-size:14px; line-height:1.7; margin-bottom: 26px; max-width: 480px; }
-        .hero-actions { display:flex; gap:14px; }
+<main id="main-content" tabindex="-1">
 
-        .hero-image-frame {
-            position: relative; border-radius: 16px; overflow:hidden; aspect-ratio: 4/3;
-            border: 2px solid rgba(200,155,60,0.35); box-shadow: var(--shadow-md);
-        }
-        .hero-image-frame img { width:100%; height:100%; object-fit:cover; display:block; }
-        .hero-image-frame.no-image {
-            background:
-                radial-gradient(circle at 30% 20%, rgba(200,155,60,0.25), transparent 55%),
-                repeating-linear-gradient(135deg, rgba(255,255,255,0.05) 0 2px, transparent 2px 22px),
-                linear-gradient(160deg, var(--color-primary-700), var(--color-primary-900));
-            display:flex; align-items:center; justify-content:center; text-align:center; padding: 24px;
-        }
-        .hero-image-frame.no-image::after {
-            content: "Add your own photo:\A assets/images/hero.jpg";
-            white-space: pre-line;
-            color:#AFC2E3; font-size:12.5px; font-family: var(--font-mono); line-height:1.6;
-            border: 1px dashed rgba(200,155,60,0.5); padding: 18px 22px; border-radius: 10px;
-        }
+    <!-- ================================================================
+         SECTION 1 — HERO: EDITORIAL ANNOUNCEMENT HUB & CAROUSEL
+         Inspired by IPOPHL, UP.edu.ph (70/30 slider + notices board),
+         WIPO ULF primary banners, and USWDS editorial newsprint stages:
+          - Wide landscape uploads (ratio >= 1.35) -> full-bleed 16:9 banner
+          - Square/portrait uploads & 1:1 campus photo -> flush edge-to-edge
+            two-pane editorial card (zero floating sticker margins or voids)
+          - Synchronized right-hand Official Notices board for direct access
+         ================================================================ -->
+    <section
+        class="pub-hero-band"
+        id="heroAnnouncementCarousel"
+        aria-roledescription="carousel"
+        aria-label="Official Announcements and Advisories"
+        data-slide-count="<?= max(1, $totalHeroSlides) ?>"
+        data-autoplay-ms="6500"
+    >
+        <div class="pub-container">
+            <div class="pub-hero-hub <?= $totalHeroSlides === 0 ? 'is-single-col' : '' ?>">
+                <!-- Primary Left Stage (~71%): Dynamic Announcement Carousel -->
+                <div class="pub-hero-stage">
+                    <div class="pub-carousel-viewport">
+                        <div class="pub-carousel-track" id="heroCarouselTrack">
+                            <?php if ($totalHeroSlides > 0): ?>
+                                <?php foreach ($heroAnnouncements as $idx => $ann):
+                                    $annId       = (int) $ann['announcement_id'];
+                                    $hasCustom   = !empty($ann['image_url']);
+                                    $slideImgUrl = $hasCustom ? $ann['image_url'] : $campusFallbackUrl;
+                                    $slideRel    = $hasCustom ? (string) $ann['image_path'] : 'assets/images/zppsu_campus_ict.jpg';
+                                    [$imgW, $imgH] = public_image_dimensions($slideRel, 1024, 1024);
+                                    $imgRatio    = $imgW / max(1, $imgH);
+                                    $isWideBleed = $hasCustom && ($imgRatio >= 1.35);
+                                    $isPortrait  = $hasCustom && ($imgRatio < 0.85);
+                                    $slideAlt    = $hasCustom
+                                        ? ('Announcement image: ' . $ann['title'])
+                                        : 'Information and Communication Technology Building at Zamboanga Peninsula Polytechnic State University';
+                                    $excerpt     = announcement_excerpt((string) $ann['content'], 185);
+                                    $isFirst     = ($idx === 0);
+                                    $headingTag  = $isFirst ? 'h1' : 'h2';
+                                    $pubDateIso  = date('Y-m-d', strtotime((string) $ann['posted_at']));
+                                    $pubDateFmt  = format_date($ann['posted_at'], 'F d, Y');
+                                    $slideClass  = $isWideBleed
+                                        ? 'is-wide-bleed has-uploaded-img'
+                                        : ('is-framed-slide ' . ($hasCustom ? 'has-uploaded-img' : 'is-campus-backdrop'));
+                                ?>
+                                    <article
+                                        class="pub-carousel-slide <?= $isFirst ? 'is-active' : '' ?> <?= $slideClass ?>"
+                                        role="group"
+                                        aria-roledescription="slide"
+                                        aria-label="Slide <?= $idx + 1 ?> of <?= $totalHeroSlides ?>: <?= clean($ann['title']) ?>"
+                                        aria-hidden="<?= $isFirst ? 'false' : 'true' ?>"
+                                        data-slide-index="<?= $idx ?>"
+                                        data-announcement-id="<?= $annId ?>"
+                                    >
+                                        <?php if ($isWideBleed): ?>
+                                            <!-- Wide landscape uploaded photo: crisp full-bleed 16:9 stage -->
+                                            <img
+                                                src="<?= clean($slideImgUrl) ?>"
+                                                alt="<?= clean($slideAlt) ?>"
+                                                width="<?= $imgW ?>"
+                                                height="<?= $imgH ?>"
+                                                class="pub-slide-img"
+                                                <?= $isFirst ? 'fetchpriority="high" loading="eager"' : 'loading="lazy"' ?>
+                                                decoding="async"
+                                            >
+                                            <div class="pub-slide-scrim" aria-hidden="true"></div>
 
-        /* ---- Audience cards ---- */
-        .audience-grid { display:grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 28px; }
-        .audience-card { background:#fff; border:1px solid var(--color-border); border-radius: var(--radius); padding: 24px; box-shadow: var(--shadow-sm); }
-        .audience-card .emoji { font-size: 26px; margin-bottom: 10px; display:block; }
-        .audience-card h3 { font-size: 15.5px; margin-bottom: 6px; }
-        .audience-card p { color: var(--color-text-muted); font-size: 12.5px; line-height:1.6; margin-bottom: 14px; }
+                                            <div class="pub-slide-overlay-copy">
+                                                <div class="pub-slide-meta">
+                                                    <span class="pub-slide-cat"><?= clean($ann['category']) ?></span>
+                                                    <time class="pub-slide-date" datetime="<?= clean($pubDateIso) ?>"><?= clean($pubDateFmt) ?></time>
+                                                </div>
 
-        /* ---- Services ---- */
-        .services-grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-top: 26px; }
-        .service-card { border:1px solid var(--color-border); border-radius: var(--radius); padding: 20px; background:#fff; }
-        .service-card .emoji { font-size:22px; }
-        .service-card h4 { font-size:14px; margin: 8px 0 4px; }
-        .service-card p { font-size:12px; color:var(--color-text-muted); line-height:1.6; }
+                                                <<?= $headingTag ?> class="pub-hero-title"><?= clean($ann['title']) ?></<?= $headingTag ?>>
 
-        /* ---- Steps ---- */
-        .steps-grid { display:grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 26px; }
+                                                <?php if ($excerpt !== ''): ?>
+                                                    <p class="pub-hero-summary"><?= clean($excerpt) ?></p>
+                                                <?php endif; ?>
 
-        /* ---- Announcements ---- */
-        .announcements-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px; margin-top: 28px; }
-        .announcement-card {
-            border: 1px solid var(--color-border);
-            border-radius: var(--radius-lg);
-            background: #fff;
-            overflow: hidden;
-            display: flex;
-            flex-direction: column;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
-            transition: transform 0.2s ease, box-shadow 0.2s ease;
-        }
-        .announcement-card:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 8px 16px rgba(0,0,0,0.08);
-        }
-        .announcement-img-wrap {
-            width: 100%;
-            height: 200px;
-            background: #f1f5f9;
-            overflow: hidden;
-            position: relative;
-        }
-        .announcement-img {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-            display: block;
-        }
-        .announcement-body {
-            padding: 22px;
-            display: flex;
-            flex-direction: column;
-            flex: 1;
-        }
-        .announcement-meta {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            font-size: 12px;
-            color: var(--color-text-muted);
-            margin-bottom: 8px;
-        }
-        .announcement-title {
-            font-size: 17px;
-            font-weight: 700;
-            color: var(--color-text);
-            margin: 0 0 10px;
-            line-height: 1.4;
-        }
-        .announcement-text {
-            font-size: 13px;
-            color: var(--color-text-muted);
-            line-height: 1.6;
-            margin: 0;
-            flex: 1;
-        }
+                                                <div class="pub-hero-actions">
+                                                    <a href="<?= BASE_URL ?>announcement.php?id=<?= $annId ?>" class="pub-btn pub-btn-hero-light">
+                                                        <span>Read More</span>
+                                                        <i data-lucide="arrow-right" aria-hidden="true"></i>
+                                                    </a>
+                                                    <a href="<?= BASE_URL ?>announcements.php" class="pub-btn pub-btn-hero-ghost">
+                                                        <span>All Announcements</span>
+                                                    </a>
+                                                </div>
+                                            </div>
+                                        <?php else: ?>
+                                            <!-- Square/portrait upload or 1:1 campus photo: flush two-pane newsroom card -->
+                                            <div class="pub-slide-split">
+                                                <div class="pub-slide-media-pane <?= $isPortrait ? 'is-contain' : '' ?>">
+                                                    <img
+                                                        src="<?= clean($slideImgUrl) ?>"
+                                                        alt="<?= clean($slideAlt) ?>"
+                                                        width="<?= $imgW ?>"
+                                                        height="<?= $imgH ?>"
+                                                        class="pub-slide-split-img"
+                                                        <?= $isFirst ? 'fetchpriority="high" loading="eager"' : 'loading="lazy"' ?>
+                                                        decoding="async"
+                                                    >
+                                                    <?php if (!$hasCustom): ?>
+                                                        <span class="pub-media-credit">ZPPSU ICT Building &middot; Main Campus</span>
+                                                    <?php endif; ?>
+                                                </div>
 
-        /* ---- Contact ---- */
-        .contact-section { background: var(--color-bg); }
-        .contact-grid { display:grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 20px; }
-        .contact-item { background:#fff; border:1px solid var(--color-border); border-radius: var(--radius); padding:18px; }
-        .contact-item .label { font-size:11.5px; color:var(--color-text-muted); text-transform:uppercase; letter-spacing:.05em; }
-        .contact-item .value { font-size:14px; font-weight:600; color:var(--color-primary-900); margin-top:4px; }
+                                                <div class="pub-slide-text-pane">
+                                                    <div class="pub-slide-office-tag">
+                                                        <span>ZPPSU-IPO &middot; Ref. ANN-<?= sprintf('%04d', $annId) ?></span>
+                                                    </div>
 
-        @media (max-width: 860px) {
-            .hero-inner { grid-template-columns: 1fr; }
-            .audience-grid, .steps-grid, .contact-grid { grid-template-columns: 1fr; }
-        }
-    </style>
-</head>
-<body style="margin:0;">
-    <?php require_once __DIR__ . '/includes/navbar.php'; ?>
+                                                    <div class="pub-slide-meta is-light">
+                                                        <span class="pub-tag"><?= clean($ann['category']) ?></span>
+                                                        <time datetime="<?= clean($pubDateIso) ?>"><?= clean($pubDateFmt) ?></time>
+                                                    </div>
 
-    <!-- ================= HERO ================= -->
-    <section class="hero">
-        <div class="hero-inner">
-            <div>
-                <span class="hero-tag">Zamboanga Peninsula Polytechnic State University</span>
-                <h1>Protecting the University's Intellectual Property, from idea to registration.</h1>
-                <p>Submit patents, trademarks, copyrights, industrial designs, and utility models — and track every step of the review process online, from your first draft to final approval.</p>
-                <div class="hero-actions">
-                    <a href="<?= BASE_URL ?>register.php" class="btn btn-primary">Get Started</a>
-                    <a href="<?= BASE_URL ?>login.php" class="btn btn-outline" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.3);">Log In</a>
+                                                    <<?= $headingTag ?> class="pub-hero-title is-dark"><?= clean($ann['title']) ?></<?= $headingTag ?>>
+
+                                                    <?php if ($excerpt !== ''): ?>
+                                                        <p class="pub-hero-summary is-dark"><?= clean($excerpt) ?></p>
+                                                    <?php endif; ?>
+
+                                                    <div class="pub-slide-author">
+                                                        <i data-lucide="building-2" aria-hidden="true"></i>
+                                                        <span>Issued by <?= clean($ann['author_name']) ?></span>
+                                                    </div>
+
+                                                    <div class="pub-hero-actions">
+                                                        <a href="<?= BASE_URL ?>announcement.php?id=<?= $annId ?>" class="pub-btn pub-btn-primary">
+                                                            <span>Read Full Notice</span>
+                                                            <i data-lucide="arrow-right" aria-hidden="true"></i>
+                                                        </a>
+                                                        <a href="<?= BASE_URL ?>announcements.php" class="pub-btn pub-btn-outline">
+                                                            <span>All Notices</span>
+                                                        </a>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        <?php endif; ?>
+                                    </article>
+                                <?php endforeach; ?>
+                            <?php else: ?>
+                                <!-- Graceful fallback slide when 0 active announcements exist -->
+                                <article
+                                    class="pub-carousel-slide is-active is-framed-slide is-campus-backdrop"
+                                    role="group"
+                                    aria-roledescription="slide"
+                                    aria-label="Official institutional portal banner"
+                                    aria-hidden="false"
+                                    data-slide-index="0"
+                                >
+                                    <div class="pub-slide-split">
+                                        <div class="pub-slide-media-pane">
+                                            <img
+                                                src="<?= clean($campusFallbackUrl) ?>"
+                                                alt="Information and Communication Technology Building at Zamboanga Peninsula Polytechnic State University"
+                                                width="1024"
+                                                height="1024"
+                                                class="pub-slide-split-img"
+                                                fetchpriority="high"
+                                                loading="eager"
+                                                decoding="async"
+                                            >
+                                            <span class="pub-media-credit">ZPPSU ICT Building &middot; Main Campus</span>
+                                        </div>
+                                        <div class="pub-slide-text-pane">
+                                            <div class="pub-slide-office-tag"><span>Republic Act No. 8293 &middot; Official Portal</span></div>
+                                            <h1 class="pub-hero-title is-dark">ZPPSU Intellectual Property Office</h1>
+                                            <p class="pub-hero-summary is-dark">
+                                                Official online filing, screening, and technical examination registry for
+                                                Zamboanga Peninsula Polytechnic State University inventors, authors, and researchers.
+                                            </p>
+                                            <div class="pub-hero-actions">
+                                                <a href="<?= $portalFileUrl ?>" class="pub-btn pub-btn-primary">
+                                                    <span>File Application</span>
+                                                    <i data-lucide="arrow-right" aria-hidden="true"></i>
+                                                </a>
+                                                <a href="<?= BASE_URL ?>services.php" class="pub-btn pub-btn-outline">
+                                                    <span>Browse Services</span>
+                                                </a>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </article>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+
+                    <?php if ($totalHeroSlides > 1): ?>
+                        <!-- Integrated Institutional Control Bar (always visible, never stranded at screen edge) -->
+                        <div class="pub-stage-bar" role="group" aria-label="Carousel slide controls">
+                            <div class="pub-stage-bar-left">
+                                <button type="button" class="pub-stage-btn" id="heroPrevBtn" aria-label="Previous announcement slide">
+                                    <i data-lucide="chevron-left" aria-hidden="true"></i>
+                                </button>
+                                <button type="button" class="pub-stage-btn" id="heroNextBtn" aria-label="Next announcement slide">
+                                    <i data-lucide="chevron-right" aria-hidden="true"></i>
+                                </button>
+                                <button
+                                    type="button"
+                                    class="pub-stage-btn"
+                                    id="heroPauseBtn"
+                                    aria-pressed="false"
+                                    aria-label="Pause automatic announcement rotation"
+                                    title="Pause auto-rotation"
+                                >
+                                    <span data-icon-pause style="display:inline-flex;align-items:center;"><i data-lucide="pause" aria-hidden="true"></i></span>
+                                    <span data-icon-play hidden style="display:inline-flex;align-items:center;"><i data-lucide="play" aria-hidden="true"></i></span>
+                                </button>
+                                <span class="pub-stage-counter" id="heroSlideCounter">01 / <?= sprintf('%02d', $totalHeroSlides) ?></span>
+                            </div>
+
+                            <div class="pub-carousel-dots" id="heroCarouselDots" role="tablist" aria-label="Select announcement slide">
+                                <?php foreach ($heroAnnouncements as $idx => $ann): ?>
+                                    <button
+                                        type="button"
+                                        class="pub-carousel-dot <?= $idx === 0 ? 'is-active' : '' ?>"
+                                        role="tab"
+                                        aria-selected="<?= $idx === 0 ? 'true' : 'false' ?>"
+                                        aria-label="Go to slide <?= $idx + 1 ?>: <?= clean(mb_strimwidth($ann['title'], 0, 50, '…')) ?>"
+                                        data-slide-to="<?= $idx ?>"
+                                    ></button>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+                    <?php endif; ?>
+                </div>
+
+                <?php if ($totalHeroSlides > 0): ?>
+                    <!-- Right Rail (~29%): Fixed Official Notices & Advisories Bulletin Board (UP.edu.ph / IPOPHL pattern) -->
+                    <aside class="pub-hero-bulletin" aria-label="Official notices index">
+                        <div class="pub-bulletin-head">
+                            <span class="pub-bulletin-title">
+                                <i data-lucide="newspaper" aria-hidden="true"></i>
+                                <span>Official Notices</span>
+                            </span>
+                            <span class="pub-bulletin-count"><?= $totalHeroSlides ?> Published</span>
+                        </div>
+
+                        <ol class="pub-bulletin-list">
+                            <?php foreach ($heroAnnouncements as $idx => $ann): ?>
+                                <li>
+                                    <button
+                                        type="button"
+                                        class="pub-bulletin-btn <?= $idx === 0 ? 'is-active' : '' ?>"
+                                        data-slide-to="<?= $idx ?>"
+                                        aria-current="<?= $idx === 0 ? 'true' : 'false' ?>"
+                                    >
+                                        <span class="pub-bulletin-idx"><?= sprintf('%02d', $idx + 1) ?></span>
+                                        <span class="pub-bulletin-copy">
+                                            <span class="pub-bulletin-meta">
+                                                <?= clean($ann['category']) ?> &middot; <?= clean(format_date($ann['posted_at'], 'M d, Y')) ?>
+                                            </span>
+                                            <strong class="pub-bulletin-name"><?= clean($ann['title']) ?></strong>
+                                        </span>
+                                    </button>
+                                </li>
+                            <?php endforeach; ?>
+                        </ol>
+
+                        <div class="pub-bulletin-foot">
+                            <a href="<?= BASE_URL ?>announcements.php" class="pub-text-action pub-text-action-sm">
+                                <span>View All Announcements</span>
+                                <i data-lucide="arrow-right" aria-hidden="true"></i>
+                            </a>
+                            <a href="<?= $portalFileUrl ?>" class="pub-bulletin-portal-link">
+                                <span><?= is_logged_in() ? 'Open Portal' : 'File Application' ?></span>
+                            </a>
+                        </div>
+                    </aside>
+                <?php endif; ?>
+            </div>
+        </div>
+
+        <div class="pub-sr-only" id="heroCarouselStatus" aria-live="polite" aria-atomic="true"></div>
+    </section>
+
+    <!-- ================================================================
+         SECTION 2 — e-SERVICES QUICK-ACCESS BAR & LIVE REGISTRY COUNTS
+         ================================================================ -->
+    <section class="pub-quickbar" id="quick-access" aria-label="Quick portal services and registry overview">
+        <div class="pub-container">
+            <div class="pub-quickbar-grid">
+                <a href="<?= $portalFileUrl ?>" class="pub-quick-item">
+                    <span class="pub-icon-flat" aria-hidden="true"><i data-lucide="file-text"></i></span>
+                    <span>
+                        <strong>File an IP Application</strong>
+                        <small>Register &amp; submit PDF disclosures</small>
+                    </span>
+                    <i data-lucide="chevron-right" class="pub-quick-go" aria-hidden="true"></i>
+                </a>
+                <a href="<?= $portalTrackUrl ?>" class="pub-quick-item">
+                    <span class="pub-icon-flat" aria-hidden="true"><i data-lucide="search"></i></span>
+                    <span>
+                        <strong>Application Tracking</strong>
+                        <small>Sign in to monitor <?= date('Y') ?>-NNN status</small>
+                    </span>
+                    <i data-lucide="chevron-right" class="pub-quick-go" aria-hidden="true"></i>
+                </a>
+                <a href="<?= BASE_URL ?>services.php" class="pub-quick-item">
+                    <span class="pub-icon-flat" aria-hidden="true"><i data-lucide="library"></i></span>
+                    <span>
+                        <strong>IP Protection Categories</strong>
+                        <small><?= (int) $publicSiteCfg['stat_categories'] ?> active statutory filing tracks</small>
+                    </span>
+                    <i data-lucide="chevron-right" class="pub-quick-go" aria-hidden="true"></i>
+                </a>
+                <a href="<?= BASE_URL ?>announcements.php" class="pub-quick-item">
+                    <span class="pub-icon-flat" aria-hidden="true"><i data-lucide="newspaper"></i></span>
+                    <span>
+                        <strong>Advisories &amp; Notices</strong>
+                        <small><?= (int) $publicSiteCfg['stat_announcements'] ?> active public issuance<?= $publicSiteCfg['stat_announcements'] === 1 ? '' : 's' ?></small>
+                    </span>
+                    <i data-lucide="chevron-right" class="pub-quick-go" aria-hidden="true"></i>
+                </a>
+            </div>
+        </div>
+        <div class="pub-metrics-band">
+            <div class="pub-container">
+                <dl class="pub-metrics-strip is-compact" aria-label="Live institutional registry statistics">
+                    <div class="pub-metric">
+                        <dd class="pub-metric-val"><?= number_format($publicSiteCfg['stat_total_apps']) ?></dd>
+                        <dt class="pub-metric-lbl">Recorded IP Applications</dt>
+                    </div>
+                    <div class="pub-metric">
+                        <dd class="pub-metric-val"><?= number_format($publicSiteCfg['stat_approved_apps']) ?></dd>
+                        <dt class="pub-metric-lbl">Approved &amp; Registered Works</dt>
+                    </div>
+                    <div class="pub-metric">
+                        <dd class="pub-metric-val"><?= number_format($publicSiteCfg['stat_categories']) ?></dd>
+                        <dt class="pub-metric-lbl">Active IP Service Categories</dt>
+                    </div>
+                    <div class="pub-metric">
+                        <dd class="pub-metric-val"><?= number_format($publicSiteCfg['stat_colleges']) ?></dd>
+                        <dt class="pub-metric-lbl">Colleges &amp; Offices Served</dt>
+                    </div>
+                </dl>
+            </div>
+        </div>
+    </section>
+
+    <!-- ================================================================
+         SECTION 3 — MISSION, VISION, INSTITUTIONAL OVERVIEW & LEADERSHIP
+         Prominent Mission & Vision statements directly in Section 3,
+         paired with exact-proportion 1:1 ZPPSU ICT Building photo and
+         exact-proportion 3:2 University President Dr. Nelson P. Cabral graphic.
+         ================================================================ -->
+    <section class="pub-section pub-bg-white" id="mission-vision" aria-labelledby="mvHeading">
+        <div class="pub-container" id="about">
+            <div class="pub-section-head">
+                <div>
+                    <span class="pub-eyebrow">Mission &amp; Vision</span>
+                    <h2 id="mvHeading" class="pub-h2">Institutional Mandate, Mission &amp; Vision</h2>
+                    <p class="pub-lead">
+                        Official guiding statements of the Zamboanga Peninsula Polytechnic State University
+                        Intellectual Property Office under Republic Act No. 8293.
+                    </p>
+                </div>
+                <a href="<?= BASE_URL ?>about.php" class="pub-link-more">
+                    <span>Read Full About Page</span>
+                    <i data-lucide="arrow-right" aria-hidden="true"></i>
+                </a>
+            </div>
+
+            <!-- Primary Mission & Vision Panels -->
+            <div class="pub-mv-cards">
+                <article class="pub-mv-card">
+                    <div class="pub-mv-card-head">
+                        <span class="pub-icon-flat" aria-hidden="true"><i data-lucide="landmark"></i></span>
+                        <h3>Our Mission</h3>
+                    </div>
+                    <p>
+                        To safeguard and promote the intellectual creations of ZPPSU students, faculty, and staff
+                        through efficient, transparent, and accessible digital IP registration services.
+                    </p>
+                </article>
+                <article class="pub-mv-card">
+                    <div class="pub-mv-card-head">
+                        <span class="pub-icon-flat" aria-hidden="true"><i data-lucide="eye"></i></span>
+                        <h3>Our Vision</h3>
+                    </div>
+                    <p>
+                        A polytechnic state university where every research breakthrough, engineering prototype,
+                        and original work is protected, valued, and ready for real-world impact.
+                    </p>
+                </article>
+            </div>
+
+            <!-- Static Institutional Campus Overview (1:1 true proportion — zero cropping) -->
+            <div class="pub-campus-banner">
+                <figure class="pub-campus-media">
+                    <img
+                        src="<?= BASE_URL ?>assets/images/zppsu_campus_ict.jpg"
+                        alt="Information and Communication Technology Building facade at Zamboanga Peninsula Polytechnic State University, Baliwasan, Zamboanga City"
+                        width="1024"
+                        height="1024"
+                        loading="lazy"
+                        decoding="async"
+                    >
+                    <figcaption>
+                        <span>ZPPSU Main Campus &middot; Information &amp; Communication Technology Building, R.T. Lim Blvd., Zamboanga City</span>
+                    </figcaption>
+                </figure>
+
+                <div class="pub-campus-copy">
+                    <img
+                        src="<?= BASE_URL ?>assets/images/zppsu_wordmark.png"
+                        alt="Zamboanga Peninsula Polytechnic State University"
+                        width="268"
+                        height="75"
+                        class="pub-campus-wordmark"
+                        loading="lazy"
+                        decoding="async"
+                    >
+                    <h3 class="pub-h3-serif">One Institutional Registry for University Innovation</h3>
+                    <p class="pub-prose">
+                        The <strong>ZPPSU Intellectual Property Office (ZPPSU-IPO)</strong> serves as the university's
+                        central digital registry for receiving invention disclosures, verifying applicant credentials,
+                        coordinating technical evaluation, and maintaining official institutional records pursuant to
+                        the Intellectual Property Code of the Philippines (<strong>RA 8293</strong>).
+                    </p>
+                    <div class="pub-func-block">
+                        <h4 class="pub-mini-heading">
+                            <i data-lucide="list-checks" aria-hidden="true"></i>
+                            <span>Core Functions</span>
+                        </h4>
+                        <ul class="pub-check-list">
+                            <li>Intake screening of standardized PDF disclosures and applicant account verification</li>
+                            <li>Routing screened dockets to verified Technical Evaluators with workload transparency</li>
+                            <li>Sequential tracking code issuance (<code><?= date('Y') ?>-NNN</code>) and timestamped audit trail</li>
+                            <li>Official registry recording and printable registration certificate upon approval</li>
+                        </ul>
+                    </div>
+                    <div class="pub-btn-row">
+                        <a href="<?= BASE_URL ?>about.php#units" class="pub-btn pub-btn-outline pub-btn-sm">
+                            <span><?= (int) $publicSiteCfg['stat_colleges'] ?> Colleges &amp; Offices Served</span>
+                        </a>
+                        <a href="<?= $portalFileUrl ?>" class="pub-btn pub-btn-primary pub-btn-sm">
+                            <span>Create Applicant Account</span>
+                            <i data-lucide="arrow-right" aria-hidden="true"></i>
+                        </a>
+                    </div>
                 </div>
             </div>
-            <div class="hero-image-frame" id="heroFrame">
-                <img src="<?= BASE_URL ?>assets/images/hero.jpg" alt="ZPPSU Intellectual Property Office"
-                     onerror="this.remove(); document.getElementById('heroFrame').classList.add('no-image');">
-            </div>
-        </div>
-    </section>
 
-    <!-- ================= ABOUT ================= -->
-    <section class="landing-section" id="about">
-        <span class="landing-eyebrow">About the Office</span>
-        <h2 class="landing-h2">A single home for every IP application at ZPPSU</h2>
-        <p class="landing-lead">The Intellectual Property Office manages the university's inventions, creative works, and brand assets — from first submission through verification, evaluation, and final approval — so researchers, faculty, and students always know exactly where their application stands.</p>
-
-        <div id="mission" class="audience-grid" style="grid-template-columns:1fr 1fr;margin-top:24px;">
-            <div class="audience-card">
-                <span class="emoji">🎯</span>
-                <h3>Our Mission</h3>
-                <p>To safeguard and promote the intellectual creations of the ZPPSU community through efficient, transparent, and accessible IP registration services.</p>
-            </div>
-            <div class="audience-card">
-                <span class="emoji">🔭</span>
-                <h3>Our Vision</h3>
-                <p>A university where every innovation, from classroom research to campus-wide inventions, is protected, valued, and given the chance to grow.</p>
-            </div>
-        </div>
-    </section>
-
-    <!-- ================= AUDIENCE CARDS ================= -->
-    <section class="landing-section" style="padding-top:0;">
-        <span class="landing-eyebrow">Who This Is For</span>
-        <h2 class="landing-h2">Built for every kind of applicant</h2>
-        <div class="audience-grid">
-            <div class="audience-card">
-                <span class="emoji">🎓</span>
-                <h3>Students &amp; Researchers</h3>
-                <p>Filing a thesis invention, a design, or a creative work? Track it from submission to approval without the paperwork runaround.</p>
-                <a href="<?= BASE_URL ?>register.php" class="btn btn-outline btn-sm">Register as Student</a>
-            </div>
-            <div class="audience-card">
-                <span class="emoji">🧑‍🏫</span>
-                <h3>Faculty &amp; Staff</h3>
-                <p>Protect research outputs, teaching materials, and institutional projects with a clear, auditable review process.</p>
-                <a href="<?= BASE_URL ?>register.php" class="btn btn-outline btn-sm">Register as Faculty</a>
-            </div>
-            <div class="audience-card">
-                <span class="emoji">🚀</span>
-                <h3>External Innovators</h3>
-                <p>Partnering with ZPPSU on a project or venture? Submit and monitor your application alongside university-based applicants.</p>
-                <a href="<?= BASE_URL ?>register.php" class="btn btn-outline btn-sm">Register as External</a>
-            </div>
-        </div>
-    </section>
-
-    <!-- ================= SERVICES (live from DB) ================= -->
-    <section class="landing-section" id="services" style="padding-top:0;">
-        <span class="landing-eyebrow">Services</span>
-        <h2 class="landing-h2">What you can register</h2>
-        <p class="landing-lead">Every application type below goes through the same transparent pipeline: verification by IPO staff, evaluation by a subject examiner, and final approval by the office head.</p>
-
-        <div class="services-grid">
-            <?php if (mysqli_num_rows($serviceTypes) === 0): ?>
-                <p style="color:var(--color-text-muted);font-size:13px;">Application types will appear here once configured by the Administrator.</p>
-            <?php else: while ($t = mysqli_fetch_assoc($serviceTypes)): ?>
-                <div class="service-card">
-                    <span class="emoji"><?= $typeIcons[$t['type_name']] ?? '📄' ?></span>
-                    <h4><?= clean($t['type_name']) ?></h4>
-                    <p><?= clean($t['description'] ?: 'File and track this application type online.') ?></p>
+            <!-- Message from the University President (exact 3:2 ratio 1024x682 — uncropped) -->
+            <div class="pub-leadership-band">
+                <div class="pub-leadership-text">
+                    <div class="pub-kicker-plain">Office of the University President</div>
+                    <h3 class="pub-h3-serif">University Leadership Statement</h3>
+                    <blockquote class="pub-blockquote">
+                        <p>
+                            &ldquo;At Zamboanga Peninsula Polytechnic State University, our mission is to empower
+                            individuals to pursue knowledge, embrace diversity, and make a positive impact in the world.
+                            As we navigate the ever-evolving landscape of higher education, we remain steadfast in our
+                            commitment to excellence, innovation, and inclusivity. <strong>Un Sagwan, Un Layag</strong>.&rdquo;
+                        </p>
+                        <cite>&mdash; Dr. Nelson P. Cabral, University President</cite>
+                    </blockquote>
                 </div>
-            <?php endwhile; endif; ?>
+
+                <figure class="pub-leadership-figure">
+                    <div class="pub-leadership-frame">
+                        <img
+                            src="<?= BASE_URL ?>assets/images/zppsu_president_cabral.jpg"
+                            alt="Official quote graphic of ZPPSU University President Dr. Nelson P. Cabral stating the university mission: Un Sagwan, Un Layag."
+                            width="1024"
+                            height="682"
+                            loading="lazy"
+                            decoding="async"
+                        >
+                    </div>
+                    <figcaption class="pub-leadership-caption">
+                        <span><strong>Dr. Nelson P. Cabral</strong> &middot; University President</span>
+                        <span class="pub-leadership-motto">Un Sagwan, Un Layag</span>
+                    </figcaption>
+                </figure>
+            </div>
         </div>
     </section>
 
-    <!-- ================= HOW IT WORKS ================= -->
-    <section class="landing-section" style="padding-top:0;">
-        <span class="landing-eyebrow">Process</span>
-        <h2 class="landing-h2">From submission to approval</h2>
-        <div class="steps-grid">
-            <div class="card"><div class="card-body">
-                <h3 style="font-size:15px;">1. Submit</h3>
-                <p style="color:var(--color-text-muted);font-size:13px;">Create an account and file your IP application with supporting documents.</p>
-            </div></div>
-            <div class="card"><div class="card-body">
-                <h3 style="font-size:15px;">2. Track</h3>
-                <p style="color:var(--color-text-muted);font-size:13px;">Follow your application through verification, evaluation, and final approval.</p>
-            </div></div>
-            <div class="card"><div class="card-body">
-                <h3 style="font-size:15px;">3. Get Approved</h3>
-                <p style="color:var(--color-text-muted);font-size:13px;">Receive notifications at every stage and download your approval once granted.</p>
-            </div></div>
-        </div>
-    </section>
+    <!-- ================================================================
+         SECTION 4 — SERVICES DIRECTORY (LIVE `application_types`)
+         ================================================================ -->
+    <section class="pub-section pub-bg-paper" id="services" aria-labelledby="servicesHeading">
+        <div class="pub-container">
+            <div class="pub-section-head">
+                <div>
+                    <span class="pub-eyebrow">IP Services Directory</span>
+                    <h2 id="servicesHeading" class="pub-h2">Intellectual Property Filing Services</h2>
+                    <p class="pub-lead">
+                        Select an active registration category below to review eligibility, disclosure form fields,
+                        and required PDF documentation before starting your application.
+                    </p>
+                </div>
+                <a href="<?= BASE_URL ?>services.php" class="pub-link-more">
+                    <span>View All Services &amp; Guides</span>
+                    <i data-lucide="arrow-right" aria-hidden="true"></i>
+                </a>
+            </div>
 
-    <!-- ================= ANNOUNCEMENTS & CAMPUS BROADCASTS ================= -->
-    <section class="landing-section" id="announcements" style="background:#f8fafc;border-top:1px solid var(--color-border);border-bottom:1px solid var(--color-border);max-width:100%;padding:64px 32px;">
-        <div style="max-width:1080px;margin:0 auto;">
-            <span class="landing-eyebrow">Campus Broadcasts</span>
-            <h2 class="landing-h2">Latest Announcements &amp; Updates</h2>
-            <p class="landing-lead">Stay informed about university intellectual property workshops, filing deadlines, policy advisories, and commercialization programs.</p>
-
-            <?php if (mysqli_num_rows($landingAnnouncements) === 0): ?>
-                <div style="background:#fff;border:1px dashed var(--color-border);border-radius:var(--radius-lg);padding:36px;text-align:center;margin-top:24px;">
-                    <p style="color:var(--color-text-muted);font-size:14px;margin:0;">No official announcements have been published at this time. Check back soon for university IP notices.</p>
+            <?php if (empty($publicNavServices)): ?>
+                <div class="pub-empty-box">
+                    <i data-lucide="folder" aria-hidden="true"></i>
+                    <p>No active intellectual property service categories are configured yet.</p>
                 </div>
             <?php else: ?>
-                <div class="announcements-grid">
-                    <?php while ($ann = mysqli_fetch_assoc($landingAnnouncements)): ?>
-                        <article class="announcement-card">
-                            <?php if (!empty($ann['image_path'])): ?>
-                                <div class="announcement-img-wrap">
-                                    <img src="<?= BASE_URL . clean($ann['image_path']) ?>" alt="<?= clean($ann['title']) ?>" class="announcement-img">
+                <div class="pub-services-grid">
+                    <?php foreach ($publicNavServices as $svc): ?>
+                        <article class="pub-service-card">
+                            <div class="pub-service-top">
+                                <span class="pub-icon-flat" aria-hidden="true">
+                                    <i data-lucide="<?= clean($svc['icon']) ?>"></i>
+                                </span>
+                                <span class="pub-service-code"><?= clean($svc['code']) ?></span>
+                            </div>
+                            <h3 class="pub-service-title"><?= clean($svc['type_name']) ?></h3>
+                            <p class="pub-service-desc"><?= clean($svc['short_summary']) ?></p>
+
+                            <dl class="pub-service-meta">
+                                <div>
+                                    <dt>Key Requirement</dt>
+                                    <dd><?= clean($svc['requirements'] ?: 'Standardized PDF disclosure package') ?></dd>
                                 </div>
-                            <?php endif; ?>
-                            <div class="announcement-body">
-                                <div class="announcement-meta">
-                                    <span style="font-family:var(--font-mono);font-size:11.5px;color:var(--color-primary-600);font-weight:600;">
-                                        <?= format_date($ann['posted_at'], 'M d, Y') ?>
-                                    </span>
-                                    <span>&middot;</span>
-                                    <span>Posted by <?= clean($ann['first_name'] . ' ' . $ann['last_name']) ?></span>
+                                <div>
+                                    <dt>Eligible Filers</dt>
+                                    <dd>Students, Faculty &amp; Staff</dd>
                                 </div>
-                                <h3 class="announcement-title"><?= clean($ann['title']) ?></h3>
-                                <div class="announcement-text">
-                                    <?= nl2br(clean($ann['content'])) ?>
-                                </div>
+                            </dl>
+
+                            <div class="pub-service-foot">
+                                <a href="<?= BASE_URL ?>services.php?type=<?= (int) $svc['type_id'] ?>" class="pub-text-action">
+                                    <span>Learn More</span>
+                                    <i data-lucide="arrow-right" aria-hidden="true"></i>
+                                </a>
                             </div>
                         </article>
-                    <?php endwhile; ?>
+                    <?php endforeach; ?>
                 </div>
             <?php endif; ?>
         </div>
     </section>
 
-    <!-- ================= CONTACT ================= -->
-    <section class="landing-section contact-section" id="contact">
-        <span class="landing-eyebrow">Contact</span>
-        <h2 class="landing-h2">Get in touch with the IPO</h2>
-        <p class="landing-lead">Have a question before you register? Reach the office directly.</p>
-        <div class="contact-grid">
-            <div class="contact-item"><div class="label">Email</div><div class="value">ipo@zppsu.edu.ph</div></div>
-            <div class="contact-item"><div class="label">Office Hours</div><div class="value">Monday–Friday, 8:00 AM–5:00 PM</div></div>
+    <!-- ================================================================
+         SECTION 5 — NEWS, ANNOUNCEMENTS & ADVISORIES
+         Uses actual published `announcements` records & uploaded images.
+         ================================================================ -->
+    <section class="pub-section pub-bg-white" id="announcements" aria-labelledby="newsHeading">
+        <div class="pub-container">
+            <div class="pub-section-head">
+                <div>
+                    <span class="pub-eyebrow">Public Issuances</span>
+                    <h2 id="newsHeading" class="pub-h2">News, Announcements &amp; Advisories</h2>
+                    <p class="pub-lead">
+                        Official broadcasts, filing schedules, workshops, and policy notices published by the
+                        ZPPSU Intellectual Property Office.
+                    </p>
+                </div>
+                <a href="<?= BASE_URL ?>announcements.php" class="pub-link-more">
+                    <span>View All Announcements (<?= $totalHeroSlides ?>)</span>
+                    <i data-lucide="arrow-right" aria-hidden="true"></i>
+                </a>
+            </div>
+
+            <?php if (empty($recentAnnouncements)): ?>
+                <div class="pub-empty-box">
+                    <i data-lucide="newspaper" aria-hidden="true"></i>
+                    <p>No active announcements have been published yet. Official campus notices will appear here automatically once published.</p>
+                </div>
+            <?php else:
+                $leadAnn = $recentAnnouncements[0];
+                $moreAnns = array_slice($recentAnnouncements, 1);
+            ?>
+                <div class="pub-news-layout <?= empty($moreAnns) ? 'is-single' : '' ?>">
+                    <!-- Featured / Latest Announcement -->
+                    <article class="pub-news-lead">
+                        <a href="<?= BASE_URL ?>announcement.php?id=<?= (int) $leadAnn['announcement_id'] ?>" class="pub-news-media-link" aria-label="Read full announcement: <?= clean($leadAnn['title']) ?>">
+                            <?php if (!empty($leadAnn['image_url'])):
+                                [$lw, $lh] = public_image_dimensions($leadAnn['image_path'], 900, 600);
+                            ?>
+                                <img
+                                    src="<?= clean($leadAnn['image_url']) ?>"
+                                    alt="<?= clean($leadAnn['title']) ?>"
+                                    width="<?= $lw ?>"
+                                    height="<?= $lh ?>"
+                                    class="pub-news-img"
+                                    loading="lazy"
+                                    decoding="async"
+                                >
+                            <?php else: ?>
+                                <div class="pub-notice-plaque is-lead">
+                                    <img
+                                        src="<?= BASE_URL ?>assets/images/zppsu_ipo_logo.png"
+                                        alt=""
+                                        width="46"
+                                        height="46"
+                                        loading="lazy"
+                                        decoding="async"
+                                    >
+                                    <span class="pub-plaque-office">ZPPSU-IPO Official Issuance</span>
+                                    <span class="pub-plaque-date">REF. ANN-<?= sprintf('%04d', (int) $leadAnn['announcement_id']) ?> &middot; <?= clean(format_date($leadAnn['posted_at'], 'M d, Y')) ?></span>
+                                </div>
+                            <?php endif; ?>
+                        </a>
+                        <div class="pub-news-lead-body">
+                            <div class="pub-news-meta">
+                                <span class="pub-tag"><?= clean($leadAnn['category']) ?></span>
+                                <time datetime="<?= date('Y-m-d', strtotime((string) $leadAnn['posted_at'])) ?>">
+                                    <?= clean(format_date($leadAnn['posted_at'], 'F d, Y')) ?>
+                                </time>
+                                <span aria-hidden="true">&middot;</span>
+                                <span><?= clean($leadAnn['author_name']) ?></span>
+                            </div>
+                            <h3 class="pub-news-lead-title">
+                                <a href="<?= BASE_URL ?>announcement.php?id=<?= (int) $leadAnn['announcement_id'] ?>">
+                                    <?= clean($leadAnn['title']) ?>
+                                </a>
+                            </h3>
+                            <p class="pub-news-excerpt"><?= clean(announcement_excerpt((string) $leadAnn['content'], 260)) ?></p>
+                            <a href="<?= BASE_URL ?>announcement.php?id=<?= (int) $leadAnn['announcement_id'] ?>" class="pub-text-action">
+                                <span>Read Full Notice</span>
+                                <i data-lucide="arrow-right" aria-hidden="true"></i>
+                            </a>
+                        </div>
+                    </article>
+
+                    <?php if (!empty($moreAnns)): ?>
+                        <!-- Secondary Institutional Notice Feed -->
+                        <div class="pub-news-feed" aria-label="Earlier official announcements">
+                            <?php foreach ($moreAnns as $mAnn): ?>
+                                <article class="pub-news-row">
+                                    <a href="<?= BASE_URL ?>announcement.php?id=<?= (int) $mAnn['announcement_id'] ?>" class="pub-news-thumb" aria-label="Open announcement: <?= clean($mAnn['title']) ?>">
+                                        <?php if (!empty($mAnn['image_url'])):
+                                            [$tw, $th] = public_image_dimensions($mAnn['image_path'], 320, 240);
+                                        ?>
+                                            <img
+                                                src="<?= clean($mAnn['image_url']) ?>"
+                                                alt="<?= clean($mAnn['title']) ?>"
+                                                width="<?= $tw ?>"
+                                                height="<?= $th ?>"
+                                                loading="lazy"
+                                                decoding="async"
+                                            >
+                                        <?php else: ?>
+                                            <div class="pub-notice-plaque is-thumb">
+                                                <img src="<?= BASE_URL ?>assets/images/zppsu_ipo_logo.png" alt="" width="28" height="28" loading="lazy" decoding="async">
+                                                <span><?= clean(format_date($mAnn['posted_at'], 'M d, Y')) ?></span>
+                                            </div>
+                                        <?php endif; ?>
+                                    </a>
+                                    <div class="pub-news-row-body">
+                                        <div class="pub-news-meta">
+                                            <span class="pub-tag pub-tag-quiet"><?= clean($mAnn['category']) ?></span>
+                                            <time datetime="<?= date('Y-m-d', strtotime((string) $mAnn['posted_at'])) ?>">
+                                                <?= clean(format_date($mAnn['posted_at'], 'M d, Y')) ?>
+                                            </time>
+                                        </div>
+                                        <h3 class="pub-news-row-title">
+                                            <a href="<?= BASE_URL ?>announcement.php?id=<?= (int) $mAnn['announcement_id'] ?>">
+                                                <?= clean($mAnn['title']) ?>
+                                            </a>
+                                        </h3>
+                                        <p class="pub-news-row-excerpt"><?= clean(announcement_excerpt((string) $mAnn['content'], 115)) ?></p>
+                                        <a href="<?= BASE_URL ?>announcement.php?id=<?= (int) $mAnn['announcement_id'] ?>" class="pub-text-action pub-text-action-sm">
+                                            <span>Read More</span>
+                                            <i data-lucide="arrow-right" aria-hidden="true"></i>
+                                        </a>
+                                    </div>
+                                </article>
+                            <?php endforeach; ?>
+                        </div>
+                    <?php endif; ?>
+                </div>
+            <?php endif; ?>
         </div>
     </section>
 
-    <footer style="text-align:center;padding:24px;color:var(--color-text-muted);font-size:12px;">
-        &copy; <?= date('Y') ?> ZPPSU Intellectual Property Office. All rights reserved.
-    </footer>
-</body>
-</html>
+    <!-- ================================================================
+         SECTION 6 — NUMBERED APPLICATION PROCESS & ELIGIBILITY
+         ================================================================ -->
+    <section class="pub-section pub-bg-paper" id="process" aria-labelledby="processHeading">
+        <div class="pub-container">
+            <div class="pub-section-head">
+                <div>
+                    <h2 id="processHeading" class="pub-h2">How the Application Process Works</h2>
+                    <p class="pub-lead">
+                        From account registration to final executive approval and certificate issuance, every step is
+                        recorded with timestamped history and automated email notifications.
+                    </p>
+                </div>
+            </div>
+
+            <ol class="pub-process-list">
+                <li class="pub-process-step">
+                    <span class="pub-step-num" aria-hidden="true">01</span>
+                    <h3>Register &amp; Verify Email</h3>
+                    <p>Complete the 3-step registration form with one-time email verification (OTP), personal affiliation details, and a secure password.</p>
+                </li>
+                <li class="pub-process-step">
+                    <span class="pub-step-num" aria-hidden="true">02</span>
+                    <h3>Admin Account Approval</h3>
+                    <p>An IPO Administrator verifies your account legitimacy before sign-in access is granted. An approval email is sent automatically.</p>
+                </li>
+                <li class="pub-process-step">
+                    <span class="pub-step-num" aria-hidden="true">03</span>
+                    <h3>Submit PDF Disclosure</h3>
+                    <p>Use the 4-step online wizard to pick an IP category, answer required disclosure prompts, list co-authors, and attach required PDF files.</p>
+                </li>
+                <li class="pub-process-step">
+                    <span class="pub-step-num" aria-hidden="true">04</span>
+                    <h3>Screening &amp; Technical Review</h3>
+                    <p>IPO Staff checks completeness and assigns a Technical Evaluator. Both applicant and evaluator are notified by email once assigned.</p>
+                </li>
+                <li class="pub-process-step">
+                    <span class="pub-step-num" aria-hidden="true">05</span>
+                    <h3>Final Sign-Off &amp; Registry</h3>
+                    <p>Evaluated filings proceed to final administrative decision. Approved works lock in the official registry with a printable certificate.</p>
+                </li>
+            </ol>
+
+            <!-- Who Can Apply Directory Bar -->
+            <div class="pub-eligibility-bar" aria-label="Eligible university applicants">
+                <div class="pub-elig-item">
+                    <div class="pub-elig-head">
+                        <i data-lucide="graduation-cap" aria-hidden="true"></i>
+                        <h3>Students</h3>
+                    </div>
+                    <p>Capstone prototypes, thesis software, design studies, and original academic outputs.</p>
+                    <a href="<?= BASE_URL ?>register.php?type=Student" class="pub-text-action pub-text-action-sm">
+                        <span>Register as Student</span>
+                        <i data-lucide="arrow-right" aria-hidden="true"></i>
+                    </a>
+                </div>
+                <div class="pub-elig-item">
+                    <div class="pub-elig-head">
+                        <i data-lucide="book-text" aria-hidden="true"></i>
+                        <h3>Faculty &amp; Researchers</h3>
+                    </div>
+                    <p>Research innovations, instructional modules, inventions, and co-authored works.</p>
+                    <a href="<?= BASE_URL ?>register.php?type=Faculty" class="pub-text-action pub-text-action-sm">
+                        <span>Register as Faculty</span>
+                        <i data-lucide="arrow-right" aria-hidden="true"></i>
+                    </a>
+                </div>
+                <div class="pub-elig-item">
+                    <div class="pub-elig-head">
+                        <i data-lucide="building-2" aria-hidden="true"></i>
+                        <h3>University Staff</h3>
+                    </div>
+                    <p>Administrative systems, institutional manuals, brand marks, and office tools.</p>
+                    <a href="<?= BASE_URL ?>register.php?type=Staff" class="pub-text-action pub-text-action-sm">
+                        <span>Register as Staff</span>
+                        <i data-lucide="arrow-right" aria-hidden="true"></i>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ================================================================
+         SECTION 7 — IMPORTANT GUIDELINES & FREQUENTLY ASKED QUESTIONS
+         ================================================================ -->
+    <section class="pub-section pub-bg-white" id="faq" aria-labelledby="faqHeading">
+        <div class="pub-container">
+            <div class="pub-guidelines-grid">
+                <div>
+                    <h2 id="faqHeading" class="pub-h2">Important Filing Guidelines</h2>
+                    <p class="pub-prose">
+                        Prepare the following specifications prior to uploading your intellectual property package to
+                        avoid screening delays or returned applications.
+                    </p>
+
+                    <div class="pub-ledger-box">
+                        <table class="pub-ledger-table" aria-label="Technical submission guidelines">
+                            <tbody>
+                                <tr>
+                                    <th scope="row">Accepted File Format</th>
+                                    <td><strong><?= clean($publicSiteCfg['allowed_file_types']) ?> only</strong> (at least 1 valid PDF attachment is mandatory per filing)</td>
+                                </tr>
+                                <tr>
+                                    <th scope="row">Maximum Upload Size</th>
+                                    <td>Up to <strong><?= (int) $publicSiteCfg['max_upload_mb'] ?> MB</strong> per uploaded document</td>
+                                </tr>
+                                <tr>
+                                    <th scope="row">Name Indexing Format</th>
+                                    <td>Standardized uppercase <code>FAMILY NAME, FIRST NAME M.I.</code> for inventors &amp; co-authors</td>
+                                </tr>
+                                <tr>
+                                    <th scope="row">Tracking Code Format</th>
+                                    <td>Sequential annual reference code (e.g., <code><?= date('Y') ?>-001</code>) generated upon submission</td>
+                                </tr>
+                                <tr>
+                                    <th scope="row">Account Verification</th>
+                                    <td>Email OTP verification <strong>plus</strong> ZPPSU-IPO Administrator approval required prior to login</td>
+                                </tr>
+                                <tr>
+                                    <th scope="row">Status Notifications</th>
+                                    <td>Automated in-app &amp; email notifications for approval, evaluator assignment, revisions, and decisions</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div>
+                    <h2 class="pub-h2">Frequently Asked Questions</h2>
+                    <div class="pub-faq-list">
+                        <details class="pub-faq-item" open>
+                            <summary>Why can I not log in immediately after registering?</summary>
+                            <div class="pub-faq-body">
+                                <p>
+                                    After verifying your email address with the one-time code (OTP) during registration,
+                                    your account enters <strong>Pending Approval</strong> status so the ZPPSU-IPO
+                                    Administrator can verify your university affiliation. Once approved, you will receive
+                                    an email notification letting you know you may sign in.
+                                </p>
+                            </div>
+                        </details>
+                        <details class="pub-faq-item">
+                            <summary>How do I track the status of my submitted application?</summary>
+                            <div class="pub-faq-body">
+                                <p>
+                                    Sign in to the <a href="<?= BASE_URL ?>login.php">Application Portal</a> and open
+                                    <strong>My Applications</strong>. Each filing displays its sequential tracking code
+                                    (such as <code><?= date('Y') ?>-001</code>), assigned evaluator, live workflow stage
+                                    (<em>Pending</em>, <em>Under Review</em>, <em>Needs Revision</em>, <em>Evaluated</em>,
+                                    <em>Approved</em>, or <em>Rejected</em>), and complete audit trail.
+                                </p>
+                            </div>
+                        </details>
+                        <details class="pub-faq-item">
+                            <summary>Can I include co-inventors or co-authors on one application?</summary>
+                            <div class="pub-faq-body">
+                                <p>
+                                    Yes. During the 4-step online filing wizard, you may add co-authors with their
+                                    last name, first name, and optional middle initial. All names are automatically
+                                    normalized and printed on the dossier record.
+                                </p>
+                            </div>
+                        </details>
+                        <details class="pub-faq-item">
+                            <summary>What happens if my application is marked &ldquo;Needs Revision&rdquo;?</summary>
+                            <div class="pub-faq-body">
+                                <p>
+                                    You will receive an email and in-app alert detailing the examiner or staff remarks.
+                                    Open the application dossier from your portal dashboard to review the exact comments,
+                                    address the required items, and resubmit updated PDF documentation.
+                                </p>
+                            </div>
+                        </details>
+                        <details class="pub-faq-item">
+                            <summary>What do I receive after my application is approved?</summary>
+                            <div class="pub-faq-body">
+                                <p>
+                                    Once final administrative sign-off is granted, the dossier is locked as an official
+                                    read-only institutional record in the ZPPSU-IPO Approved Registry and you receive a
+                                    printable institutional registration certificate inside your Applicant Portal.
+                                </p>
+                            </div>
+                        </details>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ================================================================
+         SECTION 8 — CONTACT OFFICE & PORTAL ACCESS
+         ================================================================ -->
+    <section class="pub-section pub-bg-paper" id="contact" aria-labelledby="contactHeading">
+        <div class="pub-container">
+            <div class="pub-section-head">
+                <div>
+                    <h2 id="contactHeading" class="pub-h2">Contact the ZPPSU Intellectual Property Office</h2>
+                    <p class="pub-lead">
+                        For assistance with filing categories, account verification, or document screening inquiries,
+                        reach our office during official university working hours.
+                    </p>
+                </div>
+            </div>
+
+            <div class="pub-contact-grid">
+                <div class="pub-contact-card">
+                    <span class="pub-icon-flat" aria-hidden="true"><i data-lucide="map-pin"></i></span>
+                    <div>
+                        <div class="pub-contact-label">Campus Address</div>
+                        <div class="pub-contact-val"><?= clean($publicSiteCfg['address']) ?></div>
+                    </div>
+                </div>
+                <div class="pub-contact-card">
+                    <span class="pub-icon-flat" aria-hidden="true"><i data-lucide="mail"></i></span>
+                    <div>
+                        <div class="pub-contact-label">Official Email</div>
+                        <div class="pub-contact-val">
+                            <a href="mailto:<?= clean($publicSiteCfg['site_email']) ?>"><?= clean($publicSiteCfg['site_email']) ?></a>
+                        </div>
+                    </div>
+                </div>
+                <div class="pub-contact-card">
+                    <span class="pub-icon-flat" aria-hidden="true"><i data-lucide="clock"></i></span>
+                    <div>
+                        <div class="pub-contact-label">Office Hours</div>
+                        <div class="pub-contact-val"><?= clean($publicSiteCfg['office_hours']) ?></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="pub-cta-strip">
+                <div>
+                    <h3>Ready to submit or monitor an IP application?</h3>
+                    <p>Access the official ZPPSU-IPO online portal to register an applicant account or sign in with your verified credentials.</p>
+                </div>
+                <div class="pub-btn-row">
+                    <?php if (is_logged_in()): ?>
+                        <a href="<?= BASE_URL . role_home($_SESSION['role_name']) ?>" class="pub-btn pub-btn-primary">Open User Portal</a>
+                    <?php else: ?>
+                        <a href="<?= BASE_URL ?>register.php" class="pub-btn pub-btn-primary">Register Account</a>
+                        <a href="<?= BASE_URL ?>login.php" class="pub-btn pub-btn-outline">Portal Login</a>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </div>
+    </section>
+
+</main>
+
+<?php require_once __DIR__ . '/includes/public_footer.php'; ?>

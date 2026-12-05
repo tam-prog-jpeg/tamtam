@@ -1,6 +1,6 @@
 -- =====================================================================
 -- ZPPSU INTELLECTUAL PROPERTY OFFICE (IPO) MANAGEMENT SYSTEM
--- FULL DATABASE SCHEMA & INITIAL SEED DATA
+-- FULL DATABASE SCHEMA & INITIAL SEED DATA (v2 — 3-Role Consolidated)
 -- Engine: MySQL 8 / MariaDB (InnoDB, utf8mb4)
 -- =====================================================================
 
@@ -12,7 +12,7 @@ USE `zppsu_ipo`;
 SET FOREIGN_KEY_CHECKS = 0;
 
 -- ---------------------------------------------------------------------
--- 1. ROLES
+-- 1. ROLES (Consolidated 3-Role Architecture — §4.1)
 -- ---------------------------------------------------------------------
 DROP TABLE IF EXISTS `roles`;
 CREATE TABLE `roles` (
@@ -22,11 +22,9 @@ CREATE TABLE `roles` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO `roles` (`role_id`, `role_name`, `description`) VALUES
-    (1, 'Administrator', 'Full system access, audit logs, and configuration'),
-    (2, 'Staff',         'Verifies applicant documents and formality screening'),
-    (3, 'Evaluator',     'Conducts substantive technical and novelty evaluation'),
-    (4, 'Manager',       'Director-level review and final executive approval'),
-    (5, 'Applicant',     'Submits statutory disclosures and tracks IP filings');
+    (1, 'Staff / Administrator', 'Consolidated office admin, account verification, PDF inspection, evaluator assignment, announcements, reports, audit logs, and final approval'),
+    (2, 'Technical Evaluator',   'Substantive technical review, examination notes, legal citations, and formal recommendations'),
+    (3, 'Applicant',             'University faculty, staff, and students submitting and tracking IP applications');
 
 -- ---------------------------------------------------------------------
 -- 2. COLLEGES & INSTITUTIONAL OFFICES (15 Official ZPPSU Entities)
@@ -71,12 +69,12 @@ CREATE TABLE `departments` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO `departments` (`department_id`, `college_id`, `department_name`, `department_code`) VALUES
-    (1, 1, 'Department of Computer Studies', 'DCS'),
+    (1, 5, 'Bachelor of Science in Information Technology', 'BSIT'),
     (2, 1, 'Department of Civil Engineering', 'DCE'),
     (3, 2, 'Department of Technical Vocational Education', 'DTVE');
 
 -- ---------------------------------------------------------------------
--- 4. USERS
+-- 4. USERS (UPPERCASE Standardized Name Indexing — §4.2)
 -- ---------------------------------------------------------------------
 DROP TABLE IF EXISTS `users`;
 CREATE TABLE `users` (
@@ -86,10 +84,12 @@ CREATE TABLE `users` (
     `email`          VARCHAR(150) NOT NULL UNIQUE,
     `password_hash`  VARCHAR(255) NOT NULL,
     `first_name`     VARCHAR(100) NOT NULL,
+    `middle_initial` VARCHAR(10)  DEFAULT NULL,
     `last_name`      VARCHAR(100) NOT NULL,
     `contact_number` VARCHAR(30)  DEFAULT NULL,
     `recovery_email` VARCHAR(150) DEFAULT NULL,
     `status`         ENUM('active','inactive','suspended') NOT NULL DEFAULT 'active',
+    `is_verified`    TINYINT(1)   NOT NULL DEFAULT 1,
     `avatar`         VARCHAR(255) DEFAULT NULL,
     `created_at`     TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     `updated_at`     TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -104,7 +104,7 @@ DROP TABLE IF EXISTS `applicants`;
 CREATE TABLE `applicants` (
     `applicant_id`    INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     `user_id`         INT UNSIGNED NOT NULL UNIQUE,
-    `applicant_type`  ENUM('Student','Faculty','Staff','External') NOT NULL DEFAULT 'Faculty',
+    `applicant_type`  ENUM('Student','Faculty','Staff','External') NOT NULL DEFAULT 'Student',
     `college_id`      INT UNSIGNED DEFAULT NULL,
     `department_id`   INT UNSIGNED DEFAULT NULL,
     `address`         VARCHAR(255) DEFAULT NULL,
@@ -130,14 +130,15 @@ CREATE TABLE `application_types` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO `application_types` (`type_id`, `type_name`, `description`, `requirements`) VALUES
-    (1, 'Patent', 'Protection for new, inventive, and industrially applicable inventions (20-year term)', 'Technical description, claims, abstract, formal drawings/figures'),
-    (2, 'Utility Model', 'Expedited practical protection for mechanical and tool innovations without inventive step (7-year term)', 'Technical description, assembly drawings, prototype photos'),
-    (3, 'Industrial Design', 'Protection for ornamental, aesthetic 2D/3D shapes, lines, or contours under Locarno Classification (5 to 15 years)', '7 standard orthographic perspective views, statement of novelty'),
-    (4, 'Trademark', 'Exclusive commercial brand protection for distinctive marks, names, or logos under Nice Classification (10-year term)', 'Clear high-res mark specimen, list of goods/services, DAU declaration'),
-    (5, 'Copyright', 'Statutory recording of original literary, artistic, software, and scientific works under Sec. 172 RA 8293 (Life + 50 years)', 'Complete deposit copy/manuscript, co-authorship contribution agreement');
+    (1, 'Patent', 'Protection for new, inventive, and industrially applicable inventions (20-year term)', 'Technical description, claims, abstract, formal drawings/figures (PDF)'),
+    (2, 'Utility Model', 'Expedited practical protection for mechanical and tool innovations without inventive step (7-year term)', 'Technical description, assembly drawings, prototype documentation (PDF)'),
+    (3, 'Industrial Design', 'Protection for ornamental, aesthetic 2D/3D shapes, lines, or contours under Locarno Classification (5 to 15 years)', 'Standard orthographic perspective views, statement of novelty (PDF)'),
+    (4, 'Trademark', 'Exclusive commercial brand protection for distinctive marks, names, or logos under Nice Classification (10-year term)', 'Clear mark specimen, list of goods/services, DAU declaration (PDF)'),
+    (5, 'Copyright', 'Statutory recording of original literary, artistic, software, and scientific works under Sec. 172 RA 8293 (Life + 50 years)', 'Complete deposit copy/manuscript, co-authorship contribution agreement (PDF)'),
+    (6, 'Others', 'Custom or emerging intellectual property category', 'Complete technical disclosure and supporting PDF documentation');
 
 -- ---------------------------------------------------------------------
--- 7. APPLICATIONS
+-- 7. APPLICATIONS (Sequential Yearly Tracking Code: YYYY-NNN — §4.2)
 -- ---------------------------------------------------------------------
 DROP TABLE IF EXISTS `applications`;
 CREATE TABLE `applications` (
@@ -145,8 +146,10 @@ CREATE TABLE `applications` (
     `tracking_code`         VARCHAR(30) NOT NULL UNIQUE,
     `applicant_id`          INT UNSIGNED NOT NULL,
     `type_id`               INT UNSIGNED NOT NULL,
+    `custom_category`       VARCHAR(150) DEFAULT NULL,
     `title`                 VARCHAR(255) NOT NULL,
     `description`           TEXT DEFAULT NULL,
+    `co_authors`            TEXT DEFAULT NULL,
     `college_id`            INT UNSIGNED DEFAULT NULL,
     `department_id`         INT UNSIGNED DEFAULT NULL,
     `status`                ENUM('pending','under_review','evaluated','returned','approved','rejected') NOT NULL DEFAULT 'pending',
@@ -186,7 +189,7 @@ CREATE TABLE `application_status_history` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------
--- 9. DOCUMENTS (Supporting Disclosures & Uploaded Files)
+-- 9. DOCUMENTS (PDF-Only Supporting Disclosures — §4.3)
 -- ---------------------------------------------------------------------
 DROP TABLE IF EXISTS `documents`;
 CREATE TABLE `documents` (
@@ -207,16 +210,17 @@ CREATE TABLE `documents` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------
--- 10. EVALUATIONS (Evaluator Technical Decisions)
+-- 10. EVALUATIONS (Technical Decisions + Legal References — §4.4)
 -- ---------------------------------------------------------------------
 DROP TABLE IF EXISTS `evaluations`;
 CREATE TABLE `evaluations` (
-    `evaluation_id`  INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    `application_id` INT UNSIGNED NOT NULL,
-    `evaluator_id`   INT UNSIGNED NOT NULL,
-    `decision`       ENUM('approved','rejected','returned') NOT NULL,
-    `comments`       TEXT DEFAULT NULL,
-    `evaluated_at`   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    `evaluation_id`    INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    `application_id`   INT UNSIGNED NOT NULL,
+    `evaluator_id`     INT UNSIGNED NOT NULL,
+    `decision`         ENUM('approved','rejected','returned') NOT NULL,
+    `comments`         TEXT DEFAULT NULL,
+    `legal_references` TEXT DEFAULT NULL,
+    `evaluated_at`     TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT `fk_eval_application` FOREIGN KEY (`application_id`)
         REFERENCES `applications` (`application_id`) ON DELETE CASCADE,
     CONSTRAINT `fk_eval_evaluator` FOREIGN KEY (`evaluator_id`)
@@ -246,7 +250,9 @@ DROP TABLE IF EXISTS `announcements`;
 CREATE TABLE `announcements` (
     `announcement_id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     `title`           VARCHAR(200) NOT NULL,
+    `category`        VARCHAR(60) NOT NULL DEFAULT 'Official Notice',
     `content`         TEXT NOT NULL,
+    `image_path`      VARCHAR(255) DEFAULT NULL,
     `posted_by`       INT UNSIGNED NOT NULL,
     `is_active`       TINYINT(1) NOT NULL DEFAULT 1,
     `posted_at`       TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -284,23 +290,21 @@ INSERT INTO `system_settings` (`setting_key`, `setting_value`) VALUES
     ('site_name', 'ZPPSU Intellectual Property Office'),
     ('site_email', 'ipo@zppsu.edu.ph'),
     ('max_upload_mb', '10'),
-    ('allowed_file_types', 'pdf,docx,jpg,jpeg,png'),
+    ('allowed_file_types', 'pdf'),
+    ('app_code_prefix', ''),
     ('maintenance_mode', '0');
 
 -- ---------------------------------------------------------------------
--- 15. DEFAULT STARTER ACCOUNTS
+-- 15. DEFAULT STARTER ACCOUNTS (3 Consolidated Roles)
 -- Password for all starter accounts below: password
 -- Bcrypt Hash: $2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi
 -- ---------------------------------------------------------------------
-INSERT INTO `users` (`user_id`, `role_id`, `username`, `email`, `password_hash`, `first_name`, `last_name`, `contact_number`, `status`) VALUES
-    (1, 1, 'admin',     'admin@zppsu.edu.ph',     '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'System', 'Administrator', '09123456789', 'active'),
-    (2, 2, 'staff',     'staff@zppsu.edu.ph',     '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Office', 'Staff',         '09234567890', 'active'),
-    (3, 3, 'evaluator', 'evaluator@zppsu.edu.ph', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Tech',   'Evaluator',     '09345678901', 'active'),
-    (4, 4, 'manager',   'manager@zppsu.edu.ph',   '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'IP',     'Director',      '09456789012', 'active'),
-    (5, 5, 'applicant', 'applicant@zppsu.edu.ph', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Sample', 'Inventor',      '09567890123', 'active');
+INSERT INTO `users` (`user_id`, `role_id`, `username`, `email`, `password_hash`, `first_name`, `middle_initial`, `last_name`, `contact_number`, `status`, `is_verified`) VALUES
+    (1, 1, 'admin',     'admin@zppsu.edu.ph',     '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'SYSTEM', 'A.', 'ADMINISTRATOR', '09123456789', 'active', 1),
+    (2, 2, 'evaluator', 'evaluator@zppsu.edu.ph', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'TECH',   'E.', 'EVALUATOR',     '09345678901', 'active', 1),
+    (3, 3, 'applicant', 'applicant@zppsu.edu.ph', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'ANGELYN','S.', 'ALVAREZ',       '09567890123', 'active', 1);
 
 INSERT INTO `applicants` (`applicant_id`, `user_id`, `applicant_type`, `college_id`, `department_id`, `address`) VALUES
-    (1, 5, 'Faculty', 5, 1, 'ZPPSU Main Campus, R.T. Lim Boulevard, Zamboanga City');
+    (1, 3, 'Faculty', 5, 1, 'ZPPSU Main Campus, R.T. Lim Boulevard, Zamboanga City');
 
 SET FOREIGN_KEY_CHECKS = 1;
-

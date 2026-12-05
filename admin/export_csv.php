@@ -2,38 +2,48 @@
 /**
  * admin/export_csv.php
  * -----------------------------------------------------------------
- * Streams the same filtered application set from reports.php as a
- * downloadable CSV file (opens natively in Microsoft Excel).
+ * Streams filtered application dataset as a CSV spreadsheet with
+ * standardized UPPERCASE inventor names (FAMILY NAME, FIRST NAME M.I.).
+ * Supports wildcard `q`, unified `unit` (`c:<id>`/`d:<id>`), status,
+ * IP category, and filing date range.
  * -----------------------------------------------------------------
  */
 require_once __DIR__ . '/../database.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/auth.php';
-require_role(['Administrator']);
+require_role(['Staff / Administrator']);
 
+$search    = sanitize_input($_GET['q'] ?? '');
 $status    = sanitize_input($_GET['status'] ?? '');
 $typeId    = (int) ($_GET['type_id'] ?? 0);
-$deptId    = (int) ($_GET['department_id'] ?? 0);
+$unitParam = sanitize_input($_GET['unit'] ?? '');
+if ($unitParam === '' && !empty($_GET['department_id'])) {
+    $unitParam = 'd:' . (int) $_GET['department_id'];
+}
 $dateFrom  = sanitize_input($_GET['date_from'] ?? '');
 $dateTo    = sanitize_input($_GET['date_to'] ?? '');
 
 if ($dateFrom !== '' && $dateTo !== '' && $dateFrom > $dateTo) {
-    $tempD = $dateFrom;
-    $dateFrom = $dateTo;
-    $dateTo = $tempD;
+    [$dateFrom, $dateTo] = [$dateTo, $dateFrom];
 }
 
 $where = []; $types = ''; $params = [];
+if ($search !== '') {
+    $where[] = "(a.tracking_code LIKE ? OR a.title LIKE ? OR u.last_name LIKE ? OR u.first_name LIKE ? OR CONCAT(u.last_name, ', ', u.first_name) LIKE ? OR c.college_name LIKE ? OR c.college_code LIKE ? OR d.department_name LIKE ?)";
+    $like = "%$search%";
+    $types .= 'ssssssss';
+    for ($i = 0; $i < 8; $i++) $params[] = $like;
+}
 if ($status !== '')   { $where[] = "a.status = ?"; $types .= 's'; $params[] = $status; }
 if ($typeId > 0)      { $where[] = "a.type_id = ?"; $types .= 'i'; $params[] = $typeId; }
-if ($deptId > 0)      { $where[] = "a.department_id = ?"; $types .= 'i'; $params[] = $deptId; }
+apply_unit_filter($unitParam, 'a', $where, $types, $params);
 if ($dateFrom !== '') { $where[] = "DATE(a.submitted_at) >= ?"; $types .= 's'; $params[] = $dateFrom; }
 if ($dateTo !== '')   { $where[] = "DATE(a.submitted_at) <= ?"; $types .= 's'; $params[] = $dateTo; }
 $whereSql = $where ? ('WHERE ' . implode(' AND ', $where)) : '';
 
 $stmt = mysqli_prepare($conn, "
-    SELECT a.tracking_code, a.title, t.type_name, a.status, a.submitted_at,
-           u.first_name, u.last_name, c.college_name, d.department_name
+    SELECT a.tracking_code, a.title, a.custom_category, a.co_authors, t.type_name, a.status, a.submitted_at,
+           u.first_name, u.middle_initial, u.last_name, c.college_name, d.department_name
     FROM applications a
     JOIN applicants ap ON ap.applicant_id = a.applicant_id
     JOIN users u ON u.user_id = ap.user_id
@@ -46,21 +56,23 @@ $stmt = mysqli_prepare($conn, "
 $result = bind_execute($stmt, $types, $params);
 
 header('Content-Type: text/csv; charset=utf-8');
-header('Content-Disposition: attachment; filename="ipo_report_' . date('Ymd_His') . '.csv"');
+header('Content-Disposition: attachment; filename="zppsu_ipo_report_' . date('Ymd_His') . '.csv"');
 
 $out = fopen('php://output', 'w');
-fputcsv($out, ['Tracking Code', 'Title', 'Type', 'Status', 'Applicant', 'Office/Department', 'Submitted']);
+fputcsv($out, ['Tracking Code', 'Title of Invention', 'IP Category', 'Status', 'Primary Inventor (LAST, FIRST M.)', 'Co-Authors', 'Office / Department', 'Date Filed']);
 while ($row = mysqli_fetch_assoc($result)) {
     $officeDept = ($row['department_name'] ?: ($row['college_name'] ?? ''));
     if ($row['department_name'] && $row['college_name']) {
         $officeDept .= ' · ' . $row['college_name'];
     }
+    $coList = parse_co_authors($row['co_authors'] ?? '');
     fputcsv($out, [
         $row['tracking_code'],
         $row['title'],
-        $row['type_name'],
+        get_application_category_label($row),
         status_label($row['status']),
-        $row['first_name'] . ' ' . $row['last_name'],
+        format_user_row_name($row),
+        implode('; ', $coList),
         $officeDept,
         format_date($row['submitted_at'], 'Y-m-d H:i'),
     ]);

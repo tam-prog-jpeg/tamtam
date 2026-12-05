@@ -9,7 +9,10 @@
 require_once __DIR__ . '/../database.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/auth.php';
-require_role(['Administrator']);
+require_once __DIR__ . '/../includes/public_helpers.php';
+require_role(['Staff / Administrator']);
+ensure_announcement_schema($conn);
+$allowedAnnCategories = announcement_allowed_categories();
 
 $pageTitle   = 'Announcements';
 $currentPage = 'announcements';
@@ -57,6 +60,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($action === 'create') {
         $title = sanitize_input($_POST['title'] ?? '');
+        $category = sanitize_input($_POST['category'] ?? 'Official Notice');
+        if (!in_array($category, $allowedAnnCategories, true)) {
+            $category = 'Official Notice';
+        }
         $content = sanitize_input($_POST['content'] ?? '');
         
         $imagePath = null;
@@ -70,12 +77,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         if ($title !== '' && $content !== '') {
-            $stmt = mysqli_prepare($conn, "INSERT INTO announcements (title, content, image_path, posted_by) VALUES (?, ?, ?, ?)");
-            mysqli_stmt_bind_param($stmt, 'sssi', $title, $content, $imagePath, $_SESSION['user_id']);
+            $stmt = mysqli_prepare($conn, "INSERT INTO announcements (title, category, content, image_path, posted_by) VALUES (?, ?, ?, ?, ?)");
+            mysqli_stmt_bind_param($stmt, 'ssssi', $title, $category, $content, $imagePath, $_SESSION['user_id']);
             mysqli_stmt_execute($stmt);
             mysqli_stmt_close($stmt);
-            log_audit($conn, $_SESSION['user_id'], 'create_announcement', $title);
-            set_flash('success', 'Announcement published with image to portal and landing page.');
+            log_audit($conn, $_SESSION['user_id'], 'create_announcement', "[{$category}] {$title}");
+            set_flash('success', 'Announcement published to the public landing carousel, news archive, and applicant portal.');
         } else {
             set_flash('error', 'Title and content are required.');
         }
@@ -84,6 +91,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'edit') {
         $id = (int) ($_POST['announcement_id'] ?? 0);
         $title = sanitize_input($_POST['title'] ?? '');
+        $category = sanitize_input($_POST['category'] ?? 'Official Notice');
+        if (!in_array($category, $allowedAnnCategories, true)) {
+            $category = 'Official Notice';
+        }
         $content = sanitize_input($_POST['content'] ?? '');
         $removeImage = isset($_POST['remove_image']) && $_POST['remove_image'] === '1';
 
@@ -110,8 +121,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
 
-        $stmt = mysqli_prepare($conn, "UPDATE announcements SET title = ?, content = ?, image_path = ? WHERE announcement_id = ?");
-        mysqli_stmt_bind_param($stmt, 'sssi', $title, $content, $imagePath, $id);
+        $stmt = mysqli_prepare($conn, "UPDATE announcements SET title = ?, category = ?, content = ?, image_path = ? WHERE announcement_id = ?");
+        mysqli_stmt_bind_param($stmt, 'ssssi', $title, $category, $content, $imagePath, $id);
         mysqli_stmt_execute($stmt);
         mysqli_stmt_close($stmt);
         log_audit($conn, $_SESSION['user_id'], 'update_announcement', "Updated announcement #$id");
@@ -170,13 +181,13 @@ require_once __DIR__ . '/../includes/header.php';
 <!-- Sub-Header Bar -->
 <div class="sub-header-bar">
     <div>
-        <h2 style="font-size:18px;margin:0 0 4px;font-weight:700;">System Announcements &amp; Broadcasts</h2>
+        <h1 style="font-size:20px;margin:0 0 4px;font-weight:800;letter-spacing:-0.025em;">System Announcements &amp; Broadcasts</h1>
         <div style="font-size:13px;color:var(--color-text-muted);">
             Publish notices, photo broadcasts, and application deadlines to applicant dashboards and the system's Landing Page.
         </div>
     </div>
     <div class="action-controls-group">
-        <button type="button" class="btn btn-primary" data-modal-target="#addAnnouncementModal" title="Create a new system announcement">
+        <button type="button" class="btn btn-primary" data-modal-target="#addAnnouncementModal" aria-haspopup="dialog" title="Create a new system announcement">
             <i data-lucide="plus" style="width:16px;height:16px;"></i>
             New Announcement
         </button>
@@ -195,7 +206,7 @@ require_once __DIR__ . '/../includes/header.php';
         </div>
         <div class="kpi-card-main">
             <div class="kpi-card-value tabular"><?= number_format($totalCount) ?></div>
-            <?= render_kpi_sparkline($totalCount, 'blue') ?>
+            <?= render_kpi_sparkline($totalCount, 'primary') ?>
         </div>
         <div class="kpi-card-footer">
             <i data-lucide="megaphone" style="width:13px;height:13px;color:var(--color-primary-600);"></i>
@@ -254,21 +265,21 @@ require_once __DIR__ . '/../includes/header.php';
                 <i data-lucide="megaphone-off" style="width:40px;height:40px;color:var(--color-text-subtle);margin-bottom:12px;"></i>
                 <h4 style="margin:0 0 6px;font-size:16px;">No announcements published yet</h4>
                 <p style="margin:0;font-size:13px;color:var(--color-text-muted);">Create your first university broadcast with optional image attachment.</p>
-                <button type="button" class="btn btn-primary btn-sm" data-modal-target="#addAnnouncementModal" style="margin-top:14px;">
+                <button type="button" class="btn btn-primary btn-sm" data-modal-target="#addAnnouncementModal" aria-haspopup="dialog" style="margin-top:14px;">
                     <i data-lucide="plus" style="width:13px;height:13px;"></i>
                     Create Announcement
                 </button>
             </div>
         <?php else: ?>
-        <table class="data-table">
+        <table class="data-table" aria-label="System announcements">
             <thead>
                 <tr>
-                    <th style="width:60px;">Image</th>
-                    <th>Title &amp; Announcement Content</th>
-                    <th style="width:170px;">Author</th>
-                    <th style="width:130px;">Date Posted</th>
-                    <th style="width:110px;">Visibility</th>
-                    <th style="text-align:right;width:180px;">Actions</th>
+                    <th scope="col" style="width:60px;">Image</th>
+                    <th scope="col">Title &amp; Announcement Content</th>
+                    <th scope="col" style="width:170px;">Author</th>
+                    <th scope="col" style="width:130px;">Date Posted</th>
+                    <th scope="col" style="width:110px;">Visibility</th>
+                    <th scope="col" style="text-align:right;width:180px;">Actions</th>
                 </tr>
             </thead>
             <tbody>
@@ -276,7 +287,7 @@ require_once __DIR__ . '/../includes/header.php';
                 <tr>
                     <td>
                         <?php if (!empty($a['image_path'])): ?>
-                            <img src="<?= BASE_URL . clean($a['image_path']) ?>" alt="" 
+                            <img src="<?= BASE_URL . clean($a['image_path']) ?>" alt="" width="52" height="40" loading="lazy"
                                  style="width:52px;height:40px;object-fit:cover;border-radius:6px;border:1px solid var(--color-border);display:block;">
                         <?php else: ?>
                             <div style="width:52px;height:40px;border-radius:6px;background:var(--color-surface);border:1px dashed var(--color-border);display:flex;align-items:center;justify-content:center;color:var(--color-text-subtle);">
@@ -285,7 +296,10 @@ require_once __DIR__ . '/../includes/header.php';
                         <?php endif; ?>
                     </td>
                     <td>
-                        <div style="font-weight:700;color:var(--color-text);font-size:14px;margin-bottom:4px;"><?= clean($a['title']) ?></div>
+                        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+                            <span style="font-weight:700;color:var(--color-text);font-size:14px;"><?= clean($a['title']) ?></span>
+                            <span class="badge badge-secondary" style="font-size:10.5px;padding:1.5px 8px;"><?= clean($a['category'] ?: 'Official Notice') ?></span>
+                        </div>
                         <div style="font-size:12.5px;color:var(--color-text-muted);line-height:1.5;max-width:520px;">
                             <?= clean(mb_strimwidth($a['content'], 0, 140, '…')) ?>
                         </div>
@@ -308,7 +322,7 @@ require_once __DIR__ . '/../includes/header.php';
                     </td>
                     <td style="text-align:right;white-space:nowrap;">
                         <div style="display:inline-flex;gap:6px;align-items:center;">
-                            <button type="button" class="btn btn-outline btn-sm" data-modal-target="#editAnnouncement<?= (int)$a['announcement_id'] ?>" title="Edit Announcement">
+                            <button type="button" class="btn btn-outline btn-sm" data-modal-target="#editAnnouncement<?= (int)$a['announcement_id'] ?>" aria-haspopup="dialog" title="Edit Announcement">
                                 <i data-lucide="edit-3" style="width:13px;height:13px;"></i>
                                 Edit
                             </button>
@@ -322,7 +336,7 @@ require_once __DIR__ . '/../includes/header.php';
                                     <?= $a['is_active'] ? 'Hide' : 'Show' ?>
                                 </button>
                             </form>
-                            <form method="POST" style="display:inline;margin:0;" onsubmit="return confirm('Permanently delete this announcement and its image?');">
+                            <form method="POST" style="display:inline;margin:0;" data-confirm="Permanently delete this announcement and its attached image? This action cannot be undone." data-confirm-title="Delete Announcement" data-confirm-ok="Delete" data-confirm-loading="Deleting…" data-confirm-tone="danger">
                                 <?php csrf_field(); ?>
                                 <input type="hidden" name="action" value="delete">
                                 <input type="hidden" name="announcement_id" value="<?= (int)$a['announcement_id'] ?>">
@@ -346,143 +360,219 @@ require_once __DIR__ . '/../includes/header.php';
      ===================================================================== -->
 
 <!-- Add Announcement Modal -->
-<div class="modal-overlay" id="addAnnouncementModal">
-    <div class="modal-box" style="max-width:580px;border-radius:var(--radius-lg);">
-        <form method="POST" enctype="multipart/form-data">
-            <div class="modal-head" style="display:flex;align-items:center;justify-content:space-between;padding:18px 22px;border-bottom:1px solid var(--color-border);">
-                <div style="display:flex;align-items:center;gap:10px;">
-                    <div style="width:36px;height:36px;border-radius:10px;background:var(--color-primary-50);color:var(--color-primary-600);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-                        <i data-lucide="megaphone" style="width:18px;height:18px;"></i>
+<div class="modal-overlay" id="addAnnouncementModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="addAnnModalTitle" aria-describedby="addAnnModalDesc">
+    <div class="modal-box modal-lg" role="document">
+        <form method="POST" enctype="multipart/form-data" data-guard-dirty>
+            <div class="modal-head">
+                <div class="modal-head-brand">
+                    <div class="modal-icon-tile" aria-hidden="true">
+                        <i data-lucide="megaphone" aria-hidden="true" style="width:18px;height:18px;"></i>
                     </div>
                     <div>
-                        <h3 style="margin:0;font-size:16px;font-weight:700;">New System Broadcast</h3>
-                        <div style="font-size:12px;color:var(--color-text-muted);">Publish announcements to the Landing Page and applicant dashboards.</div>
+                        <div class="modal-eyebrow">Public Broadcast</div>
+                        <h3 id="addAnnModalTitle">New System Broadcast</h3>
+                        <p class="modal-subtitle" id="addAnnModalDesc">Publish announcements to the landing page and applicant dashboards.</p>
                     </div>
                 </div>
-                <button type="button" class="modal-close" data-modal-close aria-label="Close modal">&times;</button>
+                <button type="button" class="modal-close" data-modal-close aria-label="Close modal">
+                    <i data-lucide="x" aria-hidden="true" style="width:16px;height:16px;"></i>
+                </button>
             </div>
-            <div class="modal-body" style="padding:22px;">
+            <div class="modal-body">
                 <?php csrf_field(); ?>
                 <input type="hidden" name="action" value="create">
-                
-                <div class="form-group">
-                    <div class="form-label-row">
-                        <label class="form-label" for="addAnnTitle">
-                            Announcement Headline / Title
-                            <span class="required-mark" aria-hidden="true">*</span>
-                        </label>
-                        <span class="field-counter" id="addAnnTitleCount">0 / 120</span>
+
+                <div class="modal-section">
+                    <div class="modal-section-label">1. Headline &amp; Media</div>
+                    <div class="form-group">
+                        <div class="form-label-row">
+                            <label class="form-label" for="addAnnTitle">
+                                Announcement Headline / Title
+                                <span class="required-mark" aria-hidden="true">*</span>
+                            </label>
+                            <span class="field-counter" id="addAnnTitleCount" aria-live="polite">0 / 120</span>
+                        </div>
+                        <div class="input-icon-wrap has-left-icon">
+                            <i data-lucide="heading" aria-hidden="true" class="input-icon-left"></i>
+                            <input type="text" id="addAnnTitle" name="title" class="form-control"
+                                   placeholder="e.g. Intellectual Property Registration Workshop"
+                                   maxlength="120" autocomplete="off" data-char-counter="#addAnnTitleCount"
+                                   aria-describedby="addAnnTitleCount" required>
+                        </div>
                     </div>
-                    <div class="input-icon-wrap has-left-icon">
-                        <i data-lucide="heading" class="input-icon-left"></i>
-                        <input type="text" id="addAnnTitle" name="title" class="form-control" 
-                               placeholder="e.g. Intellectual Property Registration Workshop" 
-                               maxlength="120" data-char-counter="#addAnnTitleCount" required>
+
+                    <div class="form-group">
+                        <label class="form-label" for="addAnnCategory">Category</label>
+                        <select id="addAnnCategory" name="category" class="form-control form-select">
+                            <?php foreach ($allowedAnnCategories as $catOpt): ?>
+                                <option value="<?= clean($catOpt) ?>"><?= clean($catOpt) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+
+                    <div class="form-group" style="margin-bottom:0;">
+                        <label class="form-label" for="addAnnImage">
+                            Attach Announcement Picture / Media (Optional)
+                        </label>
+                        <input type="file" id="addAnnImage" name="image" class="form-control"
+                               accept="image/jpeg,image/png,image/webp"
+                               data-img-preview="#addAnnImgPreview" data-err-target="#addAnnImgErr" data-max-mb="5"
+                               aria-describedby="addAnnImgHint addAnnImgErr">
+                        <div class="modal-field-err" id="addAnnImgErr" role="alert"></div>
+                        <div class="modal-img-preview" id="addAnnImgPreview" hidden>
+                            <img src="" alt="Selected broadcast banner preview" width="64" height="48">
+                            <div>
+                                <strong style="display:block;">New image selected</strong>
+                                <span data-preview-meta></span>
+                            </div>
+                        </div>
+                        <div class="form-hint" id="addAnnImgHint">
+                            <i data-lucide="info" aria-hidden="true"></i>
+                            <span>Showcased on the system landing page and dashboard banners (JPG, PNG, WEBP, max 5MB).</span>
+                        </div>
                     </div>
                 </div>
 
-                <div class="form-group">
-                    <label class="form-label" for="addAnnImage">
-                        Attach Announcement Picture / Media (Optional)
-                    </label>
-                    <input type="file" id="addAnnImage" name="image" class="form-control" accept="image/jpeg,image/png,image/webp">
-                    <div class="form-hint" style="margin-top:5px;font-size:11.5px;color:var(--color-text-muted);">
-                        <i data-lucide="info"></i>
-                        <span>Showcased on the system Landing Page and dashboard banners (JPG, PNG, WEBP, max 5MB).</span>
+                <div class="modal-section">
+                    <div class="modal-section-label">2. Broadcast Content</div>
+                    <div class="form-group" style="margin-bottom:0;">
+                        <div class="form-label-row">
+                            <label class="form-label" for="addAnnContent">
+                                Announcement Body Text
+                                <span class="required-mark" aria-hidden="true">*</span>
+                            </label>
+                            <span class="field-counter" id="addAnnContentCount" aria-live="polite">0 / 1000</span>
+                        </div>
+                        <textarea id="addAnnContent" name="content" class="form-control" rows="5"
+                                  placeholder="Enter complete details, schedule, venue, or application guidelines…"
+                                  maxlength="1000" data-char-counter="#addAnnContentCount"
+                                  aria-describedby="addAnnContentCount" required></textarea>
                     </div>
-                </div>
-
-                <div class="form-group" style="margin-bottom:0;">
-                    <div class="form-label-row">
-                        <label class="form-label" for="addAnnContent">
-                            Announcement Body Text
-                            <span class="required-mark" aria-hidden="true">*</span>
-                        </label>
-                        <span class="field-counter" id="addAnnContentCount">0 / 1000</span>
-                    </div>
-                    <textarea id="addAnnContent" name="content" class="form-control" rows="5" 
-                              placeholder="Enter complete details, schedule, venue, or application guidelines…" 
-                              maxlength="1000" data-char-counter="#addAnnContentCount" required></textarea>
                 </div>
             </div>
-            <div class="modal-foot" style="display:flex;align-items:center;justify-content:flex-end;gap:10px;padding:16px 22px;border-top:1px solid var(--color-border);background:var(--color-surface-subtle);border-bottom-left-radius:var(--radius-lg);border-bottom-right-radius:var(--radius-lg);">
-                <button type="button" class="btn btn-outline btn-sm" data-modal-close>Cancel</button>
-                <button type="submit" class="btn btn-primary btn-sm" style="padding:8px 18px;">
-                    <i data-lucide="send" style="width:14px;height:14px;"></i>
-                    Publish Broadcast
-                </button>
+            <div class="modal-foot">
+                <span class="modal-kbd-hint" aria-hidden="true"><kbd>Esc</kbd> close</span>
+                <div class="modal-foot-actions">
+                    <button type="button" class="btn btn-outline btn-sm" data-modal-close>Cancel</button>
+                    <button type="submit" class="btn btn-primary btn-sm" data-loading-text="Publishing…">
+                        <i data-lucide="send" aria-hidden="true" style="width:14px;height:14px;"></i>
+                        Publish Broadcast
+                    </button>
+                </div>
             </div>
         </form>
     </div>
 </div>
 
 <!-- Edit Announcement Modals -->
-<?php foreach ($items as $a): ?>
-<div class="modal-overlay" id="editAnnouncement<?= (int)$a['announcement_id'] ?>">
-    <div class="modal-box" style="max-width:580px;border-radius:var(--radius-lg);">
-        <form method="POST" enctype="multipart/form-data">
-            <div class="modal-head" style="display:flex;align-items:center;justify-content:space-between;padding:18px 22px;border-bottom:1px solid var(--color-border);">
-                <div style="display:flex;align-items:center;gap:10px;">
-                    <div style="width:36px;height:36px;border-radius:10px;background:var(--color-primary-50);color:var(--color-primary-600);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-                        <i data-lucide="edit-3" style="width:18px;height:18px;"></i>
+<?php foreach ($items as $a): $aid = (int)$a['announcement_id']; ?>
+<div class="modal-overlay" id="editAnnouncement<?= $aid ?>" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="editAnnModalTitle<?= $aid ?>" aria-describedby="editAnnModalDesc<?= $aid ?>">
+    <div class="modal-box modal-lg" role="document">
+        <form method="POST" enctype="multipart/form-data" data-guard-dirty>
+            <div class="modal-head">
+                <div class="modal-head-brand">
+                    <div class="modal-icon-tile" aria-hidden="true">
+                        <i data-lucide="edit-3" aria-hidden="true" style="width:18px;height:18px;"></i>
                     </div>
                     <div>
-                        <h3 style="margin:0;font-size:16px;font-weight:700;">Edit Announcement #<?= (int)$a['announcement_id'] ?></h3>
-                        <div style="font-size:12px;color:var(--color-text-muted);">Posted on <?= format_date($a['posted_at'], 'M d, Y') ?> by <?= clean($a['first_name'] . ' ' . $a['last_name']) ?></div>
+                        <div class="modal-eyebrow">Edit Record</div>
+                        <h3 id="editAnnModalTitle<?= $aid ?>">Edit Announcement #<?= $aid ?></h3>
+                        <p class="modal-subtitle" id="editAnnModalDesc<?= $aid ?>">Posted on <?= format_date($a['posted_at'], 'M d, Y') ?> by <?= clean($a['first_name'] . ' ' . $a['last_name']) ?></p>
                     </div>
                 </div>
-                <button type="button" class="modal-close" data-modal-close aria-label="Close modal">&times;</button>
+                <button type="button" class="modal-close" data-modal-close aria-label="Close modal">
+                    <i data-lucide="x" aria-hidden="true" style="width:16px;height:16px;"></i>
+                </button>
             </div>
-            <div class="modal-body" style="padding:22px;">
+            <div class="modal-body">
                 <?php csrf_field(); ?>
                 <input type="hidden" name="action" value="edit">
-                <input type="hidden" name="announcement_id" value="<?= (int)$a['announcement_id'] ?>">
+                <input type="hidden" name="announcement_id" value="<?= $aid ?>">
 
-                <div class="form-group">
-                    <div class="form-label-row">
-                        <label class="form-label" for="editAnnTitle<?= $a['announcement_id'] ?>">Announcement Headline</label>
-                        <span class="field-counter" id="editAnnTitleCount<?= $a['announcement_id'] ?>">0 / 120</span>
-                    </div>
-                    <div class="input-icon-wrap has-left-icon">
-                        <i data-lucide="heading" class="input-icon-left"></i>
-                        <input type="text" id="editAnnTitle<?= $a['announcement_id'] ?>" name="title" class="form-control" 
-                               value="<?= clean($a['title']) ?>" maxlength="120" 
-                               data-char-counter="#editAnnTitleCount<?= $a['announcement_id'] ?>" required>
-                    </div>
-                </div>
-
-                <div class="form-group">
-                    <label class="form-label" for="editAnnImage<?= $a['announcement_id'] ?>">Announcement Picture (Optional)</label>
-                    <?php if (!empty($a['image_path'])): ?>
-                        <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px;padding:8px 12px;background:var(--color-surface);border:1px solid var(--color-border);border-radius:6px;">
-                            <img src="<?= BASE_URL . clean($a['image_path']) ?>" alt="" style="width:64px;height:48px;object-fit:cover;border-radius:4px;border:1px solid var(--color-border);">
-                            <div style="flex:1;font-size:12px;color:var(--color-text-muted);">Currently attached image</div>
-                            <label style="font-size:12px;color:var(--color-danger);cursor:pointer;display:flex;align-items:center;gap:4px;margin:0;">
-                                <input type="checkbox" name="remove_image" value="1"> Remove
+                <div class="modal-section">
+                    <div class="modal-section-label">1. Headline &amp; Media</div>
+                    <div class="form-group">
+                        <div class="form-label-row">
+                            <label class="form-label" for="editAnnTitle<?= $aid ?>">
+                                Announcement Headline
+                                <span class="required-mark" aria-hidden="true">*</span>
                             </label>
+                            <span class="field-counter" id="editAnnTitleCount<?= $aid ?>" aria-live="polite">0 / 120</span>
                         </div>
-                    <?php endif; ?>
-                    <input type="file" id="editAnnImage<?= $a['announcement_id'] ?>" name="image" class="form-control" accept="image/jpeg,image/png,image/webp">
-                    <div class="form-hint" style="margin-top:5px;font-size:11.5px;color:var(--color-text-muted);">
-                        <span>Choose a new file to replace the existing image (max 5MB).</span>
+                        <div class="input-icon-wrap has-left-icon">
+                            <i data-lucide="heading" aria-hidden="true" class="input-icon-left"></i>
+                            <input type="text" id="editAnnTitle<?= $aid ?>" name="title" class="form-control"
+                                   value="<?= clean($a['title']) ?>" maxlength="120" autocomplete="off"
+                                   data-char-counter="#editAnnTitleCount<?= $aid ?>"
+                                   aria-describedby="editAnnTitleCount<?= $aid ?>" required>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="editAnnCategory<?= $aid ?>">Category</label>
+                        <select id="editAnnCategory<?= $aid ?>" name="category" class="form-control form-select">
+                            <?php $curCat = trim((string) ($a['category'] ?? '')) ?: 'Official Notice'; ?>
+                            <?php foreach ($allowedAnnCategories as $catOpt): ?>
+                                <option value="<?= clean($catOpt) ?>" <?= $curCat === $catOpt ? 'selected' : '' ?>><?= clean($catOpt) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+
+                    <div class="form-group" style="margin-bottom:0;">
+                        <label class="form-label" for="editAnnImage<?= $aid ?>">Announcement Picture (Optional)</label>
+                        <?php if (!empty($a['image_path'])): ?>
+                            <div class="modal-callout" style="display:flex;align-items:center;gap:12px;margin-bottom:10px;padding:10px 12px;">
+                                <img src="<?= BASE_URL . clean($a['image_path']) ?>" alt="Current broadcast banner" width="64" height="48" loading="lazy" style="width:64px;height:48px;object-fit:cover;border-radius:6px;border:1px solid var(--color-border);flex-shrink:0;">
+                                <div style="flex:1;font-size:12.5px;color:var(--color-text-muted);">Currently attached media banner</div>
+                                <label for="editAnnRemoveImg<?= $aid ?>" style="font-size:12.5px;font-weight:600;color:var(--color-danger);cursor:pointer;display:inline-flex;align-items:center;gap:6px;margin:0;white-space:nowrap;">
+                                    <input type="checkbox" id="editAnnRemoveImg<?= $aid ?>" name="remove_image" value="1"> Remove
+                                </label>
+                            </div>
+                        <?php endif; ?>
+                        <input type="file" id="editAnnImage<?= $aid ?>" name="image" class="form-control"
+                               accept="image/jpeg,image/png,image/webp"
+                               data-img-preview="#editAnnImgPreview<?= $aid ?>" data-err-target="#editAnnImgErr<?= $aid ?>" data-max-mb="5"
+                               aria-describedby="editAnnImgHint<?= $aid ?> editAnnImgErr<?= $aid ?>">
+                        <div class="modal-field-err" id="editAnnImgErr<?= $aid ?>" role="alert"></div>
+                        <div class="modal-img-preview" id="editAnnImgPreview<?= $aid ?>" hidden>
+                            <img src="" alt="Replacement broadcast banner preview" width="64" height="48">
+                            <div>
+                                <strong style="display:block;">Replacement image ready</strong>
+                                <span data-preview-meta></span>
+                            </div>
+                        </div>
+                        <div class="form-hint" id="editAnnImgHint<?= $aid ?>">
+                            <i data-lucide="info" aria-hidden="true"></i>
+                            <span>Choose a new file to replace the existing image (JPG, PNG, WEBP, max 5MB).</span>
+                        </div>
                     </div>
                 </div>
 
-                <div class="form-group" style="margin-bottom:0;">
-                    <div class="form-label-row">
-                        <label class="form-label" for="editAnnContent<?= $a['announcement_id'] ?>">Announcement Content</label>
-                        <span class="field-counter" id="editAnnContentCount<?= $a['announcement_id'] ?>">0 / 1000</span>
+                <div class="modal-section">
+                    <div class="modal-section-label">2. Broadcast Content</div>
+                    <div class="form-group" style="margin-bottom:0;">
+                        <div class="form-label-row">
+                            <label class="form-label" for="editAnnContent<?= $aid ?>">
+                                Announcement Content
+                                <span class="required-mark" aria-hidden="true">*</span>
+                            </label>
+                            <span class="field-counter" id="editAnnContentCount<?= $aid ?>" aria-live="polite">0 / 1000</span>
+                        </div>
+                        <textarea id="editAnnContent<?= $aid ?>" name="content" class="form-control" rows="5"
+                                  maxlength="1000" data-char-counter="#editAnnContentCount<?= $aid ?>"
+                                  aria-describedby="editAnnContentCount<?= $aid ?>" required><?= clean($a['content']) ?></textarea>
                     </div>
-                    <textarea id="editAnnContent<?= $a['announcement_id'] ?>" name="content" class="form-control" rows="5" 
-                              maxlength="1000" data-char-counter="#editAnnContentCount<?= $a['announcement_id'] ?>" required><?= clean($a['content']) ?></textarea>
                 </div>
             </div>
-            <div class="modal-foot" style="display:flex;align-items:center;justify-content:flex-end;gap:10px;padding:16px 22px;border-top:1px solid var(--color-border);background:var(--color-surface-subtle);border-bottom-left-radius:var(--radius-lg);border-bottom-right-radius:var(--radius-lg);">
-                <button type="button" class="btn btn-outline btn-sm" data-modal-close>Cancel</button>
-                <button type="submit" class="btn btn-primary btn-sm" style="padding:8px 18px;">
-                    <i data-lucide="check" style="width:14px;height:14px;"></i>
-                    Save Changes
-                </button>
+            <div class="modal-foot">
+                <span class="modal-kbd-hint" aria-hidden="true"><kbd>Esc</kbd> close</span>
+                <div class="modal-foot-actions">
+                    <button type="button" class="btn btn-outline btn-sm" data-modal-close>Cancel</button>
+                    <button type="submit" class="btn btn-primary btn-sm" data-loading-text="Saving…">
+                        <i data-lucide="check" aria-hidden="true" style="width:14px;height:14px;"></i>
+                        Save Changes
+                    </button>
+                </div>
             </div>
         </form>
     </div>

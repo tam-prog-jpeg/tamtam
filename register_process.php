@@ -2,127 +2,225 @@
 /**
  * register_process.php
  * -----------------------------------------------------------------
- * Handles the registration form POST from register.php.
- * Validates input, checks for duplicate username/email, hashes the
- * password, and inserts into `users` + `applicants` inside a single
- * transaction (role_id 5 = Applicant, see roles table).
+ * Processes Multi-Step Applicant Registration (v3.4):
+ *  - Verifies CSRF token
+ *  - Enforces server-side OTP verified session token (cannot bypass Step 1)
+ *  - Enforces UPPERCASE name indexing: FAMILY NAME, FIRST NAME M.I.
+ *  - Validates strong password rules (>= 8 chars, upper, lower, digit)
+ *  - Atomically creates `users` (with email_verified_at = NOW()) +
+ *    `applicants` + consumes the OTP verification record
+ *  - Sends branded Welcome Email after DB commit (non-blocking)
  * -----------------------------------------------------------------
  */
 require_once __DIR__ . '/database.php';
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/auth.php';
+require_once __DIR__ . '/includes/otp_service.php';
+require_once __DIR__ . '/includes/email_notifications.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     redirect('register.php');
 }
 
 verify_csrf($_POST['csrf_token'] ?? '');
+ensure_email_schema($conn);
 
-$first_name       = sanitize_input($_POST['first_name'] ?? '');
-$last_name        = sanitize_input($_POST['last_name'] ?? '');
+$nameParts = normalize_person_name_parts(
+    $_POST['last_name'] ?? '',
+    $_POST['first_name'] ?? '',
+    $_POST['middle_initial'] ?? ''
+);
+$last_name        = $nameParts['last_name'];
+$first_name       = $nameParts['first_name'];
+$middle_initial   = $nameParts['middle_initial'];
 $username         = sanitize_input($_POST['username'] ?? '');
-$email            = sanitize_input($_POST['email'] ?? '');
-$password         = $_POST['password'] ?? '';
-$confirm_password = $_POST['confirm_password'] ?? '';
+$email            = otp_normalize_email($_POST['email'] ?? '');
+$password         = (string) ($_POST['password'] ?? '');
+$confirm_password = (string) ($_POST['confirm_password'] ?? '');
 $contact_number   = sanitize_input($_POST['contact_number'] ?? '');
-$applicant_type   = sanitize_input($_POST['applicant_type'] ?? 'External');
-$college_office   = sanitize_input($_POST['college_office'] ?? '');
-$college_id       = !empty($_POST['college_id']) ? (int) $_POST['college_id'] : null;
+$applicant_type   = sanitize_input($_POST['applicant_type'] ?? 'Faculty');
+$college_id       = !empty($_POST['college_id']) ? (int) $_POST['college_id'] : 0;
 $department_id    = !empty($_POST['department_id']) ? (int) $_POST['department_id'] : null;
 $address          = sanitize_input($_POST['address'] ?? '');
 
-// Keep submitted values so the form can be re-filled on error.
-$_SESSION['old_input'] = $_POST;
+$_SESSION['old_input'] = [
+    'last_name'      => $last_name,
+    'first_name'     => $first_name,
+    'middle_initial' => $middle_initial ?? '',
+    'username'       => $username,
+    'email'          => $email,
+    'contact_number' => $contact_number,
+    'applicant_type' => $applicant_type,
+    'college_id'     => $college_id,
+];
 
+// ---- Step 1 Server-Side OTP Verification Gate (cannot be bypassed) ----
+if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+    $_SESSION['reg_return_step'] = 1;
+    set_flash('error', 'Please enter and verify a valid email address before registering.');
+    redirect('register.php');
+}
+
+$verificationId = otp_validate_verified_session($conn, $email);
+if ($verificationId === null) {
+    $_SESSION['reg_return_step'] = 1;
+    set_flash('error', 'Your email address has not been verified or your verification session expired. Please verify your email with a 6-digit code.');
+    redirect('register.php');
+}
+
+// ---- Step 2 & Step 3 Validation ----
 $errors = [];
+$returnStep = 2;
 
-if ($first_name === '' || $last_name === '') $errors[] = 'First and last name are required.';
-if (strlen($username) < 4) $errors[] = 'Username must be at least 4 characters.';
-if (!filter_var($email, FILTER_VALIDATE_EMAIL)) $errors[] = 'Please enter a valid email address.';
-if (strlen($password) < 8) $errors[] = 'Password must be at least 8 characters.';
-if ($password !== $confirm_password) $errors[] = 'Passwords do not match.';
-if (!in_array($applicant_type, ['Student', 'Faculty', 'Staff', 'External'], true)) $errors[] = 'Invalid applicant type.';
-if ($college_office === '' && !$college_id) $errors[] = 'Please select your College or Office.';
+if ($last_name === '' || $first_name === '') {
+    $errors[] = 'Family name and first name are required.';
+}
+if (strlen($username) < 4 || strlen($username) > 50) {
+    $errors[] = 'Username must be between 4 and 50 characters.';
+} elseif (!preg_match('/^[A-Za-z0-9._@-]+$/', $username)) {
+    $errors[] = 'Username may only contain letters, numbers, dots, underscores, @, or hyphens.';
+}
+if (!in_array($applicant_type, ['Student', 'Faculty', 'Staff'], true)) {
+    $errors[] = 'Please choose a valid applicant type.';
+}
 
-// Resolve or auto-register college_id from college_office
-if (!$college_id && !empty($college_office)) {
-    $stmtCol = mysqli_prepare($conn, "SELECT college_id FROM colleges WHERE college_name = ? LIMIT 1");
-    mysqli_stmt_bind_param($stmtCol, 's', $college_office);
-    mysqli_stmt_execute($stmtCol);
-    $resCol = mysqli_stmt_get_result($stmtCol);
-    if ($colRow = mysqli_fetch_assoc($resCol)) {
-        $college_id = (int) $colRow['college_id'];
+$collegeName = '—';
+if ($college_id <= 0) {
+    $errors[] = 'Please select your College or University Office.';
+} else {
+    $chkCol = mysqli_prepare($conn, "SELECT college_name FROM colleges WHERE college_id = ? LIMIT 1");
+    mysqli_stmt_bind_param($chkCol, 'i', $college_id);
+    mysqli_stmt_execute($chkCol);
+    $colRow = mysqli_fetch_assoc(mysqli_stmt_get_result($chkCol));
+    mysqli_stmt_close($chkCol);
+    if (!$colRow) {
+        $errors[] = 'Selected College or Office does not exist.';
+    } else {
+        $collegeName = (string) $colRow['college_name'];
     }
-    mysqli_stmt_close($stmtCol);
+}
 
-    if (!$college_id) {
-        if (preg_match('/\(([^)]+)\)/', $college_office, $m)) {
-            $code = strtoupper(trim($m[1]));
-        } else {
-            $words = preg_split('/[\s\/\-]+/', $college_office);
-            $code = '';
-            foreach ($words as $w) {
-                if (strlen($w) > 0 && !in_array(strtolower($w), ['of', 'the', 'and', '&'])) {
-                    $code .= strtoupper($w[0]);
-                }
-            }
-            if (empty($code)) $code = substr(strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $college_office)), 0, 10);
-        }
-        $code = substr($code, 0, 20);
+$step2HasErrors = !empty($errors);
 
-        $stmtChk = mysqli_prepare($conn, "SELECT college_id FROM colleges WHERE college_code = ?");
-        mysqli_stmt_bind_param($stmtChk, 's', $code);
-        mysqli_stmt_execute($stmtChk);
-        if (mysqli_fetch_assoc(mysqli_stmt_get_result($stmtChk))) {
-            $code = substr($code, 0, 15) . '_' . rand(10, 99);
-        }
-        mysqli_stmt_close($stmtChk);
+// Step 3 Password rules
+if (strlen($password) < 8) {
+    $errors[] = 'Password must be at least 8 characters.';
+}
+if (!preg_match('/[A-Z]/', $password) || !preg_match('/[a-z]/', $password) || !preg_match('/\d/', $password)) {
+    $errors[] = 'Password must include at least one uppercase letter, one lowercase letter, and one number.';
+}
+if ($password !== $confirm_password) {
+    $errors[] = 'Passwords do not match.';
+}
 
-        $insCol = mysqli_prepare($conn, "INSERT INTO colleges (college_name, college_code) VALUES (?, ?)");
-        mysqli_stmt_bind_param($insCol, 'ss', $college_office, $code);
-        if (mysqli_stmt_execute($insCol)) {
-            $college_id = mysqli_insert_id($conn);
-        }
-        mysqli_stmt_close($insCol);
-    }
+if (!$step2HasErrors && !empty($errors)) {
+    $returnStep = 3;
+}
+
+$applicantRoleId = get_role_id($conn, ROLE_APPLICANT);
+if ($applicantRoleId <= 0) {
+    $errors[] = 'System role configuration error. Please contact the administrator.';
 }
 
 if (empty($errors)) {
-    $stmt = mysqli_prepare($conn, "SELECT user_id FROM users WHERE username = ? OR email = ?");
+    $stmt = mysqli_prepare($conn, "SELECT user_id, username, email FROM users WHERE LOWER(username) = LOWER(?) OR LOWER(email) = LOWER(?) LIMIT 1");
     mysqli_stmt_bind_param($stmt, 'ss', $username, $email);
     mysqli_stmt_execute($stmt);
-    if (mysqli_num_rows(mysqli_stmt_get_result($stmt)) > 0) {
-        $errors[] = 'That username or email is already registered.';
-    }
+    $existing = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
     mysqli_stmt_close($stmt);
+    if ($existing) {
+        if (strtolower((string) $existing['email']) === $email) {
+            $errors[] = 'That email address is already registered. Please sign in instead.';
+            $returnStep = 1;
+        } else {
+            $errors[] = 'That username is already taken. Please choose another.';
+            $returnStep = 2;
+        }
+    }
 }
 
 if (!empty($errors)) {
+    $_SESSION['reg_return_step'] = $returnStep;
     set_flash('error', implode(' ', $errors));
     redirect('register.php');
 }
 
-// ---- Insert user + applicant profile in one transaction ----
+// ---- Atomic Account Creation + OTP Consumption ----
 mysqli_begin_transaction($conn);
 try {
-    $hash = password_hash($password, PASSWORD_DEFAULT);
+    // Consume the OTP first inside the transaction to block concurrent duplicate submissions
+    if (!otp_consume_verification($conn, $verificationId)) {
+        mysqli_rollback($conn);
+        otp_clear_registration_session();
+        $_SESSION['reg_return_step'] = 1;
+        set_flash('error', 'This email verification was already used. Please verify again or sign in.');
+        redirect('register.php');
+    }
 
-    $stmt = mysqli_prepare($conn, "INSERT INTO users (role_id, username, email, password_hash, first_name, last_name, contact_number, status) VALUES (5, ?, ?, ?, ?, ?, ?, 'active')");
-    mysqli_stmt_bind_param($stmt, 'ssssss', $username, $email, $hash, $first_name, $last_name, $contact_number);
+    $hash = password_hash($password, PASSWORD_DEFAULT);
+    $isVerified = 0; // Email is verified (email_verified_at); awaiting IPO administrative legitimacy check
+    $emailNotifs = 1;
+
+    $stmt = mysqli_prepare(
+        $conn,
+        "INSERT INTO users
+            (role_id, username, email, password_hash, first_name, middle_initial, last_name, contact_number, status, is_verified, email_verified_at, email_notifications)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, NOW(), ?)"
+    );
+    mysqli_stmt_bind_param(
+        $stmt,
+        'isssssssii',
+        $applicantRoleId,
+        $username,
+        $email,
+        $hash,
+        $first_name,
+        $middle_initial,
+        $last_name,
+        $contact_number,
+        $isVerified,
+        $emailNotifs
+    );
     mysqli_stmt_execute($stmt);
-    $userId = mysqli_insert_id($conn);
+    $userId = (int) mysqli_insert_id($conn);
     mysqli_stmt_close($stmt);
 
-    $stmt2 = mysqli_prepare($conn, "INSERT INTO applicants (user_id, applicant_type, college_id, department_id, address) VALUES (?, ?, ?, ?, ?)");
+    $stmt2 = mysqli_prepare(
+        $conn,
+        "INSERT INTO applicants (user_id, applicant_type, college_id, department_id, address)
+         VALUES (?, ?, ?, ?, ?)"
+    );
     mysqli_stmt_bind_param($stmt2, 'isiis', $userId, $applicant_type, $college_id, $department_id, $address);
     mysqli_stmt_execute($stmt2);
+    $applicantId = (int) mysqli_insert_id($conn);
     mysqli_stmt_close($stmt2);
 
     mysqli_commit($conn);
-    log_audit($conn, $userId, 'register', 'New applicant account created');
-    unset($_SESSION['old_input']);
 
-    set_flash('success', 'Account created successfully. You may now log in.');
+    $formattedName = format_person_name($last_name, $first_name, $middle_initial ?? '');
+    log_audit($conn, $userId, 'register', "New {$applicant_type} applicant registered (email OTP verified): {$formattedName}");
+    notify_role(
+        $conn,
+        ROLE_ADMIN,
+        'New Applicant Registered',
+        "{$formattedName} ({$applicant_type}) verified their email and created an account awaiting legitimacy verification.",
+        'admin/applicant_view.php?id=' . $applicantId
+    );
+
+    // Clear verification & draft session state
+    otp_clear_registration_session();
+    unset($_SESSION['old_input'], $_SESSION['reg_return_step']);
+
+    // Dispatch branded Welcome Email (failures logged cleanly, never fail registration)
+    dispatch_welcome_email($conn, $userId, [
+        'applicant_name' => $formattedName,
+        'username'       => $username,
+        'email'          => $email,
+        'applicant_type' => $applicant_type,
+        'college_name'   => $collegeName,
+    ]);
+
+    set_flash('success', "Account created for {$formattedName}! Your email is verified, and your account is now awaiting approved verification from the ZPPSU-IPO Administrator. You will receive an email once approved so you can log in.");
     redirect('login.php');
 } catch (Throwable $e) {
     mysqli_rollback($conn);

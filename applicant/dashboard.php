@@ -2,9 +2,11 @@
 /**
  * applicant/dashboard.php
  * -----------------------------------------------------------------
- * Applicant landing page: personal KPI cards (their own applications
- * only), recent applications, latest announcements, and a quick link
- * to submit a new application.
+ * Applicant Applications Dashboard (v3.1):
+ *  - Default view displays KPI cards + filterable My Applications
+ *    table (with recessed status pill tabs) + latest announcements.
+ *  - Personal portfolio graphs are housed cleanly under the
+ *    ?tab=analytics switch so the main dashboard stays table-first.
  * -----------------------------------------------------------------
  */
 require_once __DIR__ . '/../database.php';
@@ -15,15 +17,13 @@ require_role(['Applicant']);
 $pageTitle   = 'Dashboard';
 $currentPage = 'dashboard';
 
-// ---- Resolve the applicant_id for the logged-in user ----
 $stmt = mysqli_prepare($conn, "SELECT applicant_id FROM applicants WHERE user_id = ?");
 mysqli_stmt_bind_param($stmt, 'i', $_SESSION['user_id']);
 mysqli_stmt_execute($stmt);
 $applicantRow = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
 mysqli_stmt_close($stmt);
-$applicantId = $applicantRow['applicant_id'] ?? 0;
+$applicantId = (int) ($applicantRow['applicant_id'] ?? 0);
 
-// ---- KPI counts (scoped to this applicant only) ----
 function count_my($conn, $applicantId, $extraWhere = '')
 {
     $sql = "SELECT COUNT(*) c FROM applications WHERE applicant_id = ? $extraWhere";
@@ -34,120 +34,142 @@ function count_my($conn, $applicantId, $extraWhere = '')
     mysqli_stmt_close($stmt);
     return (int) $c;
 }
-$total    = count_my($conn, $applicantId);
-$pending  = count_my($conn, $applicantId, "AND status IN ('pending','under_review')");
-$approved = count_my($conn, $applicantId, "AND status = 'approved'");
-$rejected = count_my($conn, $applicantId, "AND status = 'rejected'");
-$returned = count_my($conn, $applicantId, "AND status = 'returned'");
 
-// Status breakdown for Chart.js Doughnut
-$myStatusBreakdown = [
-    'Approved & Certified'    => (int) $approved,
-    'Under Technical Review'  => (int) count_my($conn, $applicantId, "AND status = 'under_review'"),
-    'Pending Intake Review'   => (int) count_my($conn, $applicantId, "AND status = 'pending'"),
-    'Needs Revision'          => (int) $returned,
-    'Rejected'                => (int) $rejected,
-];
+$total       = count_my($conn, $applicantId);
+$pendingOnly = count_my($conn, $applicantId, "AND status = 'pending'");
+$inReview    = count_my($conn, $applicantId, "AND status = 'under_review'");
+$evaluated   = count_my($conn, $applicantId, "AND status = 'evaluated'");
+$approved    = count_my($conn, $applicantId, "AND status = 'approved'");
+$rejected    = count_my($conn, $applicantId, "AND status = 'rejected'");
+$returned    = count_my($conn, $applicantId, "AND status = 'returned'");
+$pending     = $pendingOnly + $inReview + $evaluated;
 
-// Category breakdown for Chart.js Bar Chart
-$myCategories = [];
-$myCatRes = mysqli_query($conn, "
-    SELECT t.type_name, COUNT(a.application_id) AS total_count
-    FROM application_types t
-    LEFT JOIN applications a ON a.type_id = t.type_id AND a.applicant_id = $applicantId
-    GROUP BY t.type_id, t.type_name
-    ORDER BY t.type_id ASC
+$activeTab = (($_GET['tab'] ?? '') === 'analytics') ? 'analytics' : 'applications';
+$filterStatus = sanitize_input($_GET['status'] ?? '');
+$allowedStatuses = ['pending', 'under_review', 'evaluated', 'returned', 'approved', 'rejected'];
+if (!in_array($filterStatus, $allowedStatuses, true)) {
+    $filterStatus = '';
+}
+
+// Scoped applications list
+$where = ['a.applicant_id = ?'];
+$types = 'i';
+$params = [$applicantId];
+if ($filterStatus !== '') {
+    $where[] = 'a.status = ?';
+    $types .= 's';
+    $params[] = $filterStatus;
+}
+$whereSql = 'WHERE ' . implode(' AND ', $where);
+$recentStmt = mysqli_prepare($conn, "
+    SELECT a.application_id, a.tracking_code, a.title, a.status, a.submitted_at, a.custom_category,
+           t.type_name, ap.applicant_type, u.first_name, u.middle_initial, u.last_name, u.email,
+           c.college_code, c.college_name, d.department_name,
+           eu.first_name AS eval_first_name, eu.middle_initial AS eval_middle_initial, eu.last_name AS eval_last_name
+    FROM applications a
+    JOIN applicants ap ON ap.applicant_id = a.applicant_id
+    JOIN users u ON u.user_id = ap.user_id
+    JOIN application_types t ON t.type_id = a.type_id
+    LEFT JOIN colleges c ON c.college_id = a.college_id
+    LEFT JOIN departments d ON d.department_id = a.department_id
+    LEFT JOIN users eu ON eu.user_id = a.assigned_evaluator_id
+    $whereSql
+    ORDER BY a.submitted_at DESC
+    LIMIT 15
 ");
-if ($myCatRes) {
-    while ($row = mysqli_fetch_assoc($myCatRes)) {
+$recentApps = bind_execute($recentStmt, $types, $params);
+
+// Charts data (loaded only when ?tab=analytics is active)
+$myStatusBreakdown = [
+    'Approved & Certified'   => $approved,
+    'Under Technical Review' => $inReview + $evaluated,
+    'Pending Intake Review'  => $pendingOnly,
+    'Needs Revision'         => $returned,
+    'Rejected'               => $rejected,
+];
+$myCategories = [];
+if ($activeTab === 'analytics') {
+    $myCatRes = mysqli_query($conn, "
+        SELECT t.type_name, COUNT(a.application_id) AS total_count
+        FROM application_types t
+        LEFT JOIN applications a ON a.type_id = t.type_id AND a.applicant_id = $applicantId
+        WHERE t.is_active = 1
+        GROUP BY t.type_id, t.type_name
+        ORDER BY t.type_id ASC
+    ");
+    while ($myCatRes && ($row = mysqli_fetch_assoc($myCatRes))) {
         $myCategories[$row['type_name']] = (int) $row['total_count'];
     }
 }
 
-// ---- Recent applications ----
-$recentStmt = mysqli_prepare($conn, "
-    SELECT a.application_id, a.tracking_code, a.title, a.status, a.submitted_at, t.type_name
-    FROM applications a JOIN application_types t ON t.type_id = a.type_id
-    WHERE a.applicant_id = ?
-    ORDER BY a.submitted_at DESC LIMIT 5
-");
-mysqli_stmt_bind_param($recentStmt, 'i', $applicantId);
-mysqli_stmt_execute($recentStmt);
-$recentApps = mysqli_stmt_get_result($recentStmt);
-
-// ---- Latest announcements ----
 $announcements = mysqli_query($conn, "SELECT * FROM announcements WHERE is_active = 1 ORDER BY posted_at DESC LIMIT 3");
 
 require_once __DIR__ . '/../includes/header.php';
 ?>
 
-<!-- =====================================================================
-     SUB-HEADER BAR
-     ===================================================================== -->
 <div class="sub-header-bar">
     <div>
-        <h2 style="font-size:18px;margin:0 0 4px;font-weight:700;">Welcome, <?= clean($_SESSION['first_name']) ?>!</h2>
-        <div style="font-size:13px;color:var(--color-text-muted);">Manage and monitor your Intellectual Property filings in real-time.</div>
+        <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;color:var(--color-accent-600);margin-bottom:2px;">
+            Applicant Portal
+        </div>
+        <h2 style="font-size:21px;margin:0 0 4px;font-weight:800;letter-spacing:-0.025em;">
+            Welcome, <?= clean(format_person_name($_SESSION['last_name'] ?? '', $_SESSION['first_name'] ?? '', $_SESSION['middle_initial'] ?? '')) ?>
+        </h2>
+        <div style="font-size:13px;color:var(--color-text-muted);">Track your submitted IP disclosures, PDF attachments, and official determinations.</div>
     </div>
-    <div class="action-controls-group">
-        <a href="<?= BASE_URL ?>applicant/my_applications.php" class="btn btn-outline" title="View Full Application History">
-            <i data-lucide="file-text" style="width:16px;height:16px;"></i>
-            My Applications
-        </a>
-        <a href="<?= BASE_URL ?>applicant/submit_application.php" class="btn btn-primary" title="File a new IP Application">
-            <i data-lucide="plus-circle" style="width:16px;height:16px;"></i>
+    <div class="action-controls-group" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <?php if (isset($_SESSION['is_verified']) && (int) $_SESSION['is_verified'] === 0): ?>
+            <span class="unverified-pill" title="Your account is active and awaiting legitimacy check by IPO Staff / Administrator">
+                <i data-lucide="clock" style="width:13px;height:13px;"></i> Pending Verification
+            </span>
+        <?php endif; ?>
+        <div class="category-tabs" style="margin:0;">
+            <a href="<?= BASE_URL ?>applicant/dashboard.php" class="tab-pill <?= $activeTab === 'applications' ? 'active' : '' ?>">Applications</a>
+            <a href="<?= BASE_URL ?>applicant/dashboard.php?tab=analytics" class="tab-pill <?= $activeTab === 'analytics' ? 'active' : '' ?>">Analytics</a>
+        </div>
+        <a href="<?= BASE_URL ?>applicant/submit_application.php" class="btn btn-primary btn-sm" data-open-submit-modal title="File a new IP application">
+            <i data-lucide="file-plus-2" style="width:14px;height:14px;"></i>
             Submit Application
         </a>
     </div>
 </div>
 
-<!-- =====================================================================
-     4 TOP KPI CARDS WITH SPARKLINES (Deli-Prop Exact Match)
-     ===================================================================== -->
-<div class="kpi-grid">
-    <!-- Card 1: Total Applications -->
-    <div class="kpi-card">
+<!-- 4 KPI Cards -->
+<div class="kpi-grid" style="margin-bottom:20px;">
+    <a href="<?= BASE_URL ?>applicant/dashboard.php" class="kpi-card" style="text-decoration:none;color:inherit;">
         <div class="kpi-card-header">
             <span>My Applications</span>
-            <span class="info-icon" title="All intellectual property applications filed under your account">
-                <i data-lucide="info" style="width:14px;height:14px;"></i>
-            </span>
+            <span class="info-icon"><i data-lucide="layers" style="width:14px;height:14px;"></i></span>
         </div>
         <div class="kpi-card-main">
             <div class="kpi-card-value tabular"><?= number_format($total) ?></div>
-            <?= render_kpi_sparkline($total, 'blue') ?>
+            <?= render_kpi_sparkline($total, 'primary') ?>
         </div>
         <div class="kpi-card-footer">
             <i data-lucide="folder-check" style="width:13px;height:13px;"></i>
-            <span>Total registered filings</span>
+            <span>Total submitted filings</span>
         </div>
-    </div>
+    </a>
 
-    <!-- Card 2: Pending Review -->
-    <div class="kpi-card">
+    <a href="<?= BASE_URL ?>applicant/dashboard.php?status=pending" class="kpi-card" style="text-decoration:none;color:inherit;">
         <div class="kpi-card-header">
-            <span>Pending Review</span>
-            <span class="info-icon" title="Applications currently undergoing staff screening or evaluation">
-                <i data-lucide="info" style="width:14px;height:14px;"></i>
-            </span>
+            <span>In Processing</span>
+            <span class="info-icon"><i data-lucide="clock" style="width:14px;height:14px;"></i></span>
         </div>
         <div class="kpi-card-main">
             <div class="kpi-card-value tabular"><?= number_format($pending) ?></div>
             <?= render_kpi_sparkline($pending, 'amber') ?>
         </div>
         <div class="kpi-card-footer">
-            <i data-lucide="clock" style="width:13px;height:13px;color:var(--color-warning);"></i>
-            <span>Under office processing</span>
+            <i data-lucide="clock" style="width:13px;height:13px;color:var(--color-text-subtle);"></i>
+            <span>Screening &amp; examination</span>
         </div>
-    </div>
+    </a>
 
-    <!-- Card 3: Approved -->
-    <div class="kpi-card">
+    <a href="<?= BASE_URL ?>applicant/dashboard.php?status=approved" class="kpi-card" style="text-decoration:none;color:inherit;">
         <div class="kpi-card-header">
             <span>Approved Applications</span>
-            <span class="info-icon" title="Applications granted final executive approval and recorded in IP registry">
-                <i data-lucide="info" style="width:14px;height:14px;"></i>
-            </span>
+            <span class="info-icon"><i data-lucide="award" style="width:14px;height:14px;"></i></span>
         </div>
         <div class="kpi-card-main">
             <div class="kpi-card-value tabular"><?= number_format($approved) ?></div>
@@ -155,104 +177,213 @@ require_once __DIR__ . '/../includes/header.php';
         </div>
         <div class="kpi-card-footer">
             <i data-lucide="check-circle" style="width:13px;height:13px;color:var(--color-success);"></i>
-            <span>Registration Approved</span>
+            <span>Certified in IP registry</span>
         </div>
-    </div>
+    </a>
 
-    <!-- Card 4: Returned / Rejected -->
-    <div class="kpi-card">
+    <a href="<?= BASE_URL ?>applicant/dashboard.php?status=returned" class="kpi-card" style="text-decoration:none;color:inherit;">
         <div class="kpi-card-header">
             <span>Returned / Rejected</span>
-            <span class="info-icon" title="Applications needing revisions or marked rejected">
-                <i data-lucide="info" style="width:14px;height:14px;"></i>
-            </span>
+            <span class="info-icon"><i data-lucide="alert-circle" style="width:14px;height:14px;"></i></span>
         </div>
         <div class="kpi-card-main">
-            <div class="kpi-card-value tabular"><?= number_format($rejected) ?></div>
-            <?= render_kpi_sparkline($rejected, 'red') ?>
+            <div class="kpi-card-value tabular"><?= number_format($returned + $rejected) ?></div>
+            <?= render_kpi_sparkline($returned + $rejected, 'red') ?>
         </div>
         <div class="kpi-card-footer">
-            <i data-lucide="alert-triangle" style="width:13px;height:13px;"></i>
-            <span>Check remarks if returned</span>
+            <i data-lucide="rotate-ccw" style="width:13px;height:13px;color:var(--color-accent-600);"></i>
+            <span><?= $returned ?> needing revision</span>
         </div>
-    </div>
+    </a>
 </div>
 
-<!-- =====================================================================
-     ANALYTICS SECTION: 2-COLUMN CHART.JS VISUALIZATIONS
-     ===================================================================== -->
-<div class="grid-2" style="margin-bottom:24px;">
-    <!-- Chart 1: My Application Status Breakdown Doughnut Chart -->
-    <div class="card" style="box-shadow:var(--shadow-sm);border:1px solid var(--color-border);border-radius:var(--radius-lg);">
-        <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;">
-            <div>
-                <h3 style="margin:0 0 2px;font-size:15px;font-weight:700;">My Application Status Overview</h3>
-                <span style="font-size:12px;color:var(--color-text-muted);">Current progress of all filings registered under your account</span>
+<?php if ($activeTab === 'analytics'): ?>
+    <!-- Analytics View (Dedicated Tab) -->
+    <div class="grid-2" style="margin-bottom:24px;">
+        <div class="card">
+            <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;">
+                <div>
+                    <h3 style="margin:0 0 2px;font-size:15px;font-weight:700;">My Application Status Overview</h3>
+                    <span style="font-size:12px;color:var(--color-text-muted);">Current progress across all your filings</span>
+                </div>
+                <span class="badge badge-secondary tabular" style="font-size:11px;"><?= $total ?> Total</span>
             </div>
-            <span class="badge badge-primary" style="font-size:11px;"><?= $total ?> Applications</span>
+            <div class="card-body" style="display:flex;flex-direction:column;align-items:center;justify-content:center;padding:18px 20px;">
+                <div style="position:relative;height:210px;width:100%;max-width:260px;">
+                    <canvas id="applicantStatusDoughnut" aria-label="Doughnut chart of your application statuses"></canvas>
+                </div>
+                <div style="margin-top:12px;display:flex;flex-wrap:wrap;gap:8px 12px;justify-content:center;font-size:11.5px;color:var(--color-text-muted);">
+                    <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:7px;height:7px;border-radius:50%;background:#105430;"></span> Approved (<?= $myStatusBreakdown['Approved & Certified'] ?>)</span>
+                    <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:7px;height:7px;border-radius:50%;background:#648B76;"></span> In Review (<?= $myStatusBreakdown['Under Technical Review'] ?>)</span>
+                    <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:7px;height:7px;border-radius:50%;background:#A3ABA6;"></span> Pending (<?= $myStatusBreakdown['Pending Intake Review'] ?>)</span>
+                    <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:7px;height:7px;border-radius:50%;background:#D9622B;"></span> Revision (<?= $myStatusBreakdown['Needs Revision'] ?>)</span>
+                    <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:7px;height:7px;border-radius:50%;background:#9E534B;"></span> Rejected (<?= $myStatusBreakdown['Rejected'] ?>)</span>
+                </div>
+            </div>
         </div>
-        <div class="card-body" style="display:flex;flex-direction:column;align-items:center;justify-content:center;padding:18px 20px;">
-            <div style="position:relative;height:200px;width:100%;max-width:260px;">
-                <canvas id="applicantStatusDoughnut"></canvas>
+
+        <div class="card">
+            <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;">
+                <div>
+                    <h3 style="margin:0 0 2px;font-size:15px;font-weight:700;">My Portfolio by IP Category</h3>
+                    <span style="font-size:12px;color:var(--color-text-muted);">Classification distribution of your submissions</span>
+                </div>
+                <span class="badge badge-secondary" style="font-size:11px;">RA 8293</span>
             </div>
-            <div style="margin-top:12px;display:flex;flex-wrap:wrap;gap:8px 12px;justify-content:center;font-size:11.5px;color:var(--color-text-muted);">
-                <span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:8px;height:8px;border-radius:50%;background:#10B981;"></span> Approved (<?= $myStatusBreakdown['Approved & Certified'] ?>)</span>
-                <span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:8px;height:8px;border-radius:50%;background:#2563EB;"></span> In Review (<?= $myStatusBreakdown['Under Technical Review'] ?>)</span>
-                <span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:8px;height:8px;border-radius:50%;background:#F59E0B;"></span> Pending (<?= $myStatusBreakdown['Pending Intake Review'] ?>)</span>
-                <span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:8px;height:8px;border-radius:50%;background:#F97316;"></span> Revision (<?= $myStatusBreakdown['Needs Revision'] ?>)</span>
-                <span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:8px;height:8px;border-radius:50%;background:#EF4444;"></span> Rejected (<?= $myStatusBreakdown['Rejected'] ?>)</span>
+            <div class="card-body" style="padding:18px 20px;">
+                <div style="position:relative;height:245px;width:100%;">
+                    <canvas id="applicantCategoryChart" aria-label="Bar chart of your applications by IP category"></canvas>
+                </div>
             </div>
         </div>
     </div>
 
-    <!-- Chart 2: My IP Filings by Category Bar Chart -->
-    <div class="card" style="box-shadow:var(--shadow-sm);border:1px solid var(--color-border);border-radius:var(--radius-lg);">
-        <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;">
-            <div>
-                <h3 style="margin:0 0 2px;font-size:15px;font-weight:700;">My Portfolio by IP Category</h3>
-                <span style="font-size:12px;color:var(--color-text-muted);">Classification distribution of your intellectual property submissions</span>
-            </div>
-            <span class="badge badge-info" style="font-size:11px;">Category Portfolio</span>
-        </div>
-        <div class="card-body" style="padding:18px 20px;">
-            <div style="position:relative;height:240px;width:100%;">
-                <canvas id="applicantCategoryChart"></canvas>
-            </div>
+    <script>
+    document.addEventListener('DOMContentLoaded', function () {
+        function appTheme() {
+            const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+            return {
+                tick: dark ? '#989E9A' : '#5A605C',
+                grid: dark ? '#222724' : '#F0F0EE',
+                ring: dark ? '#181B19' : '#FFFFFF',
+                tipBg: dark ? '#181B19' : '#FFFFFF',
+                tipTitle: dark ? '#EFEFED' : '#161816',
+                tipBody: dark ? '#989E9A' : '#5A605C',
+                tipBorder: dark ? '#2E3430' : '#E7E8E5',
+                green: dark ? '#5BB983' : '#105430',
+                sage: dark ? '#4A6E5A' : '#8FA99A',
+                hover: dark ? '#E88354' : '#B84718',
+                doughnut: dark
+                    ? ['#5BB983', '#7DA994', '#6E7571', '#E88354', '#C97A71']
+                    : ['#105430', '#648B76', '#A3ABA6', '#D9622B', '#9E534B']
+            };
+        }
+        const tc0 = appTheme();
+        const catVals = <?= json_encode(array_values($myCategories)) ?>;
+        const monoCols = function (vals, tc) {
+            const m = Math.max(0, ...vals);
+            return vals.map(function (v) { return (m > 0 && v === m) ? tc.green : tc.sage; });
+        };
+        let statusChart = null;
+        let catChart = null;
+
+        const sEl = document.getElementById('applicantStatusDoughnut');
+        if (sEl) {
+            statusChart = new Chart(sEl, {
+                type: 'doughnut',
+                data: { labels: <?= json_encode(array_keys($myStatusBreakdown)) ?>, datasets: [{ data: <?= json_encode(array_values($myStatusBreakdown)) ?>, backgroundColor: tc0.doughnut, borderWidth: 2, borderColor: tc0.ring, hoverOffset: 5 }] },
+                options: { responsive: true, maintainAspectRatio: false, cutout: '70%', plugins: { legend: { display: false }, tooltip: { backgroundColor: tc0.tipBg, titleColor: tc0.tipTitle, bodyColor: tc0.tipBody, borderColor: tc0.tipBorder, borderWidth: 1, padding: 10, cornerRadius: 8 } } }
+            });
+        }
+        const cEl = document.getElementById('applicantCategoryChart');
+        if (cEl) {
+            catChart = new Chart(cEl, {
+                type: 'bar',
+                data: { labels: <?= json_encode(array_keys($myCategories)) ?>, datasets: [{ label: 'Applications', data: catVals, backgroundColor: monoCols(catVals, tc0), hoverBackgroundColor: tc0.hover, borderRadius: 6, maxBarThickness: 30 }] },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: { legend: { display: false }, tooltip: { backgroundColor: tc0.tipBg, titleColor: tc0.tipTitle, bodyColor: tc0.tipBody, borderColor: tc0.tipBorder, borderWidth: 1, padding: 10, cornerRadius: 8 } },
+                    scales: { x: { grid: { display: false }, ticks: { color: tc0.tick, font: { family: 'Public Sans', size: 11 } } }, y: { beginAtZero: true, grid: { color: tc0.grid }, ticks: { precision: 0, color: tc0.tick, font: { family: 'Public Sans', size: 11 } } } }
+                }
+            });
+        }
+        window.addEventListener('zppsu:themechange', function () {
+            const tc = appTheme();
+            if (statusChart) {
+                statusChart.data.datasets[0].backgroundColor = tc.doughnut;
+                statusChart.data.datasets[0].borderColor = tc.ring;
+                Object.assign(statusChart.options.plugins.tooltip, { backgroundColor: tc.tipBg, titleColor: tc.tipTitle, bodyColor: tc.tipBody, borderColor: tc.tipBorder });
+                statusChart.update();
+            }
+            if (catChart) {
+                catChart.data.datasets[0].backgroundColor = monoCols(catVals, tc);
+                catChart.data.datasets[0].hoverBackgroundColor = tc.hover;
+                catChart.options.scales.x.ticks.color = tc.tick;
+                catChart.options.scales.y.ticks.color = tc.tick;
+                catChart.options.scales.y.grid.color = tc.grid;
+                Object.assign(catChart.options.plugins.tooltip, { backgroundColor: tc.tipBg, titleColor: tc.tipTitle, bodyColor: tc.tipBody, borderColor: tc.tipBorder });
+                catChart.update();
+            }
+        });
+    });
+    </script>
+<?php else: ?>
+    <!-- Default Applications View -->
+    <div style="margin-bottom:14px;">
+        <div class="category-pill-tabs">
+            <a href="<?= BASE_URL ?>applicant/dashboard.php" class="category-pill <?= $filterStatus === '' ? 'active' : '' ?>"><span>All</span><span class="count"><?= $total ?></span></a>
+            <a href="<?= BASE_URL ?>applicant/dashboard.php?status=pending" class="category-pill <?= $filterStatus === 'pending' ? 'active' : '' ?>"><span>Pending</span><span class="count"><?= $pendingOnly ?></span></a>
+            <a href="<?= BASE_URL ?>applicant/dashboard.php?status=under_review" class="category-pill <?= $filterStatus === 'under_review' ? 'active' : '' ?>"><span>In Review</span><span class="count"><?= $inReview ?></span></a>
+            <a href="<?= BASE_URL ?>applicant/dashboard.php?status=evaluated" class="category-pill <?= $filterStatus === 'evaluated' ? 'active' : '' ?>"><span>Recommended</span><span class="count"><?= $evaluated ?></span></a>
+            <a href="<?= BASE_URL ?>applicant/dashboard.php?status=returned" class="category-pill <?= $filterStatus === 'returned' ? 'active' : '' ?>"><span>Revision</span><span class="count"><?= $returned ?></span></a>
+            <a href="<?= BASE_URL ?>applicant/dashboard.php?status=approved" class="category-pill <?= $filterStatus === 'approved' ? 'active' : '' ?>"><span>Approved</span><span class="count"><?= $approved ?></span></a>
+            <a href="<?= BASE_URL ?>applicant/dashboard.php?status=rejected" class="category-pill <?= $filterStatus === 'rejected' ? 'active' : '' ?>"><span>Rejected</span><span class="count"><?= $rejected ?></span></a>
         </div>
     </div>
-</div>
 
-<div class="grid-2">
-    <div class="card">
-        <div class="card-header">
-            <h3>My Recent Applications</h3>
-            <a href="<?= BASE_URL ?>applicant/submit_application.php" class="btn btn-primary btn-sm">
-                <i data-lucide="plus" style="width:13px;height:13px;"></i>
-                New Application
-            </a>
+    <div class="card" style="margin-bottom:20px;">
+        <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;padding:15px 20px;">
+            <div style="display:flex;align-items:center;gap:8px;">
+                <h3 style="margin:0;font-size:15px;font-weight:700;">My IP Applications</h3>
+                <span class="badge badge-secondary tabular" style="font-size:11px;"><?= mysqli_num_rows($recentApps) ?></span>
+            </div>
+            <a href="<?= BASE_URL ?>applicant/my_applications.php" class="btn btn-outline btn-sm">View Full List</a>
         </div>
         <div class="table-wrap">
             <?php if (mysqli_num_rows($recentApps) === 0): ?>
-                <div class="empty-state">
-                    <i data-lucide="file-question" style="width:36px;height:36px;"></i>
-                    <p>You haven't submitted any applications yet.</p>
-                    <a href="<?= BASE_URL ?>applicant/submit_application.php" class="btn btn-primary btn-sm" style="margin-top:12px;">Submit Your First Application</a>
+                <div class="empty-state" style="padding:44px 20px;text-align:center;">
+                    <i data-lucide="file-question" style="width:34px;height:34px;color:var(--color-text-subtle);margin-bottom:8px;"></i>
+                    <p style="margin:0 0 12px;color:var(--color-text-muted);font-size:13.5px;">
+                        <?= $filterStatus !== '' ? 'No filings with this status.' : "You haven't submitted any applications yet." ?>
+                    </p>
+                    <?php if ($filterStatus !== ''): ?>
+                        <a href="<?= BASE_URL ?>applicant/dashboard.php" class="btn btn-outline btn-sm">Show All</a>
+                    <?php else: ?>
+                        <a href="<?= BASE_URL ?>applicant/submit_application.php" class="btn btn-primary btn-sm" data-open-submit-modal>Submit Your First Application</a>
+                    <?php endif; ?>
                 </div>
             <?php else: ?>
             <table class="data-table">
-                <thead><tr><th>Tracking Code</th><th>Title</th><th>Type</th><th>Status</th><th>Submitted</th><th style="text-align:right;">Action</th></tr></thead>
+                <thead>
+                    <tr>
+                        <th>Tracking Code</th>
+                        <th>Last Name / First M.I.</th>
+                        <th>Office / Department</th>
+                        <th>Role</th>
+                        <th>Category</th>
+                        <th>Evaluator</th>
+                        <th>Status</th>
+                        <th>Filed</th>
+                        <th style="text-align:right;">Dossier</th>
+                    </tr>
+                </thead>
                 <tbody>
                     <?php while ($a = mysqli_fetch_assoc($recentApps)): ?>
                     <tr>
-                        <td class="tracking"><?= clean($a['tracking_code']) ?></td>
-                        <td><strong style="color:var(--color-text);"><?= clean($a['title']) ?></strong></td>
-                        <td><span class="badge badge-info"><?= clean($a['type_name']) ?></span></td>
+                        <td><a href="<?= BASE_URL ?>applicant/application_view.php?id=<?= (int) $a['application_id'] ?>" class="tracking-chip" style="text-decoration:none;" title="<?= clean($a['title']) ?>"><?= clean($a['tracking_code']) ?></a></td>
+                        <td>
+                            <div style="font-family:var(--font-mono);font-size:12px;font-weight:700;color:var(--color-text);white-space:nowrap;"><?= clean(format_user_row_name($a)) ?></div>
+                            <div style="font-size:11px;color:var(--color-text-muted);"><?= clean($a['email']) ?></div>
+                        </td>
+                        <td>
+                            <div style="font-size:12.5px;font-weight:600;color:var(--color-text);"><?= clean($a['department_name'] ?: ($a['college_code'] ?: '—')) ?></div>
+                            <?php if (!empty($a['college_name']) && !empty($a['department_name'])): ?>
+                                <div style="font-size:11px;color:var(--color-text-muted);"><?= clean($a['college_code']) ?></div>
+                            <?php endif; ?>
+                        </td>
+                        <td><span class="badge badge-secondary"><?= clean($a['applicant_type'] ?: 'Applicant') ?></span></td>
+                        <td>
+                            <span class="badge badge-secondary"><?= clean(get_application_category_label($a)) ?></span>
+                            <div style="font-size:11px;color:var(--color-text-muted);max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:3px;" title="<?= clean($a['title']) ?>"><?= clean($a['title']) ?></div>
+                        </td>
+                        <td style="font-family:var(--font-mono);font-size:11.5px;color:var(--color-text-muted);white-space:nowrap;">
+                            <?= !empty($a['eval_last_name']) ? clean(format_user_row_name($a, 'eval_')) : '<span style="font-family:var(--font-body);color:var(--color-text-subtle);">Unassigned</span>' ?>
+                        </td>
                         <td><span class="badge <?= status_badge_class($a['status']) ?>"><?= status_label($a['status']) ?></span></td>
-                        <td class="tabular" style="font-size:12.5px;color:var(--color-text-muted);"><?= format_date($a['submitted_at'], 'M d, Y') ?></td>
-                        <td style="text-align:right;">
-                            <a class="btn btn-outline btn-sm" href="<?= BASE_URL ?>applicant/application_view.php?id=<?= $a['application_id'] ?>" title="View Application Details">
-                                <i data-lucide="eye" style="width:13px;height:13px;"></i>
-                                View
+                        <td class="tabular" style="font-family:var(--font-mono);font-size:11.5px;color:var(--color-text-muted);white-space:nowrap;"><?= format_date($a['submitted_at'], 'M d, Y') ?></td>
+                        <td style="text-align:right;white-space:nowrap;">
+                            <a class="btn btn-outline btn-sm" href="<?= BASE_URL ?>applicant/application_view.php?id=<?= (int) $a['application_id'] ?>">
+                                <i data-lucide="eye" style="width:13px;height:13px;"></i> View
                             </a>
                         </td>
                     </tr>
@@ -264,131 +395,29 @@ require_once __DIR__ . '/../includes/header.php';
     </div>
 
     <div class="card">
-        <div class="card-header">
-            <h3>Announcements</h3>
-            <span style="font-size:12px;color:var(--color-text-muted);">From IPO Director</span>
+        <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;padding:15px 20px;">
+            <h3 style="margin:0;font-size:15px;font-weight:700;">Latest Announcements</h3>
+            <span style="font-size:11.5px;color:var(--color-text-subtle);">ZPPSU-IPO</span>
         </div>
-        <div class="card-body">
-            <?php if (mysqli_num_rows($announcements) === 0): ?>
-                <div class="empty-state" style="padding:24px;">
-                    <i data-lucide="megaphone" style="width:28px;height:28px;"></i>
-                    <p>No active announcements at this time.</p>
+        <div class="card-body" style="padding:18px 20px;">
+            <?php if (!$announcements || mysqli_num_rows($announcements) === 0): ?>
+                <div class="empty-state" style="padding:20px;text-align:center;">
+                    <i data-lucide="megaphone" style="width:24px;height:24px;color:var(--color-text-subtle);margin-bottom:6px;"></i>
+                    <p style="margin:0;font-size:13px;color:var(--color-text-muted);">No active announcements at this time.</p>
                 </div>
             <?php else: ?>
-                <?php while ($an = mysqli_fetch_assoc($announcements)): ?>
-                <div style="margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid var(--color-border);">
-                    <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">
-                        <i data-lucide="bell" style="width:14px;height:14px;color:var(--color-primary-600);"></i>
-                        <strong style="font-size:13.5px;color:var(--color-text);"><?= clean($an['title']) ?></strong>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(240px, 1fr));gap:16px;">
+                    <?php while ($an = mysqli_fetch_assoc($announcements)): ?>
+                    <div style="padding:14px 16px;border-radius:11px;background:var(--color-surface-subtle);border:1px solid var(--color-border-subtle);">
+                        <strong style="font-size:13.5px;color:var(--color-text);display:block;margin-bottom:4px;"><?= clean($an['title']) ?></strong>
+                        <p style="font-size:12.5px;color:var(--color-text-muted);margin:0 0 8px;line-height:1.55;"><?= clean($an['content']) ?></p>
+                        <span style="font-family:var(--font-mono);font-size:11px;color:var(--color-text-subtle);"><?= format_date($an['posted_at'], 'M d, Y') ?></span>
                     </div>
-                    <p style="font-size:12.5px;color:var(--color-text-muted);margin:4px 0 6px;line-height:1.5;"><?= clean($an['content']) ?></p>
-                    <span style="font-size:11px;color:var(--color-text-subtle);display:flex;align-items:center;gap:4px;">
-                        <i data-lucide="calendar" style="width:11px;height:11px;"></i>
-                        <?= format_date($an['posted_at'], 'M d, Y') ?>
-                    </span>
+                    <?php endwhile; ?>
                 </div>
-                <?php endwhile; ?>
             <?php endif; ?>
         </div>
     </div>
-</div>
-
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-    // 1. My Application Status Overview Doughnut Chart
-    const statusCanvas = document.getElementById('applicantStatusDoughnut');
-    if (statusCanvas) {
-        new Chart(statusCanvas, {
-            type: 'doughnut',
-            data: {
-                labels: <?= json_encode(array_keys($myStatusBreakdown)) ?>,
-                datasets: [{
-                    data: <?= json_encode(array_values($myStatusBreakdown)) ?>,
-                    backgroundColor: ['#10B981', '#2563EB', '#F59E0B', '#F97316', '#EF4444'],
-                    borderWidth: 2,
-                    borderColor: '#FFFFFF',
-                    hoverOffset: 6
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                cutout: '68%',
-                plugins: {
-                    legend: { display: false },
-                    tooltip: {
-                        backgroundColor: '#FFFFFF',
-                        titleColor: '#111827',
-                        bodyColor: '#4B5563',
-                        borderColor: '#EAECF0',
-                        borderWidth: 1,
-                        padding: 10,
-                        cornerRadius: 8,
-                        titleFont: { family: 'Plus Jakarta Sans', weight: '700', size: 12 },
-                        bodyFont: { family: 'Inter', size: 12 },
-                        callbacks: {
-                            label: function(ctx) {
-                                return ' ' + ctx.label + ': ' + ctx.parsed + ' applications';
-                            }
-                        }
-                    }
-                }
-            }
-        });
-    }
-
-    // 2. Category Portfolio Bar Chart
-    const catCanvas = document.getElementById('applicantCategoryChart');
-    if (catCanvas) {
-        new Chart(catCanvas, {
-            type: 'bar',
-            data: {
-                labels: <?= json_encode(array_keys($myCategories)) ?>,
-                datasets: [{
-                    label: 'Applications',
-                    data: <?= json_encode(array_values($myCategories)) ?>,
-                    backgroundColor: '#2563EB',
-                    borderRadius: 6,
-                    maxBarThickness: 32
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                    legend: { display: false },
-                    tooltip: {
-                        backgroundColor: '#FFFFFF',
-                        titleColor: '#111827',
-                        bodyColor: '#4B5563',
-                        borderColor: '#EAECF0',
-                        borderWidth: 1,
-                        padding: 10,
-                        cornerRadius: 8,
-                        titleFont: { family: 'Plus Jakarta Sans', weight: '700', size: 12 },
-                        bodyFont: { family: 'Inter', size: 12 },
-                        callbacks: {
-                            label: function(ctx) {
-                                return ' ' + ctx.dataset.label + ': ' + ctx.parsed.y + ' applications';
-                            }
-                        }
-                    }
-                },
-                scales: {
-                    x: {
-                        grid: { display: false },
-                        ticks: { font: { family: 'Inter', size: 11 }, color: '#6B7280' }
-                    },
-                    y: {
-                        beginAtZero: true,
-                        grid: { color: '#F2F4F7' },
-                        ticks: { precision: 0, font: { family: 'Inter', size: 11 }, color: '#6B7280' }
-                    }
-                }
-            }
-        });
-    }
-});
-</script>
+<?php endif; ?>
 
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>

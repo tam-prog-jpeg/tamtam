@@ -2,41 +2,41 @@
 /**
  * includes/functions.php
  * -----------------------------------------------------------------
- * Shared helper functions used across the whole system:
- *  - input sanitization
+ * Shared helper functions used across the ZPPSU-IPO system:
+ *  - input sanitization & XSS output safety
  *  - CSRF token generation / validation
- *  - flash messages (toast notifications after redirect)
- *  - notification + audit log writers
- *  - file upload validation
- *  - small formatting helpers
- *
- * Include AFTER database.php and AFTER session_start() (auth.php does
- * both), e.g.:
- *      require_once __DIR__ . '/../includes/functions.php';
+ *  - flash messages (toast notifications)
+ *  - notifications & audit log writers
+ *  - role lookup helper (eliminating hardcoded role_id magic numbers)
+ *  - standardized UPPERCASE person name indexing (LAST, FIRST M.)
+ *  - sequential yearly tracking code generator (YYYY-NNN)
+ *  - strict PDF-only upload validator (ext + MIME + %PDF- magic bytes)
+ *  - technical disclosure text parser for tabular display
+ *  - ZPPSU Green / Orange KPI sparkline renderer
  * -----------------------------------------------------------------
  */
+require_once __DIR__ . '/env.php';
 
 // ===========================================================
 // INPUT / OUTPUT SAFETY
 // ===========================================================
 
-/** Trim + strip tags + convert to safe HTML for output (XSS prevention). */
+/** Trim + convert to safe HTML for output (XSS prevention). */
 function clean($value)
 {
-    return htmlspecialchars(trim($value ?? ''), ENT_QUOTES, 'UTF-8');
+    return htmlspecialchars(trim((string) ($value ?? '')), ENT_QUOTES, 'UTF-8');
 }
 
 /** Sanitize raw POST/GET input before using it in queries/logic. */
 function sanitize_input($value)
 {
-    return trim(strip_tags($value ?? ''));
+    return trim(strip_tags((string) ($value ?? '')));
 }
 
 // ===========================================================
 // CSRF PROTECTION
 // ===========================================================
 
-/** Generate (or reuse) a CSRF token for the current session. */
 function csrf_token()
 {
     if (empty($_SESSION['csrf_token'])) {
@@ -45,13 +45,11 @@ function csrf_token()
     return $_SESSION['csrf_token'];
 }
 
-/** Echo a hidden CSRF field to embed inside a <form>. */
 function csrf_field()
 {
     echo '<input type="hidden" name="csrf_token" value="' . csrf_token() . '">';
 }
 
-/** Verify a submitted CSRF token; stops the request if it does not match. */
 function verify_csrf($token)
 {
     if (empty($token) || empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $token)) {
@@ -65,13 +63,11 @@ function verify_csrf($token)
 // FLASH MESSAGES (toast notifications after a redirect)
 // ===========================================================
 
-/** Queue a one-time flash message. $type: success | error | info | warning */
 function set_flash($type, $message)
 {
     $_SESSION['flash'] = ['type' => $type, 'message' => $message];
 }
 
-/** Pop the queued flash message (returns null if none). Call once per page. */
 function get_flash()
 {
     if (!empty($_SESSION['flash'])) {
@@ -93,10 +89,154 @@ function redirect($path)
 }
 
 // ===========================================================
+// ROLE LOOKUP HELPER (§4.1 — 3 Consolidated Roles)
+// ===========================================================
+
+/**
+ * Look up a role_id dynamically from `roles` by canonical name.
+ */
+function get_role_id($conn, $roleName)
+{
+    static $cache = [];
+    $key = trim((string) $roleName);
+    if (isset($cache[$key])) {
+        return $cache[$key];
+    }
+    $stmt = mysqli_prepare($conn, "SELECT role_id FROM roles WHERE role_name = ? LIMIT 1");
+    mysqli_stmt_bind_param($stmt, 's', $key);
+    mysqli_stmt_execute($stmt);
+    $row = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+    mysqli_stmt_close($stmt);
+    $id = $row ? (int) $row['role_id'] : 0;
+    $cache[$key] = $id;
+    return $id;
+}
+
+/**
+ * Notify every active user belonging to a canonical role (e.g. 'Staff / Administrator').
+ */
+function notify_role($conn, $roleName, $title, $message, $link = null)
+{
+    $roleId = get_role_id($conn, $roleName);
+    if ($roleId <= 0) {
+        return;
+    }
+    $stmt = mysqli_prepare($conn, "SELECT user_id FROM users WHERE role_id = ? AND status = 'active'");
+    mysqli_stmt_bind_param($stmt, 'i', $roleId);
+    mysqli_stmt_execute($stmt);
+    $res = mysqli_stmt_get_result($stmt);
+    while ($row = mysqli_fetch_assoc($res)) {
+        create_notification($conn, (int) $row['user_id'], $title, $message, $link);
+    }
+    mysqli_stmt_close($stmt);
+}
+
+// ===========================================================
+// STANDARDIZED NAME INDEXING (§4.2)
+// Format: FAMILY NAME, FIRST NAME M.I. (UPPERCASE)
+// ===========================================================
+
+/**
+ * Normalize a middle initial: letters only, uppercase, max 2 letters, trailing dot.
+ * Returns '' if empty.
+ */
+function normalize_middle_initial($mi)
+{
+    $clean = preg_replace('/[^A-Za-z]/', '', trim((string) ($mi ?? '')));
+    if ($clean === '') {
+        return '';
+    }
+    $letters = mb_strtoupper(mb_substr($clean, 0, 2, 'UTF-8'), 'UTF-8');
+    return $letters . '.';
+}
+
+/**
+ * Normalize name parts to uppercase for accurate database indexing.
+ * Returns ['last_name' => string, 'first_name' => string, 'middle_initial' => ?string]
+ */
+function normalize_person_name_parts($last, $first, $mi = '')
+{
+    $ln = mb_strtoupper(preg_replace('/\s+/', ' ', sanitize_input($last)), 'UTF-8');
+    $fn = mb_strtoupper(preg_replace('/\s+/', ' ', sanitize_input($first)), 'UTF-8');
+    $m  = normalize_middle_initial($mi);
+    return [
+        'last_name'      => $ln,
+        'first_name'     => $fn,
+        'middle_initial' => $m !== '' ? $m : null,
+    ];
+}
+
+/**
+ * Format a person's name as: FAMILY NAME, FIRST NAME M.I. (e.g. ALVAREZ, ANGELYN S.)
+ */
+function format_person_name($last, $first, $mi = '', $uppercase = true)
+{
+    $ln = preg_replace('/\s+/', ' ', trim((string) ($last ?? '')));
+    $fn = preg_replace('/\s+/', ' ', trim((string) ($first ?? '')));
+    $m  = normalize_middle_initial($mi);
+
+    if ($uppercase) {
+        $ln = mb_strtoupper($ln, 'UTF-8');
+        $fn = mb_strtoupper($fn, 'UTF-8');
+    }
+
+    if ($ln === '' && $fn === '') {
+        return '—';
+    }
+    if ($ln === '') {
+        return trim($fn . ($m !== '' ? ' ' . $m : ''));
+    }
+    if ($fn === '') {
+        return $ln;
+    }
+    return $ln . ', ' . $fn . ($m !== '' ? ' ' . $m : '');
+}
+
+/**
+ * Convenience wrapper for SQL rows with optional column prefix (e.g. 'eval_').
+ */
+function format_user_row_name(array $row, $prefix = '', $uppercase = true)
+{
+    return format_person_name(
+        $row[$prefix . 'last_name'] ?? '',
+        $row[$prefix . 'first_name'] ?? '',
+        $row[$prefix . 'middle_initial'] ?? '',
+        $uppercase
+    );
+}
+
+/**
+ * Build 2-letter avatar initials (First + Last) safely from a user row or formatted name.
+ */
+function person_initials($first, $last)
+{
+    $f = mb_strtoupper(mb_substr(trim((string) $first), 0, 1, 'UTF-8'), 'UTF-8');
+    $l = mb_strtoupper(mb_substr(trim((string) $last), 0, 1, 'UTF-8'), 'UTF-8');
+    $out = $f . $l;
+    return $out !== '' ? $out : 'U';
+}
+
+/**
+ * Format co_authors column (JSON array of strings or newline text) into clean array.
+ */
+function parse_co_authors($raw)
+{
+    $raw = trim((string) ($raw ?? ''));
+    if ($raw === '') {
+        return [];
+    }
+    $decoded = json_decode($raw, true);
+    if (is_array($decoded)) {
+        return array_values(array_filter(array_map(fn($x) => trim((string) $x), $decoded)));
+    }
+    $lines = preg_split('/\r\n|\r|\n/', $raw);
+    return array_values(array_filter(array_map('trim', $lines)));
+}
+
+// ===========================================================
 // NOTIFICATIONS
 // ===========================================================
 
-/** Insert a notification for a specific user. */
 function create_notification($conn, $user_id, $title, $message, $link = null)
 {
     $stmt = mysqli_prepare($conn, "INSERT INTO notifications (user_id, title, message, link) VALUES (?, ?, ?, ?)");
@@ -105,7 +245,6 @@ function create_notification($conn, $user_id, $title, $message, $link = null)
     mysqli_stmt_close($stmt);
 }
 
-/** Count unread notifications for the topbar badge. */
 function count_unread_notifications($conn, $user_id)
 {
     $stmt = mysqli_prepare($conn, "SELECT COUNT(*) AS total FROM notifications WHERE user_id = ? AND is_read = 0");
@@ -135,82 +274,244 @@ function log_audit($conn, $user_id, $action, $details = '')
 // ===========================================================
 
 /**
- * Retrieve system upload configuration from system_settings or default fallbacks
+ * Retrieve system upload configuration.
+ * Application document uploads are strictly locked to PDF only (§4.3).
  */
 function get_upload_config($conn)
 {
     static $config = null;
-    if ($config !== null) return $config;
+    if ($config !== null) {
+        return $config;
+    }
 
     $maxMb = 10;
-    $types = ['pdf', 'docx', 'jpg', 'jpeg', 'png'];
-
     if ($conn) {
-        $res = @mysqli_query($conn, "SELECT setting_key, setting_value FROM system_settings WHERE setting_key IN ('max_upload_mb', 'allowed_file_types')");
-        if ($res) {
-            while ($row = mysqli_fetch_assoc($res)) {
-                if ($row['setting_key'] === 'max_upload_mb' && is_numeric($row['setting_value'])) {
-                    $maxMb = (int) $row['setting_value'];
-                }
-                if ($row['setting_key'] === 'allowed_file_types' && !empty($row['setting_value'])) {
-                    $types = array_values(array_filter(array_map('trim', explode(',', strtolower($row['setting_value'])))));
-                }
-            }
+        $res = @mysqli_query($conn, "SELECT setting_value FROM system_settings WHERE setting_key = 'max_upload_mb' LIMIT 1");
+        if ($res && ($row = mysqli_fetch_assoc($res)) && is_numeric($row['setting_value'])) {
+            $maxMb = max(1, min(100, (int) $row['setting_value']));
         }
     }
 
-    $config = ['max_mb' => $maxMb, 'allowed_types' => $types];
+    $config = ['max_mb' => $maxMb, 'allowed_types' => ['pdf']];
     return $config;
 }
 
 /**
- * Safely update user profile including recovery_email if supported by DB schema
+ * Load all system_settings key => value pairs (cached per request unless refreshed).
  */
-function update_user_profile($conn, $userId, $firstName, $lastName, $contactNumber, $recoveryEmail = '')
+function get_system_settings_map($conn, bool $refresh = false): array
 {
-    static $hasRecovery = null;
-    if ($hasRecovery === null) {
-        $check = @mysqli_query($conn, "SHOW COLUMNS FROM users LIKE 'recovery_email'");
-        $hasRecovery = ($check && mysqli_num_rows($check) > 0);
-        if (!$hasRecovery) {
-            @mysqli_query($conn, "ALTER TABLE users ADD COLUMN recovery_email VARCHAR(150) DEFAULT NULL AFTER contact_number");
-            $recheck = @mysqli_query($conn, "SHOW COLUMNS FROM users LIKE 'recovery_email'");
-            $hasRecovery = ($recheck && mysqli_num_rows($recheck) > 0);
+    static $map = null;
+    if ($map !== null && !$refresh) {
+        return $map;
+    }
+    $map = [];
+    if ($conn) {
+        $res = @mysqli_query($conn, "SELECT setting_key, setting_value FROM system_settings");
+        if ($res) {
+            while ($row = mysqli_fetch_assoc($res)) {
+                $map[$row['setting_key']] = $row['setting_value'];
+            }
         }
     }
+    return $map;
+}
 
-    if ($hasRecovery) {
-        $stmt = mysqli_prepare($conn, "UPDATE users SET first_name = ?, last_name = ?, contact_number = ?, recovery_email = ? WHERE user_id = ?");
-        mysqli_stmt_bind_param($stmt, 'ssssi', $firstName, $lastName, $contactNumber, $recoveryEmail, $userId);
-    } else {
-        $stmt = mysqli_prepare($conn, "UPDATE users SET first_name = ?, last_name = ?, contact_number = ? WHERE user_id = ?");
-        mysqli_stmt_bind_param($stmt, 'sssi', $firstName, $lastName, $contactNumber, $userId);
+/**
+ * Insert an application_status_history entry recording previous_status -> new_status,
+ * responsible actor, remarks, and timestamp. Returns inserted history_id.
+ */
+function record_status_history($conn, int $applicationId, ?string $previousStatus, string $newStatus, string $remarks, ?int $changedBy): int
+{
+    ensure_email_schema($conn);
+    $stmt = mysqli_prepare(
+        $conn,
+        "INSERT INTO application_status_history (application_id, previous_status, status, remarks, changed_by)
+         VALUES (?, ?, ?, ?, ?)"
+    );
+    mysqli_stmt_bind_param($stmt, 'isssi', $applicationId, $previousStatus, $newStatus, $remarks, $changedBy);
+    mysqli_stmt_execute($stmt);
+    $id = (int) mysqli_insert_id($conn);
+    mysqli_stmt_close($stmt);
+    return $id;
+}
+
+/**
+ * Idempotently ensure email/OTP tables & columns exist (portable across MariaDB & MySQL 8).
+ */
+function ensure_email_schema($conn): void
+{
+    static $done = false;
+    if ($done || !$conn) {
+        return;
     }
+
+    $chkPrev = @mysqli_query($conn, "SHOW COLUMNS FROM application_status_history LIKE 'previous_status'");
+    if ($chkPrev && mysqli_num_rows($chkPrev) === 0) {
+        @mysqli_query($conn, "ALTER TABLE application_status_history ADD COLUMN previous_status VARCHAR(30) DEFAULT NULL AFTER application_id");
+    }
+
+    $chkEvAt = @mysqli_query($conn, "SHOW COLUMNS FROM users LIKE 'email_verified_at'");
+    if ($chkEvAt && mysqli_num_rows($chkEvAt) === 0) {
+        @mysqli_query($conn, "ALTER TABLE users ADD COLUMN email_verified_at DATETIME DEFAULT NULL AFTER is_verified");
+    }
+
+    $chkNotif = @mysqli_query($conn, "SHOW COLUMNS FROM users LIKE 'email_notifications'");
+    if ($chkNotif && mysqli_num_rows($chkNotif) === 0) {
+        @mysqli_query($conn, "ALTER TABLE users ADD COLUMN email_notifications TINYINT(1) NOT NULL DEFAULT 1 AFTER email_verified_at");
+    }
+
+    @mysqli_query($conn, "
+        CREATE TABLE IF NOT EXISTS email_verifications (
+            verification_id INT(10) UNSIGNED NOT NULL AUTO_INCREMENT,
+            email VARCHAR(150) NOT NULL,
+            purpose VARCHAR(40) NOT NULL DEFAULT 'registration',
+            code_hash VARCHAR(255) NOT NULL,
+            verified_token_hash VARCHAR(64) DEFAULT NULL,
+            attempts TINYINT(3) UNSIGNED NOT NULL DEFAULT 0,
+            max_attempts TINYINT(3) UNSIGNED NOT NULL DEFAULT 5,
+            resend_count TINYINT(3) UNSIGNED NOT NULL DEFAULT 0,
+            ip_address VARCHAR(45) DEFAULT NULL,
+            last_sent_at DATETIME NOT NULL,
+            expires_at DATETIME NOT NULL,
+            verified_at DATETIME DEFAULT NULL,
+            consumed_at DATETIME DEFAULT NULL,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (verification_id),
+            KEY idx_ev_email_purpose (email, purpose, created_at),
+            KEY idx_ev_ip_created (ip_address, created_at),
+            KEY idx_ev_token (verified_token_hash)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    ");
+
+    @mysqli_query($conn, "
+        CREATE TABLE IF NOT EXISTS email_logs (
+            email_log_id INT(10) UNSIGNED NOT NULL AUTO_INCREMENT,
+            event_key VARCHAR(120) DEFAULT NULL,
+            event_type VARCHAR(60) NOT NULL,
+            application_id INT(10) UNSIGNED DEFAULT NULL,
+            recipient_user_id INT(10) UNSIGNED DEFAULT NULL,
+            recipient_email VARCHAR(150) NOT NULL,
+            recipient_role VARCHAR(50) DEFAULT NULL,
+            subject VARCHAR(255) NOT NULL,
+            status ENUM('sent','failed','skipped') NOT NULL DEFAULT 'sent',
+            provider VARCHAR(40) NOT NULL DEFAULT 'smtp',
+            message_id VARCHAR(255) DEFAULT NULL,
+            error_summary VARCHAR(500) DEFAULT NULL,
+            triggered_by INT(10) UNSIGNED DEFAULT NULL,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (email_log_id),
+            UNIQUE KEY uniq_el_sent_event (event_key, recipient_email),
+            KEY idx_el_event_type (event_type, created_at),
+            KEY idx_el_app (application_id),
+            KEY idx_el_recipient (recipient_email),
+            KEY idx_el_status (status, created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    ");
+
+    $done = true;
+}
+
+/**
+ * Update a user's standardized profile fields (enforcing UPPERCASE names + middle_initial).
+ */
+function update_user_profile($conn, $userId, $firstName, $lastName, $contactNumber, $recoveryEmail = '', $middleInitial = null)
+{
+    $parts = normalize_person_name_parts($lastName, $firstName, $middleInitial ?? '');
+    $fn = $parts['first_name'];
+    $ln = $parts['last_name'];
+    $mi = $parts['middle_initial'];
+
+    $stmt = mysqli_prepare(
+        $conn,
+        "UPDATE users
+         SET first_name = ?, middle_initial = ?, last_name = ?, contact_number = ?, recovery_email = ?
+         WHERE user_id = ?"
+    );
+    mysqli_stmt_bind_param($stmt, 'sssssi', $fn, $mi, $ln, $contactNumber, $recoveryEmail, $userId);
     $res = mysqli_stmt_execute($stmt);
     mysqli_stmt_close($stmt);
     return $res;
 }
 
 // ===========================================================
-// FILE UPLOAD HELPERS
+// FILE UPLOAD HELPERS (§4.3 — Strict PDF Enforcement)
 // ===========================================================
 
 /**
- * Validate an uploaded file against allowed extensions and max size.
+ * Validate an uploaded file against allowed extensions, size, MIME type,
+ * and magic bytes (for PDF files: `%PDF-`).
  * Returns ['ok' => bool, 'error' => string|null, 'ext' => string]
  */
-function validate_upload(array $file, array $allowed_ext = ['pdf', 'docx', 'jpg', 'jpeg', 'png'], $max_mb = 10)
+function validate_upload(array $file, array $allowed_ext = ['pdf'], $max_mb = 10)
 {
     if (!isset($file['error']) || $file['error'] !== UPLOAD_ERR_OK) {
-        return ['ok' => false, 'error' => 'Upload failed. Please try again.'];
+        $code = $file['error'] ?? -1;
+        $errMsg = match ($code) {
+            UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE => "File exceeds the {$max_mb}MB server upload limit.",
+            UPLOAD_ERR_PARTIAL                        => 'File was only partially uploaded. Please try again.',
+            UPLOAD_ERR_NO_FILE                        => 'No file was selected for upload.',
+            default                                   => 'Upload failed. Please try again.',
+        };
+        return ['ok' => false, 'error' => $errMsg, 'ext' => ''];
     }
+
+    if (empty($file['tmp_name']) || !is_file($file['tmp_name'])) {
+        return ['ok' => false, 'error' => 'Uploaded temporary file could not be read.', 'ext' => ''];
+    }
+
+    if (($file['size'] ?? 0) <= 0) {
+        return ['ok' => false, 'error' => 'Uploaded file is empty.', 'ext' => ''];
+    }
+
     if ($file['size'] > $max_mb * 1024 * 1024) {
-        return ['ok' => false, 'error' => "File exceeds the {$max_mb}MB size limit."];
+        return ['ok' => false, 'error' => "File exceeds the {$max_mb}MB size limit.", 'ext' => ''];
     }
-    $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+
+    $allowed_ext = array_map('strtolower', $allowed_ext);
+    $ext = strtolower(pathinfo($file['name'] ?? '', PATHINFO_EXTENSION));
     if (!in_array($ext, $allowed_ext, true)) {
-        return ['ok' => false, 'error' => 'File type not allowed. Allowed: ' . implode(', ', $allowed_ext)];
+        if ($allowed_ext === ['pdf']) {
+            return ['ok' => false, 'error' => 'Only PDF documents (.pdf) are accepted. Non-PDF files are blocked.', 'ext' => $ext];
+        }
+        return ['ok' => false, 'error' => 'File type not allowed. Allowed: ' . strtoupper(implode(', ', $allowed_ext)), 'ext' => $ext];
     }
+
+    // Strict PDF binary verification: finfo MIME + `%PDF-` magic header bytes
+    if ($ext === 'pdf') {
+        $fh = @fopen($file['tmp_name'], 'rb');
+        $header = $fh ? fread($fh, 1024) : '';
+        if ($fh) {
+            fclose($fh);
+        }
+        if ($header === false || !str_starts_with(ltrim($header, "\xEF\xBB\xBF\r\n\t "), '%PDF-')) {
+            return ['ok' => false, 'error' => 'Invalid PDF file. The file header does not match a genuine PDF document.', 'ext' => $ext];
+        }
+        if (function_exists('finfo_open')) {
+            $finfo = @finfo_open(FILEINFO_MIME_TYPE);
+            if ($finfo) {
+                $mime = @finfo_file($finfo, $file['tmp_name']);
+                @finfo_close($finfo);
+                $validPdfMimes = ['application/pdf', 'application/x-pdf', 'application/acrobat', 'application/octet-stream'];
+                if ($mime && !in_array(strtolower($mime), $validPdfMimes, true)) {
+                    return ['ok' => false, 'error' => 'Only authentic PDF documents (.pdf) are allowed (detected: ' . $mime . ').', 'ext' => $ext];
+                }
+            }
+        }
+    }
+
+    // Basic image MIME verification when image extensions are allowed (e.g. announcement banners)
+    if (in_array($ext, ['jpg', 'jpeg', 'png', 'webp', 'gif'], true) && function_exists('finfo_open')) {
+        $finfo = @finfo_open(FILEINFO_MIME_TYPE);
+        if ($finfo) {
+            $mime = @finfo_file($finfo, $file['tmp_name']);
+            @finfo_close($finfo);
+            if ($mime && !str_starts_with(strtolower($mime), 'image/')) {
+                return ['ok' => false, 'error' => 'Uploaded file is not a valid image.', 'ext' => $ext];
+            }
+        }
+    }
+
     return ['ok' => true, 'error' => null, 'ext' => $ext];
 }
 
@@ -232,16 +533,30 @@ function store_upload(array $file, $ext, $subfolder = 'documents')
     return false;
 }
 
+/** Return the RBAC-protected inline document streaming URL. */
+function document_view_url($documentId, $download = false)
+{
+    $url = BASE_URL . 'includes/view_document.php?id=' . (int) $documentId;
+    if ($download) {
+        $url .= '&download=1';
+    }
+    return $url;
+}
+
+/** True if a document row is a standard PDF attachment. */
+function is_pdf_document($fileTypeOrName)
+{
+    $val = strtolower(trim((string) $fileTypeOrName));
+    if ($val === 'pdf' || $val === 'application/pdf') {
+        return true;
+    }
+    return strtolower(pathinfo($val, PATHINFO_EXTENSION)) === 'pdf';
+}
+
 // ===========================================================
 // DYNAMIC QUERY HELPER (for filterable list pages)
 // ===========================================================
 
-/**
- * Bind a dynamic list of params to a prepared statement and execute it.
- * $types  = e.g. "isi"
- * $params = array of values in the same order as $types
- * Returns the mysqli_result (or true/false for non-SELECT statements).
- */
 function bind_execute($stmt, $types, $params)
 {
     if ($types !== '') {
@@ -256,16 +571,68 @@ function bind_execute($stmt, $types, $params)
     return mysqli_stmt_get_result($stmt);
 }
 
-// ===========================================================
-// DOCUMENT VERSIONING
-// ===========================================================
+/**
+ * Load unified Office / College / Department dropdown options for filters.
+ * Returns ['colleges' => [...], 'departments' => [...]]
+ */
+function load_unit_filter_options($conn)
+{
+    $colleges = [];
+    $cRes = mysqli_query($conn, "SELECT college_id, college_code, college_name FROM colleges ORDER BY college_name ASC");
+    while ($cRes && ($r = mysqli_fetch_assoc($cRes))) {
+        $colleges[] = $r;
+    }
+
+    $departments = [];
+    $dRes = mysqli_query(
+        $conn,
+        "SELECT d.department_id, d.department_code, d.department_name, c.college_code
+         FROM departments d
+         JOIN colleges c ON c.college_id = d.college_id
+         ORDER BY d.department_name ASC"
+    );
+    while ($dRes && ($r = mysqli_fetch_assoc($dRes))) {
+        $departments[] = $r;
+    }
+
+    return ['colleges' => $colleges, 'departments' => $departments];
+}
 
 /**
- * Work out the next version number for a document upload. If a
- * document with the same file name already exists on this
- * application, the new upload becomes the next version in that
- * lineage (v2, v3, ...); otherwise it starts at v1.
+ * Append a unified college/department filter clause (`c:<id>` or `d:<id>` or legacy numeric dept id).
  */
+function apply_unit_filter($unitParam, $alias, array &$where, &$types, array &$params)
+{
+    $unitParam = trim((string) $unitParam);
+    if ($unitParam === '') {
+        return;
+    }
+    if (str_starts_with($unitParam, 'c:')) {
+        $cid = (int) substr($unitParam, 2);
+        if ($cid > 0) {
+            $where[] = "{$alias}.college_id = ?";
+            $types  .= 'i';
+            $params[] = $cid;
+        }
+    } elseif (str_starts_with($unitParam, 'd:')) {
+        $did = (int) substr($unitParam, 2);
+        if ($did > 0) {
+            $where[] = "{$alias}.department_id = ?";
+            $types  .= 'i';
+            $params[] = $did;
+        }
+    } elseif (ctype_digit($unitParam) && (int) $unitParam > 0) {
+        $did = (int) $unitParam;
+        $where[] = "{$alias}.department_id = ?";
+        $types  .= 'i';
+        $params[] = $did;
+    }
+}
+
+// ===========================================================
+// DOCUMENT VERSIONING & CLEANUP
+// ===========================================================
+
 function next_document_version($conn, $applicationId, $fileName)
 {
     $stmt = mysqli_prepare($conn, "SELECT MAX(version) AS v FROM documents WHERE application_id = ? AND file_name = ?");
@@ -276,9 +643,6 @@ function next_document_version($conn, $applicationId, $fileName)
     return $max ? ((int) $max + 1) : 1;
 }
 
-/** Delete every physical file attached to an application. Call this
- *  BEFORE deleting the application row, since the cascade delete will
- *  remove the `documents` rows (and therefore this data) immediately. */
 function delete_application_files($conn, $applicationId)
 {
     $stmt = mysqli_prepare($conn, "SELECT file_path FROM documents WHERE application_id = ?");
@@ -287,14 +651,13 @@ function delete_application_files($conn, $applicationId)
     $result = mysqli_stmt_get_result($stmt);
     while ($row = mysqli_fetch_assoc($result)) {
         $fullPath = __DIR__ . '/../' . $row['file_path'];
-        if (is_file($fullPath)) { @unlink($fullPath); }
+        if (is_file($fullPath)) {
+            @unlink($fullPath);
+        }
     }
     mysqli_stmt_close($stmt);
 }
 
-/** Delete every physical file across every application belonging to one
- *  applicant. Call this BEFORE deleting the applicant's user account,
- *  since the cascade delete will remove the related rows immediately. */
 function delete_applicant_files($conn, $applicantId)
 {
     $stmt = mysqli_prepare($conn, "SELECT application_id FROM applications WHERE applicant_id = ?");
@@ -302,7 +665,9 @@ function delete_applicant_files($conn, $applicantId)
     mysqli_stmt_execute($stmt);
     $result = mysqli_stmt_get_result($stmt);
     $appIds = [];
-    while ($row = mysqli_fetch_assoc($result)) { $appIds[] = $row['application_id']; }
+    while ($row = mysqli_fetch_assoc($result)) {
+        $appIds[] = $row['application_id'];
+    }
     mysqli_stmt_close($stmt);
 
     foreach ($appIds as $appId) {
@@ -311,13 +676,27 @@ function delete_applicant_files($conn, $applicantId)
 }
 
 // ===========================================================
-// FORMATTING HELPERS
+// FORMATTING & DISCLOSURE PARSING HELPERS
 // ===========================================================
 
 function format_date($datetime, $format = 'M d, Y h:i A')
 {
-    if (empty($datetime)) return '—';
+    if (empty($datetime)) {
+        return '—';
+    }
     return date($format, strtotime($datetime));
+}
+
+function format_file_size($bytes)
+{
+    $b = (float) ($bytes ?? 0);
+    if ($b <= 0) {
+        return '0 KB';
+    }
+    if ($b >= 1048576) {
+        return number_format($b / 1048576, 2) . ' MB';
+    }
+    return number_format($b / 1024, 1) . ' KB';
 }
 
 function status_badge_class($status)
@@ -326,7 +705,7 @@ function status_badge_class($status)
         'pending'      => 'badge-warning',
         'under_review' => 'badge-info',
         'evaluated'    => 'badge-primary',
-        'returned'     => 'badge-warning',
+        'returned'     => 'badge-orange',
         'approved'     => 'badge-success',
         'rejected'     => 'badge-danger',
         default        => 'badge-secondary',
@@ -341,43 +720,156 @@ function status_label($status)
         'evaluated'    => 'Recommended for Approval',
         'returned'     => 'Needs Revision',
         'approved'     => 'Approved & Registered',
-        'rejected'     => 'Application Denied',
+        'rejected'     => 'Disqualified / Rejected',
         default        => ucwords(str_replace('_', ' ', $status ?? '')),
     };
 }
 
 /**
+ * Parse compiled `applications.description` text into structured label => value rows
+ * for high-contrast tabular disclosure presentation (§4.4).
+ *
+ * Returns array of ['label' => string, 'value' => string]
+ */
+function parse_disclosure_sections($description)
+{
+    $raw = trim((string) ($description ?? ''));
+    if ($raw === '') {
+        return [];
+    }
+
+    $humanizeLabel = static function ($label) {
+        $clean = trim(preg_replace('/^\d+\.\s*/', '', (string) $label));
+        if ($clean === '') {
+            return 'Technical Narrative';
+        }
+        // Convert ALL-CAPS labels into clean readable Title Case while preserving acronyms
+        $lettersOnly = preg_replace('/[^A-Za-z]/', '', $clean);
+        if ($lettersOnly !== '' && $lettersOnly === strtoupper($lettersOnly) && strlen($lettersOnly) > 4) {
+            $minor = ['of', 'the', 'and', 'in', 'for', 'to', 'a', 'an', 'or', 'on', 'with', 'at', 'by'];
+            $acronyms = ['IP', 'IPO', 'PDF', 'RA', 'ICT', 'IOT', 'PCB', 'DOI', 'API', '3D', 'DAU', 'ZPPSU', 'UI', 'UX', 'AI', 'ML', 'GPS', 'LED', 'USB', 'HTML', 'CSS', 'PHP', 'SQL'];
+            $words = preg_split('/(\s+|\/|-)/', strtolower($clean), -1, PREG_SPLIT_DELIM_CAPTURE);
+            $out = '';
+            $first = true;
+            foreach ($words as $w) {
+                if (preg_match('/^(\s+|\/|-)$/', $w)) {
+                    $out .= $w;
+                    continue;
+                }
+                $upper = strtoupper(trim($w, '()'));
+                if (in_array($upper, $acronyms, true)) {
+                    $out .= str_ireplace($upper, $upper === 'IOT' ? 'IoT' : $upper, $w);
+                } elseif (!$first && in_array($w, $minor, true)) {
+                    $out .= $w;
+                } else {
+                    $out .= preg_replace_callback('/[a-z]/', static fn($mm) => strtoupper($mm[0]), $w, 1);
+                }
+                $first = false;
+            }
+            return $out;
+        }
+        return $clean;
+    };
+
+    $lines = preg_split('/\r\n|\r|\n/', $raw);
+    $sections = [];
+    $currentLabel = 'Abstract & Technical Overview';
+    $buffer = [];
+
+    $flush = function () use (&$sections, &$currentLabel, &$buffer, $humanizeLabel) {
+        $text = trim(implode("\n", $buffer));
+        if ($text !== '') {
+            $sections[] = ['label' => $humanizeLabel($currentLabel), 'value' => $text];
+        }
+        $buffer = [];
+    };
+
+    foreach ($lines as $line) {
+        $trimmed = trim($line);
+        // Skip horizontal divider lines (----- or _____ )
+        if (preg_match('/^[-_]{5,}$/', $trimmed)) {
+            $flush();
+            continue;
+        }
+        // Skip decorative === banner lines
+        if (preg_match('/^={3,}.*={3,}$/', $trimmed)) {
+            $flush();
+            $title = trim($trimmed, "= \t");
+            if ($title !== '' && stripos($title, 'TECHNICAL DISCLOSURE') === false) {
+                $currentLabel = $title;
+            }
+            continue;
+        }
+        // Match "[Section Heading]"
+        if (preg_match('/^\[([^\]]{2,80})\]$/', $trimmed, $m)) {
+            $flush();
+            $currentLabel = trim($m[1]);
+            continue;
+        }
+        // Match numbered or uppercase heading: "1. TECHNICAL FIELD & DISCIPLINE: ..." or "LABEL: value"
+        if (preg_match('/^(?:[-•]\s*|\d+\.\s*)?([A-Z][A-Za-z0-9 \/\(\)&,\-]{1,72}):\s*(.*)$/', $trimmed, $m)) {
+            $possibleLabel = trim($m[1]);
+            $possibleValue = trim($m[2]);
+            // Avoid splitting URLs like "https:..." or inline prose sentences with many lowercase words
+            $wordCount = count(preg_split('/\s+/', $possibleLabel));
+            $isLikelyHeading = !in_array(strtolower($possibleLabel), ['http', 'https', 'mailto', 'note'], true)
+                && ($wordCount <= 9)
+                && ($possibleValue === '' || $possibleLabel === strtoupper($possibleLabel) || preg_match('/^\d+\.\s/', $trimmed) || $wordCount <= 5);
+            if ($isLikelyHeading) {
+                $flush();
+                $currentLabel = $possibleLabel;
+                if ($possibleValue !== '') {
+                    $buffer[] = $possibleValue;
+                }
+                continue;
+            }
+        }
+        $buffer[] = $line;
+    }
+    $flush();
+
+    if (empty($sections)) {
+        return [['label' => 'Technical Disclosure & Description', 'value' => $raw]];
+    }
+    return $sections;
+}
+
+/**
  * Ensures the 'Others' category exists in application_types and
- * custom_category exists in the applications table.
+ * custom_category / co_authors columns exist in applications.
  */
 function ensure_application_schema($conn)
 {
     static $ensured = false;
-    if ($ensured || !$conn) return;
+    if ($ensured || !$conn) {
+        return;
+    }
 
-    // Check custom_category column in applications
     $checkCol = @mysqli_query($conn, "SHOW COLUMNS FROM applications LIKE 'custom_category'");
     if ($checkCol && mysqli_num_rows($checkCol) === 0) {
         @mysqli_query($conn, "ALTER TABLE applications ADD COLUMN custom_category VARCHAR(150) DEFAULT NULL AFTER type_id");
     }
 
-    // Check 'Others' row in application_types
+    $checkCo = @mysqli_query($conn, "SHOW COLUMNS FROM applications LIKE 'co_authors'");
+    if ($checkCo && mysqli_num_rows($checkCo) === 0) {
+        @mysqli_query($conn, "ALTER TABLE applications ADD COLUMN co_authors TEXT DEFAULT NULL AFTER description");
+    }
+
     $checkType = @mysqli_query($conn, "SELECT type_id FROM application_types WHERE type_name = 'Others' LIMIT 1");
     if ($checkType && mysqli_num_rows($checkType) === 0) {
-        @mysqli_query($conn, "INSERT INTO application_types (type_name, description, requirements, is_active) VALUES ('Others', 'Custom or emerging intellectual property category', 'General technical disclosure and supporting documentation', 1)");
+        @mysqli_query($conn, "INSERT INTO application_types (type_name, description, requirements, is_active) VALUES ('Others', 'Custom or emerging intellectual property category', 'Complete technical disclosure and supporting PDF documentation', 1)");
     }
 
     $ensured = true;
 }
 
-/**
- * Returns formatted IP category label, correctly reflecting custom category when 'Others' is selected.
- */
 function get_application_category_label($row)
 {
-    if (is_string($row)) return $row;
+    if (is_string($row)) {
+        return $row;
+    }
     $typeName = $row['type_name'] ?? '';
-    $customCat = trim($row['custom_category'] ?? '');
+    $customCat = trim((string) ($row['custom_category'] ?? ''));
 
     if ($typeName === 'Others') {
         return $customCat !== '' ? $customCat : 'Others';
@@ -385,19 +877,25 @@ function get_application_category_label($row)
     return $typeName !== '' ? $typeName : ($customCat !== '' ? $customCat : 'Unspecified');
 }
 
-/** Generate a unique, human-readable tracking code, e.g. IPO-2026-000123 */
-function generate_tracking_code($conn)
+/**
+ * Generate a structured, sequential yearly tracking code: YYYY-NNN (e.g. 2026-001, 2026-002).
+ * Call inside a transaction when inserting to take full advantage of FOR UPDATE locking (§4.2).
+ */
+function generate_tracking_code($conn, $year = null)
 {
-    $year = date('Y');
-    do {
-        $code = 'IPO-' . $year . '-' . str_pad((string) random_int(1, 999999), 6, '0', STR_PAD_LEFT);
-        $stmt = mysqli_prepare($conn, "SELECT application_id FROM applications WHERE tracking_code = ?");
-        mysqli_stmt_bind_param($stmt, 's', $code);
-        mysqli_stmt_execute($stmt);
-        $exists = mysqli_num_rows(mysqli_stmt_get_result($stmt)) > 0;
-        mysqli_stmt_close($stmt);
-    } while ($exists);
-    return $code;
+    $yr = $year ? preg_replace('/[^0-9]/', '', (string) $year) : date('Y');
+    $sql = "SELECT MAX(CAST(SUBSTRING_INDEX(tracking_code, '-', -1) AS UNSIGNED)) AS max_seq
+            FROM applications
+            WHERE tracking_code REGEXP CONCAT('^', ?, '-[0-9]+$')
+            FOR UPDATE";
+    $stmt = mysqli_prepare($conn, $sql);
+    mysqli_stmt_bind_param($stmt, 's', $yr);
+    mysqli_stmt_execute($stmt);
+    $row = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+    mysqli_stmt_close($stmt);
+
+    $nextSeq = (int) ($row['max_seq'] ?? 0) + 1;
+    return sprintf('%s-%03d', $yr, $nextSeq);
 }
 
 /** Simple pagination math shared by every list page. */
@@ -410,48 +908,42 @@ function paginate($totalRows, $perPage = 10, $currentPage = 1)
 }
 
 /**
- * Render a realistic, data-aware SVG sparkline for KPI summary cards.
- * When $value <= 0, renders a calm, flat baseline indicating 0 activity,
- * preventing artificial peaks or false growth spikes on zero-count metrics.
- * When $value > 0, scales the curvature realistically to the magnitude or history.
- *
- * @param int|float $value Metric count
- * @param string $color 'blue' | 'cyan' | 'purple' | 'green' | 'amber' | 'red'
- * @param array|null $history Optional array of numeric data points
- * @param string $extraClass CSS class ('kpi-sparkline', 'sparkline-svg')
- * @return string Safe SVG HTML
+ * Render a data-aware SVG sparkline using the ZPPSU Green & Orange visual system.
  */
-function render_kpi_sparkline($value, $color = 'blue', $history = null, $extraClass = 'kpi-sparkline')
+function render_kpi_sparkline($value, $color = 'primary', $history = null, $extraClass = 'kpi-sparkline')
 {
     static $sparkCounter = 0;
     $sparkCounter++;
 
     $palette = [
-        'blue'    => ['stroke' => '#2563EB', 'grad' => '#2563EB'],
-        'cyan'    => ['stroke' => '#06B6D4', 'grad' => '#06B6D4'],
-        'purple'  => ['stroke' => '#8B5CF6', 'grad' => '#8B5CF6'],
-        'green'   => ['stroke' => '#10B981', 'grad' => '#10B981'],
-        'amber'   => ['stroke' => '#F59E0B', 'grad' => '#F59E0B'],
-        'yellow'  => ['stroke' => '#F59E0B', 'grad' => '#F59E0B'],
-        'warning' => ['stroke' => '#F59E0B', 'grad' => '#F59E0B'],
-        'red'     => ['stroke' => '#EF4444', 'grad' => '#EF4444'],
-        'danger'  => ['stroke' => '#EF4444', 'grad' => '#EF4444'],
-        'gray'    => ['stroke' => '#94A3B8', 'grad' => '#94A3B8'],
+        'primary' => ['stroke' => '#105430', 'grad' => '#105430'],
+        'blue'    => ['stroke' => '#105430', 'grad' => '#105430'],
+        'teal'    => ['stroke' => '#5A7668', 'grad' => '#5A7668'],
+        'cyan'    => ['stroke' => '#5A7668', 'grad' => '#5A7668'],
+        'purple'  => ['stroke' => '#5A7668', 'grad' => '#5A7668'],
+        'green'   => ['stroke' => '#105430', 'grad' => '#105430'],
+        'orange'  => ['stroke' => '#D9622B', 'grad' => '#D9622B'],
+        'accent'  => ['stroke' => '#B84718', 'grad' => '#B84718'],
+        'amber'   => ['stroke' => '#8A918C', 'grad' => '#8A918C'],
+        'yellow'  => ['stroke' => '#8A918C', 'grad' => '#8A918C'],
+        'warning' => ['stroke' => '#8A918C', 'grad' => '#8A918C'],
+        'red'     => ['stroke' => '#9B5A53', 'grad' => '#9B5A53'],
+        'danger'  => ['stroke' => '#9B5A53', 'grad' => '#9B5A53'],
+        'gray'    => ['stroke' => '#8A918C', 'grad' => '#8A918C'],
     ];
 
-    $scheme = $palette[$color] ?? $palette['blue'];
+    $scheme = $palette[$color] ?? $palette['primary'];
     $stroke = $scheme['stroke'];
     $gradCol = $scheme['grad'];
-    $gradId = 'kpi_spk_' . $color . '_' . $sparkCounter;
+    $gradId = 'kpi_spk_' . preg_replace('/[^a-z0-9]/i', '', $color) . '_' . $sparkCounter;
 
     $num = (float) $value;
 
-    // Check if real history array was provided
     if (is_array($history) && count($history) >= 2) {
         $maxVal = max($history);
         $minVal = min($history);
         if ($maxVal == 0 && $minVal == 0) {
-            $num = 0; // all zeros, fall back to flatline
+            $num = 0;
         } else {
             $range = max(1, $maxVal - $minVal);
             $count = count($history);
@@ -464,59 +956,43 @@ function render_kpi_sparkline($value, $color = 'blue', $history = null, $extraCl
             $linePath = 'M' . implode(' L', $points);
             $areaPath = $linePath . ' L100,36 L0,36 Z';
 
-            $svg = '<svg class="' . clean($extraClass) . '" viewBox="0 0 100 36" preserveAspectRatio="none" fill="none" aria-hidden="true">';
-            $svg .= '<defs>';
-            $svg .= '<linearGradient id="' . $gradId . '" x1="0" y1="0" x2="0" y2="1">';
-            $svg .= '<stop offset="0%" stop-color="' . $gradCol . '" stop-opacity="0.25"/>';
-            $svg .= '<stop offset="100%" stop-color="' . $gradCol . '" stop-opacity="0.0"/>';
-            $svg .= '</linearGradient>';
-            $svg .= '</defs>';
-            $svg .= '<path d="' . $areaPath . '" fill="url(#' . $gradId . ')"/>';
-            $svg .= '<path d="' . $linePath . '" stroke="' . $stroke . '" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>';
-            $svg .= '</svg>';
-            return $svg;
+            return '<svg class="' . clean($extraClass) . '" viewBox="0 0 100 36" preserveAspectRatio="none" fill="none" aria-hidden="true">'
+                . '<defs><linearGradient id="' . $gradId . '" x1="0" y1="0" x2="0" y2="1">'
+                . '<stop offset="0%" stop-color="' . $gradCol . '" stop-opacity="0.10"/>'
+                . '<stop offset="100%" stop-color="' . $gradCol . '" stop-opacity="0.0"/>'
+                . '</linearGradient></defs>'
+                . '<path d="' . $areaPath . '" fill="url(#' . $gradId . ')"/>'
+                . '<path d="' . $linePath . '" stroke="' . $stroke . '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'
+                . '</svg>';
         }
     }
 
-    // Zero / Inactive / Empty metric: Render a calm, flat horizontal baseline
     if ($num <= 0) {
-        $svg = '<svg class="' . clean($extraClass) . '" viewBox="0 0 100 36" preserveAspectRatio="none" fill="none" aria-hidden="true">';
-        $svg .= '<defs>';
-        $svg .= '<linearGradient id="' . $gradId . '" x1="0" y1="0" x2="0" y2="1">';
-        $svg .= '<stop offset="0%" stop-color="' . $gradCol . '" stop-opacity="0.05"/>';
-        $svg .= '<stop offset="100%" stop-color="' . $gradCol . '" stop-opacity="0.0"/>';
-        $svg .= '</linearGradient>';
-        $svg .= '</defs>';
-        $svg .= '<path d="M0,30 L100,30 L100,36 L0,36 Z" fill="url(#' . $gradId . ')"/>';
-        $svg .= '<path d="M0,30 L100,30" stroke="' . $stroke . '" stroke-width="2" stroke-linecap="round" stroke-dasharray="3,3" opacity="0.6"/>';
-        $svg .= '</svg>';
-        return $svg;
+        return '<svg class="' . clean($extraClass) . '" viewBox="0 0 100 36" preserveAspectRatio="none" fill="none" aria-hidden="true">'
+            . '<defs><linearGradient id="' . $gradId . '" x1="0" y1="0" x2="0" y2="1">'
+            . '<stop offset="0%" stop-color="' . $gradCol . '" stop-opacity="0.06"/>'
+            . '<stop offset="100%" stop-color="' . $gradCol . '" stop-opacity="0.0"/>'
+            . '</linearGradient></defs>'
+            . '<path d="M0,30 L100,30 L100,36 L0,36 Z" fill="url(#' . $gradId . ')"/>'
+            . '<path d="M0,30 L100,30" stroke="' . $stroke . '" stroke-width="2" stroke-linecap="round" stroke-dasharray="3,3" opacity="0.55"/>'
+            . '</svg>';
     }
 
-    // Positive Metric: Proportional, realistic gentle elevation
     if ($num <= 3) {
-        // Very low count (1-3): subtle, gentle rise
         $linePath = 'M0,28 Q30,24 60,20 T100,16';
-        $areaPath = 'M0,28 Q30,24 60,20 T100,16 L100,36 L0,36 Z';
     } elseif ($num <= 10) {
-        // Moderate count (4-10): steady, stable curve
         $linePath = 'M0,28 Q25,22 50,16 T100,10';
-        $areaPath = 'M0,28 Q25,22 50,16 T100,10 L100,36 L0,36 Z';
     } else {
-        // High count (11+): healthy, confident upward ascent
         $linePath = 'M0,30 Q25,20 50,14 T100,6';
-        $areaPath = 'M0,30 Q25,20 50,14 T100,6 L100,36 L0,36 Z';
     }
+    $areaPath = $linePath . ' L100,36 L0,36 Z';
 
-    $svg = '<svg class="' . clean($extraClass) . '" viewBox="0 0 100 36" preserveAspectRatio="none" fill="none" aria-hidden="true">';
-    $svg .= '<defs>';
-    $svg .= '<linearGradient id="' . $gradId . '" x1="0" y1="0" x2="0" y2="1">';
-    $svg .= '<stop offset="0%" stop-color="' . $gradCol . '" stop-opacity="0.25"/>';
-    $svg .= '<stop offset="100%" stop-color="' . $gradCol . '" stop-opacity="0.0"/>';
-    $svg .= '</linearGradient>';
-    $svg .= '</defs>';
-    $svg .= '<path d="' . $areaPath . '" fill="url(#' . $gradId . ')"/>';
-    $svg .= '<path d="' . $linePath . '" stroke="' . $stroke . '" stroke-width="2.5" stroke-linecap="round"/>';
-    $svg .= '</svg>';
-    return $svg;
+    return '<svg class="' . clean($extraClass) . '" viewBox="0 0 100 36" preserveAspectRatio="none" fill="none" aria-hidden="true">'
+        . '<defs><linearGradient id="' . $gradId . '" x1="0" y1="0" x2="0" y2="1">'
+        . '<stop offset="0%" stop-color="' . $gradCol . '" stop-opacity="0.09"/>'
+        . '<stop offset="100%" stop-color="' . $gradCol . '" stop-opacity="0.0"/>'
+        . '</linearGradient></defs>'
+        . '<path d="' . $areaPath . '" fill="url(#' . $gradId . ')"/>'
+        . '<path d="' . $linePath . '" stroke="' . $stroke . '" stroke-width="1.8" stroke-linecap="round"/>'
+        . '</svg>';
 }

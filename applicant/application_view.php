@@ -2,19 +2,24 @@
 /**
  * applicant/application_view.php
  * -----------------------------------------------------------------
- * Applicant-facing detail/tracking view for ONE of their own
- * applications (ownership is verified — an applicant can never view
- * another applicant's record). Shows status history, documents, and
- * lets them upload additional supporting documents. If approved,
- * shows a link to the printable approval certificate.
+ * Applicant Editorial Application Dossier (v3.1):
+ *  - Ownership-verified tracking view for one IP application
+ *  - Header summary sheet with 1-click Copy Code, semantic <dl> facts,
+ *    Print Dossier, and Certificate of Approval link when approved
+ *  - Clean horizontal 4-stage processing pipeline stepper
+ *  - 2-column split layout: Main Reading Sheet | Sticky Scroll-Spy Rail
+ *  - Parsed, humanized 66ch technical disclosure narrative blocks
+ *  - Supports revision editing, document deletion/upload (strict PDF),
+ *    and resubmission when status = 'returned'
  * -----------------------------------------------------------------
  */
 require_once __DIR__ . '/../database.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/email_notifications.php';
 require_role(['Applicant']);
 
-$pageTitle   = 'Application Details';
+$pageTitle   = 'Application Dossier';
 $currentPage = 'my_applications';
 
 $applicationId = (int) ($_GET['id'] ?? 0);
@@ -22,14 +27,13 @@ $applicationId = (int) ($_GET['id'] ?? 0);
 $stmt = mysqli_prepare($conn, "SELECT applicant_id FROM applicants WHERE user_id = ?");
 mysqli_stmt_bind_param($stmt, 'i', $_SESSION['user_id']);
 mysqli_stmt_execute($stmt);
-$applicantId = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt))['applicant_id'] ?? 0;
+$applicantId = (int) (mysqli_fetch_assoc(mysqli_stmt_get_result($stmt))['applicant_id'] ?? 0);
 mysqli_stmt_close($stmt);
 
-// ---- Handle additional document upload ----
+// ---- Handle POST mutations (ownership re-verified) ----
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf($_POST['csrf_token'] ?? '');
 
-    // Re-verify ownership before allowing any write.
     $own = mysqli_prepare($conn, "SELECT application_id FROM applications WHERE application_id = ? AND applicant_id = ?");
     mysqli_stmt_bind_param($own, 'ii', $applicationId, $applicantId);
     mysqli_stmt_execute($own);
@@ -43,7 +47,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $postAction = $_POST['action'] ?? 'upload';
 
-    // ---- Edit title/description while a revision is requested ----
     if ($postAction === 'edit_details') {
         $current = mysqli_prepare($conn, "SELECT status FROM applications WHERE application_id = ?");
         mysqli_stmt_bind_param($current, 'i', $applicationId);
@@ -52,7 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         mysqli_stmt_close($current);
 
         if ($currentStatus !== 'returned') {
-            set_flash('error', 'This application can only be edited while it is "Returned for Revision".');
+            set_flash('error', 'This application can only be edited while it is "Needs Revision".');
             redirect('applicant/application_view.php?id=' . $applicationId);
         }
 
@@ -70,11 +73,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         mysqli_stmt_close($upd);
 
         log_audit($conn, $_SESSION['user_id'], 'edit_application', "Applicant edited application #$applicationId while revising");
-        set_flash('success', 'Application details updated. You can now upload/replace documents and resubmit when ready.');
+        set_flash('success', 'Application details updated. You can now upload/replace PDF documents and resubmit when ready.');
         redirect('applicant/application_view.php?id=' . $applicationId);
     }
 
-    // ---- Delete a document while a revision is requested ----
     if ($postAction === 'delete_document') {
         $current = mysqli_prepare($conn, "SELECT status FROM applications WHERE application_id = ?");
         mysqli_stmt_bind_param($current, 'i', $applicationId);
@@ -83,7 +85,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         mysqli_stmt_close($current);
 
         if ($currentStatus !== 'returned') {
-            set_flash('error', 'Documents can only be removed while the application is "Returned for Revision".');
+            set_flash('error', 'Documents can only be removed while the application is "Needs Revision".');
             redirect('applicant/application_view.php?id=' . $applicationId);
         }
 
@@ -109,46 +111,51 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect('applicant/application_view.php?id=' . $applicationId);
     }
 
-    // ---- Resubmit: send a "returned" application back into the pipeline ----
     if ($postAction === 'resubmit') {
-        $current = mysqli_prepare($conn, "SELECT status, assigned_staff_id FROM applications WHERE application_id = ?");
+        $current = mysqli_prepare($conn, "SELECT status FROM applications WHERE application_id = ?");
         mysqli_stmt_bind_param($current, 'i', $applicationId);
         mysqli_stmt_execute($current);
         $currentRow = mysqli_fetch_assoc(mysqli_stmt_get_result($current));
         mysqli_stmt_close($current);
 
         if (!$currentRow || $currentRow['status'] !== 'returned') {
-            set_flash('error', 'Only applications marked "Returned for Revision" can be resubmitted.');
+            set_flash('error', 'Only applications marked "Needs Revision" can be resubmitted.');
             redirect('applicant/application_view.php?id=' . $applicationId);
         }
 
-        $upd = mysqli_prepare($conn, "UPDATE applications SET status = 'pending' WHERE application_id = ?");
-        mysqli_stmt_bind_param($upd, 'i', $applicationId);
-        mysqli_stmt_execute($upd);
-        mysqli_stmt_close($upd);
+        $resubmitRemark = 'Resubmitted by applicant after revision.';
+        $historyId = 0;
+        mysqli_begin_transaction($conn);
+        try {
+            $upd = mysqli_prepare($conn, "UPDATE applications SET status = 'pending' WHERE application_id = ?");
+            mysqli_stmt_bind_param($upd, 'i', $applicationId);
+            mysqli_stmt_execute($upd);
+            mysqli_stmt_close($upd);
 
-        $hist = mysqli_prepare($conn, "INSERT INTO application_status_history (application_id, status, remarks, changed_by) VALUES (?, 'pending', 'Resubmitted by applicant after revision.', ?)");
-        mysqli_stmt_bind_param($hist, 'ii', $applicationId, $_SESSION['user_id']);
-        mysqli_stmt_execute($hist);
-        mysqli_stmt_close($hist);
-
-        // Notify the staff member it was previously assigned to, or every
-        // active Staff member if it was never assigned to anyone specific.
-        if (!empty($currentRow['assigned_staff_id'])) {
-            create_notification($conn, $currentRow['assigned_staff_id'], 'Application Resubmitted', 'An applicant resubmitted a previously returned application for re-verification.', 'staff/application_view.php?id=' . $applicationId);
-        } else {
-            $staffUsers = mysqli_query($conn, "SELECT u.user_id FROM users u JOIN roles r ON r.role_id = u.role_id WHERE r.role_name = 'Staff' AND u.status = 'active'");
-            while ($s = mysqli_fetch_assoc($staffUsers)) {
-                create_notification($conn, $s['user_id'], 'Application Resubmitted', 'An applicant resubmitted a previously returned application for verification.', 'staff/verify.php');
-            }
+            $historyId = record_status_history($conn, $applicationId, 'returned', 'pending', $resubmitRemark, (int) $_SESSION['user_id']);
+            mysqli_commit($conn);
+        } catch (Throwable $e) {
+            mysqli_rollback($conn);
+            error_log('Resubmission failed: ' . $e->getMessage());
+            set_flash('error', 'Failed to resubmit application. Please try again.');
+            redirect('applicant/application_view.php?id=' . $applicationId);
         }
 
-        log_audit($conn, $_SESSION['user_id'], 'resubmit_application', "Application #$applicationId resubmitted after revision");
+        notify_role(
+            $conn,
+            ROLE_ADMIN,
+            'Application Resubmitted',
+            'An applicant resubmitted a revised application for re-verification.',
+            'admin/application_view.php?id=' . $applicationId
+        );
+
+        dispatch_application_status_changed_emails($conn, $applicationId, 'returned', 'pending', $resubmitRemark, (int) $_SESSION['user_id'], $historyId);
+
+        log_audit($conn, $_SESSION['user_id'], 'resubmit_application', "Application #$applicationId resubmitted after revision (returned -> pending)");
         set_flash('success', 'Your application has been resubmitted for review.');
         redirect('applicant/application_view.php?id=' . $applicationId);
     }
 
-    // ---- Upload additional document(s) ----
     if ($postAction === 'upload' && !empty($_FILES['documents']['name'][0])) {
         $uploadConfig = get_upload_config($conn);
         $anyUploaded = false;
@@ -184,8 +191,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // ---- Fetch application, verifying ownership ----
 $stmt = mysqli_prepare($conn, "
-    SELECT a.*, t.type_name
-    FROM applications a JOIN application_types t ON t.type_id = a.type_id
+    SELECT a.*, t.type_name, c.college_code, c.college_name, d.department_name
+    FROM applications a
+    JOIN application_types t ON t.type_id = a.type_id
+    LEFT JOIN colleges c ON c.college_id = a.college_id
+    LEFT JOIN departments d ON d.department_id = a.department_id
     WHERE a.application_id = ? AND a.applicant_id = ?
 ");
 mysqli_stmt_bind_param($stmt, 'ii', $applicationId, $applicantId);
@@ -201,309 +211,393 @@ if (!$application) {
 $docsStmt = mysqli_prepare($conn, "SELECT * FROM documents WHERE application_id = ? ORDER BY uploaded_at DESC");
 mysqli_stmt_bind_param($docsStmt, 'i', $applicationId);
 mysqli_stmt_execute($docsStmt);
-$documents = mysqli_stmt_get_result($docsStmt);
+$docRes = mysqli_stmt_get_result($docsStmt);
+$docRows = [];
+while ($d = mysqli_fetch_assoc($docRes)) $docRows[] = $d;
+mysqli_stmt_close($docsStmt);
 
 $histStmt = mysqli_prepare($conn, "
-    SELECT h.*, u.first_name, u.last_name, r.role_name
-    FROM application_status_history h 
+    SELECT h.*, u.first_name, u.middle_initial, u.last_name, r.role_name
+    FROM application_status_history h
     LEFT JOIN users u ON u.user_id = h.changed_by
     LEFT JOIN roles r ON r.role_id = u.role_id
-    WHERE h.application_id = ? 
+    WHERE h.application_id = ?
     ORDER BY h.changed_at DESC
 ");
 mysqli_stmt_bind_param($histStmt, 'i', $applicationId);
 mysqli_stmt_execute($histStmt);
-$history = mysqli_stmt_get_result($histStmt);
+$histRes = mysqli_stmt_get_result($histStmt);
+$histRows = [];
+while ($hr = mysqli_fetch_assoc($histRes)) $histRows[] = $hr;
+mysqli_stmt_close($histStmt);
+
+$st                 = $application['status'];
+$code               = $application['tracking_code'];
+$categoryLabel      = get_application_category_label($application);
+$coAuthorsList      = parse_co_authors($application['co_authors'] ?? '');
+$disclosureSections = parse_disclosure_sections($application['description'] ?? '');
+$ownerName          = format_person_name($_SESSION['last_name'] ?? '', $_SESSION['first_name'] ?? '', $_SESSION['middle_initial'] ?? '');
+$academicUnit       = ($application['college_name'] ?: '—') . (!empty($application['department_name']) ? ' · ' . $application['department_name'] : '');
+
+// Pipeline step classes
+$step1Class = 'completed';
+$step2Class = 'upcoming';
+$step3Class = 'upcoming';
+$step4Class = 'upcoming';
+if ($st === 'pending') {
+    $step1Class = 'active';
+} elseif ($st === 'returned') {
+    $step1Class = 'warning';
+} elseif ($st === 'under_review') {
+    $step2Class = 'active';
+} elseif ($st === 'evaluated') {
+    $step2Class = 'completed';
+    $step3Class = 'active';
+} elseif ($st === 'approved') {
+    $step2Class = 'completed';
+    $step3Class = 'completed';
+    $step4Class = 'success';
+} elseif ($st === 'rejected') {
+    $step2Class = 'completed';
+    $step3Class = 'completed';
+    $step4Class = 'danger';
+}
 
 require_once __DIR__ . '/../includes/header.php';
 ?>
 
-<!-- 1. Sub-Header Bar -->
-<div class="sub-header-bar">
-    <div style="display:flex;align-items:center;gap:12px;">
-        <a href="<?= BASE_URL ?>applicant/my_applications.php" class="btn btn-outline btn-sm btn-icon" title="Back to My Applications">
-            <i data-lucide="arrow-left" style="width:16px;height:16px;"></i>
-        </a>
-        <div>
-            <div style="display:flex;align-items:center;gap:8px;margin-bottom:3px;">
-                <h2 style="font-size:18px;margin:0;font-weight:700;"><?= clean($application['title']) ?></h2>
-                <span class="badge <?= status_badge_class($application['status']) ?>"><?= status_label($application['status']) ?></span>
+<!-- 1. Editorial Dossier Header Sheet -->
+<section class="dossier-header-card" aria-label="Application overview">
+    <div class="dossier-header-top">
+        <div style="min-width:0;flex:1;">
+            <div class="dossier-header-meta-row">
+                <a href="<?= BASE_URL ?>applicant/my_applications.php" class="btn btn-outline btn-sm btn-icon no-print" title="Back to My Applications" aria-label="Back to My Applications">
+                    <i data-lucide="arrow-left" style="width:15px;height:15px;"></i>
+                </a>
+                <button type="button" class="copy-code-btn" data-copy-text="<?= clean($code) ?>" title="Copy tracking code">
+                    <span data-copy-label><?= clean($code) ?></span>
+                    <i data-lucide="copy" style="width:12px;height:12px;opacity:0.7;"></i>
+                </button>
+                <span class="badge <?= status_badge_class($st) ?>"><?= status_label($st) ?></span>
+                <?php if ($st === 'approved'): ?>
+                    <span class="verified-pill"><i data-lucide="award" style="width:12px;height:12px;"></i> Certified</span>
+                <?php endif; ?>
             </div>
-            <div style="font-size:12.5px;color:var(--color-text-muted);display:flex;align-items:center;gap:8px;">
-                <span style="font-family:var(--font-mono);font-weight:600;color:var(--color-primary-600);background:var(--color-primary-50);padding:2px 8px;border-radius:6px;border:1px solid rgba(37,99,235,0.15);">
-                    <?= clean($application['tracking_code']) ?>
-                </span>
-                <span>·</span>
-                <span>Category: <strong><?= get_application_category_label($application) ?></strong></span>
-                <span>·</span>
-                <span>Filed <?= format_date($application['submitted_at'], 'M d, Y · h:i A') ?></span>
-            </div>
+            <h1 class="dossier-title"><?= clean($application['title']) ?></h1>
+            <p class="dossier-subtitle">
+                Personal IP filing dossier &middot; Last updated <?= format_date($application['updated_at'] ?? $application['submitted_at'], 'M d, Y · h:i A') ?>
+            </p>
+        </div>
+
+        <div class="dossier-header-actions no-print">
+            <?php if ($st === 'approved'): ?>
+                <a href="<?= BASE_URL ?>applicant/certificate.php?id=<?= (int) $applicationId ?>" class="btn btn-primary btn-sm" target="_blank">
+                    <i data-lucide="award" style="width:14px;height:14px;"></i> View Certificate
+                </a>
+            <?php endif; ?>
+            <button type="button" onclick="window.print()" class="btn btn-outline btn-sm">
+                <i data-lucide="printer" style="width:14px;height:14px;"></i> Print
+            </button>
+            <a href="<?= BASE_URL ?>applicant/my_applications.php" class="btn btn-outline btn-sm">
+                <i data-lucide="list" style="width:14px;height:14px;"></i> My Filings
+            </a>
         </div>
     </div>
-    <div class="action-controls-group">
-        <a href="<?= BASE_URL ?>applicant/my_applications.php" class="btn btn-outline btn-sm">
-            <i data-lucide="list" style="width:14px;height:14px;"></i>
-            My Filings
-        </a>
-    </div>
-</div>
 
-<!-- 2. Application Submission Pipeline Stepper -->
-<?php
-    $st = $application['status'];
-    // Status stage mapping:
-    // Stage 1: Intake Screening (pending, or passed if past)
-    // Stage 2: Technical Evaluation (under_review, or passed if evaluated/approved/rejected)
-    // Stage 3: Executive Review (evaluated, or passed if approved/rejected)
-    // Stage 4: Final Determination (approved/rejected)
-    // Special branch: 'returned' means returned during intake or evaluation for revision.
-    $step1Class = 'completed';
-    $step2Class = 'upcoming';
-    $step3Class = 'upcoming';
-    $step4Class = 'upcoming';
+    <dl class="dossier-facts-strip">
+        <div class="dossier-fact-item">
+            <dt>Primary Author</dt>
+            <dd class="mono"><?= clean($ownerName) ?></dd>
+        </div>
+        <div class="dossier-fact-item">
+            <dt>IP Category</dt>
+            <dd><span class="badge badge-secondary"><?= clean($categoryLabel) ?></span></dd>
+        </div>
+        <div class="dossier-fact-item">
+            <dt>Office / Department</dt>
+            <dd><?= clean($application['department_name'] ?: ($application['college_code'] ?: '—')) ?></dd>
+        </div>
+        <div class="dossier-fact-item">
+            <dt>Date Submitted</dt>
+            <dd class="mono tabular"><?= format_date($application['submitted_at'], 'M d, Y') ?></dd>
+        </div>
+    </dl>
+</section>
 
-    if ($st === 'pending') {
-        $step1Class = 'active';
-    } elseif ($st === 'returned') {
-        $step1Class = 'warning';
-    } elseif ($st === 'under_review') {
-        $step1Class = 'completed';
-        $step2Class = 'active';
-    } elseif ($st === 'evaluated') {
-        $step1Class = 'completed';
-        $step2Class = 'completed';
-        $step3Class = 'active';
-    } elseif ($st === 'approved') {
-        $step1Class = 'completed';
-        $step2Class = 'completed';
-        $step3Class = 'completed';
-        $step4Class = 'success';
-    } elseif ($st === 'rejected') {
-        $step1Class = 'completed';
-        $step2Class = 'completed';
-        $step3Class = 'completed';
-        $step4Class = 'danger';
-    }
-?>
-<div class="pipeline-card" style="margin-bottom:24px;">
+<!-- 2. Clean 4-Stage Processing Pipeline Stepper -->
+<section class="pipeline-card" id="sec-pipeline" style="margin-bottom:20px;">
     <div class="pipeline-header">
-        <div>
-            <h3 class="pipeline-title">Application Processing Pipeline</h3>
-            <span class="pipeline-subtitle">Real-time status tracking from initial document intake to final executive determination</span>
+        <div class="pipeline-title-group">
+            <i data-lucide="git-branch" style="width:16px;height:16px;color:var(--color-primary-600);"></i>
+            <div>
+                <h3>Application Processing Pipeline</h3>
+                <div style="font-size:12px;color:var(--color-text-muted);">Live milestone progress from intake to final registration</div>
+            </div>
         </div>
-        <div>
-            <span class="badge <?= status_badge_class($st) ?>" style="font-size:12px;padding:6px 12px;">
-                <span class="status-dot"></span>
-                <?= status_label($st) ?>
-            </span>
-        </div>
+        <span class="badge <?= status_badge_class($st) ?>"><?= status_label($st) ?></span>
     </div>
+
     <div class="pipeline-track">
         <!-- Stage 1 -->
         <div class="pipeline-step <?= $step1Class ?>">
-            <div class="pipeline-node">
-                <?php if ($st === 'returned'): ?>
-                    <i data-lucide="alert-triangle" style="width:16px;height:16px;"></i>
-                <?php elseif ($step1Class === 'completed'): ?>
-                    <i data-lucide="check" style="width:16px;height:16px;"></i>
-                <?php else: ?>
-                    <i data-lucide="file-check" style="width:16px;height:16px;"></i>
-                <?php endif; ?>
+            <div class="pipeline-step-top">
+                <div class="pipeline-node">
+                    <?php if ($st === 'returned'): ?>
+                        <i data-lucide="rotate-ccw" style="width:15px;height:15px;"></i>
+                    <?php elseif ($step1Class === 'completed'): ?>
+                        <i data-lucide="check" style="width:15px;height:15px;"></i>
+                    <?php else: ?>
+                        <span>1</span>
+                    <?php endif; ?>
+                </div>
+                <div class="pipeline-connector"></div>
             </div>
             <div class="pipeline-step-body">
-                <div class="pipeline-step-title">1. Intake Screening</div>
+                <div class="pipeline-step-title">Intake Screening</div>
                 <div class="pipeline-step-desc">
-                    <?= $st === 'returned' ? 'Returned for revision: awaiting applicant resubmission' : ($st === 'pending' ? 'Application received; awaiting staff compliance verification' : 'Initial submission screened and verified') ?>
+                    <?= $st === 'returned' ? 'Returned for revision — update below & resubmit' : ($st === 'pending' ? 'Awaiting Staff / Administrator PDF check' : 'Initial PDF package screened') ?>
                 </div>
             </div>
         </div>
-
-        <div class="pipeline-connector <?= in_array($step2Class, ['active', 'completed', 'success', 'danger']) ? 'completed' : '' ?>"></div>
 
         <!-- Stage 2 -->
         <div class="pipeline-step <?= $step2Class ?>">
-            <div class="pipeline-node">
-                <?php if (in_array($step2Class, ['completed', 'success', 'danger'])): ?>
-                    <i data-lucide="check" style="width:16px;height:16px;"></i>
-                <?php elseif ($step2Class === 'active'): ?>
-                    <i data-lucide="flask-conical" style="width:16px;height:16px;"></i>
-                <?php else: ?>
-                    <span>2</span>
-                <?php endif; ?>
+            <div class="pipeline-step-top">
+                <div class="pipeline-node">
+                    <?php if (in_array($step2Class, ['completed', 'success', 'danger'], true)): ?>
+                        <i data-lucide="check" style="width:15px;height:15px;"></i>
+                    <?php elseif ($step2Class === 'active'): ?>
+                        <i data-lucide="flask-conical" style="width:15px;height:15px;"></i>
+                    <?php else: ?>
+                        <span>2</span>
+                    <?php endif; ?>
+                </div>
+                <div class="pipeline-connector"></div>
             </div>
             <div class="pipeline-step-body">
-                <div class="pipeline-step-title">2. Technical Evaluation</div>
+                <div class="pipeline-step-title">Technical Evaluation</div>
                 <div class="pipeline-step-desc">
-                    <?= $st === 'under_review' ? 'Assigned technical evaluator examining claims and prior art' : ($step2Class === 'upcoming' ? 'Awaiting assignment to certified technical evaluator' : 'Substantive technical examination completed') ?>
+                    <?= $st === 'under_review' ? 'Examiner reviewing claims and prior art' : ($step2Class === 'upcoming' ? 'Awaiting evaluator assignment' : 'Substantive examination complete') ?>
                 </div>
             </div>
         </div>
-
-        <div class="pipeline-connector <?= in_array($step3Class, ['active', 'completed', 'success', 'danger']) ? 'completed' : '' ?>"></div>
 
         <!-- Stage 3 -->
         <div class="pipeline-step <?= $step3Class ?>">
-            <div class="pipeline-node">
-                <?php if (in_array($step3Class, ['completed', 'success', 'danger'])): ?>
-                    <i data-lucide="check" style="width:16px;height:16px;"></i>
-                <?php elseif ($step3Class === 'active'): ?>
-                    <i data-lucide="user-check" style="width:16px;height:16px;"></i>
-                <?php else: ?>
-                    <span>3</span>
-                <?php endif; ?>
+            <div class="pipeline-step-top">
+                <div class="pipeline-node">
+                    <?php if (in_array($step3Class, ['completed', 'success', 'danger'], true)): ?>
+                        <i data-lucide="check" style="width:15px;height:15px;"></i>
+                    <?php elseif ($step3Class === 'active'): ?>
+                        <i data-lucide="stamp" style="width:15px;height:15px;"></i>
+                    <?php else: ?>
+                        <span>3</span>
+                    <?php endif; ?>
+                </div>
+                <div class="pipeline-connector"></div>
             </div>
             <div class="pipeline-step-body">
-                <div class="pipeline-step-title">3. Executive Review</div>
+                <div class="pipeline-step-title">Final Sign-Off</div>
                 <div class="pipeline-step-desc">
-                    <?= $st === 'evaluated' ? 'Evaluator recommendation forwarded to IPO Director for final review' : ($step3Class === 'upcoming' ? 'Awaiting evaluation findings and director endorsement' : 'Executive review completed') ?>
+                    <?= $st === 'evaluated' ? 'Recommended for final executive approval' : ($step3Class === 'upcoming' ? 'Awaiting examiner recommendation' : 'Executive review completed') ?>
                 </div>
             </div>
         </div>
 
-        <div class="pipeline-connector <?= in_array($step4Class, ['success', 'danger']) ? 'completed' : '' ?>"></div>
-
         <!-- Stage 4 -->
         <div class="pipeline-step <?= $step4Class ?>">
-            <div class="pipeline-node">
-                <?php if ($st === 'approved'): ?>
-                    <i data-lucide="check-circle-2" style="width:16px;height:16px;"></i>
-                <?php elseif ($st === 'rejected'): ?>
-                    <i data-lucide="x-circle" style="width:16px;height:16px;"></i>
-                <?php else: ?>
-                    <span>4</span>
-                <?php endif; ?>
+            <div class="pipeline-step-top">
+                <div class="pipeline-node">
+                    <?php if ($st === 'approved'): ?>
+                        <i data-lucide="award" style="width:15px;height:15px;"></i>
+                    <?php elseif ($st === 'rejected'): ?>
+                        <i data-lucide="x" style="width:15px;height:15px;"></i>
+                    <?php else: ?>
+                        <span>4</span>
+                    <?php endif; ?>
+                </div>
             </div>
             <div class="pipeline-step-body">
-                <div class="pipeline-step-title">4. Final Determination</div>
+                <div class="pipeline-step-title">Final Determination</div>
                 <div class="pipeline-step-desc">
-                    <?php if ($st === 'approved'): ?>
-                        Application approved and official IP registration recorded
-                    <?php elseif ($st === 'rejected'): ?>
-                        Application concluded with non-favorable final determination
-                    <?php else: ?>
-                        Official determination and recording upon executive sign-off
-                    <?php endif; ?>
+                    <?= $st === 'approved' ? 'Approved &amp; officially registered' : ($st === 'rejected' ? 'Concluded as disqualified / rejected' : 'Official determination pending') ?>
                 </div>
             </div>
         </div>
     </div>
-</div>
+</section>
 
-<!-- 2. Two-Column Layout -->
-<div style="display:grid;grid-template-columns:1.55fr 1fr;gap:24px;align-items:start;">
-    <!-- Left Column: Dossier, Editing (if returned), & Documents -->
-    <div style="display:flex;flex-direction:column;gap:20px;">
-        <!-- Card 1: Application Dossier -->
-        <div class="card" style="border-radius:var(--radius-lg);">
-            <div class="card-header" style="padding:16px 20px;border-bottom:1px solid var(--color-border);display:flex;align-items:center;justify-content:space-between;">
-                <div style="display:flex;align-items:center;gap:8px;">
-                    <i data-lucide="file-text" style="width:16px;height:16px;color:var(--color-primary-600);"></i>
-                    <h3 style="margin:0;font-size:15px;">Technical Disclosure &amp; Overview</h3>
-                </div>
-                <span class="badge badge-secondary" style="font-family:var(--font-mono);font-size:11px;">
-                    <?= clean($application['tracking_code']) ?>
+<!-- Mobile / Tablet Section Jump Bar -->
+<nav class="dossier-mobile-toc no-print" data-dossier-toc aria-label="Dossier sections">
+    <a href="#sec-disclosure">01 Summary</a>
+    <?php if ($st !== 'returned'): ?>
+        <a href="#sec-narrative">02 Disclosure</a>
+    <?php endif; ?>
+    <a href="#sec-documents">Documents (<?= count($docRows) ?>)</a>
+    <a href="#sec-history">Remarks (<?= count($histRows) ?>)</a>
+</nav>
+
+<!-- 3. Two-Column Split Layout -->
+<div class="dossier-layout">
+    <div class="dossier-main">
+
+        <?php if ($st === 'returned'): ?>
+        <div class="dossier-notice is-warning" role="alert">
+            <i data-lucide="rotate-ccw" style="width:19px;height:19px;color:var(--color-accent-600);flex-shrink:0;margin-top:2px;"></i>
+            <div>
+                <strong style="display:block;color:var(--color-text);margin-bottom:2px;">Revision Requested by the IPO Office</strong>
+                <span style="color:var(--color-text-muted);">
+                    Review the examiner's notes in <strong>Remarks &amp; Audit Trail</strong> below, update your title, technical disclosure, or PDF attachments, then click <strong>Resubmit Application for Review</strong>.
                 </span>
             </div>
-            <div class="card-body" style="padding:20px;">
-                <?php if ($application['status'] === 'returned'): ?>
-                    <div style="background:var(--color-warning-bg);border:1px solid var(--color-warning);border-radius:var(--radius-md);padding:14px 16px;margin-bottom:18px;">
-                        <div style="font-weight:600;color:var(--color-warning);font-size:13.5px;display:flex;align-items:center;gap:6px;margin-bottom:4px;">
-                            <i data-lucide="alert-triangle" style="width:16px;height:16px;"></i>
-                            Revision Requested by IPO Office
-                        </div>
-                        <div style="font-size:12.5px;color:var(--color-text);line-height:1.5;">
-                            Please review the examiner's remarks in the timeline, adjust the title and description below, update supporting files if required, and click <strong>Resubmit for Review</strong>.
-                        </div>
-                    </div>
+        </div>
+        <?php endif; ?>
 
-                    <form method="POST">
-                        <?php csrf_field(); ?>
-                        <input type="hidden" name="action" value="edit_details">
-                        <div class="form-group">
-                            <label for="rev_title" class="form-label">
-                                Invention Title <span class="required-mark">*</span>
-                            </label>
-                            <div class="input-icon-wrap has-left-icon">
-                                <i data-lucide="lightbulb" class="input-icon-left"></i>
-                                <input 
-                                    type="text" 
-                                    id="rev_title" 
-                                    name="title" 
-                                    class="form-control" 
-                                    maxlength="255" 
-                                    value="<?= clean($application['title']) ?>" 
-                                    required
-                                >
-                            </div>
-                        </div>
-                        <div class="form-group">
-                            <label for="rev_description" class="form-label">
-                                Technical Description &amp; Claims
-                            </label>
-                            <textarea 
-                                id="rev_description" 
-                                name="description" 
-                                class="form-control" 
-                                rows="5"
-                            ><?= clean($application['description']) ?></textarea>
-                        </div>
-                        <button type="submit" class="btn btn-primary btn-sm" style="height:36px;padding:0 18px;">
-                            <i data-lucide="check" style="width:14px;height:14px;"></i>
-                            Save Details
+        <!-- SECTION 01: SUMMARY & REVISION FORM -->
+        <section id="sec-disclosure" class="dossier-sheet <?= $st === 'returned' ? 'is-action' : '' ?>">
+            <div class="dossier-section-head">
+                <div class="dossier-section-title-group">
+                    <span class="dossier-section-num">01</span>
+                    <div>
+                        <h2 class="dossier-section-title"><?= $st === 'returned' ? 'Revise Application Details' : 'Filing Summary' ?></h2>
+                        <p class="dossier-section-desc"><?= $st === 'returned' ? 'Edit title or disclosure narrative, save, and resubmit for review' : 'Official bibliographic summary for this submission' ?></p>
+                    </div>
+                </div>
+                <span class="tracking-chip"><?= clean($code) ?></span>
+            </div>
+
+            <?php if ($st === 'returned'): ?>
+                <form method="POST">
+                    <?php csrf_field(); ?>
+                    <input type="hidden" name="action" value="edit_details">
+                    <div class="form-group">
+                        <label for="rev_title" class="form-label">Invention Title <span class="required-mark">*</span></label>
+                        <input type="text" id="rev_title" name="title" class="form-control" maxlength="255" value="<?= clean($application['title']) ?>" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="rev_description" class="form-label">Technical Description &amp; Claims</label>
+                        <textarea id="rev_description" name="description" class="form-control" rows="10" style="font-size:14px;line-height:1.68;resize:vertical;"><?= clean($application['description']) ?></textarea>
+                    </div>
+                    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-top:16px;">
+                        <button type="submit" class="btn btn-outline btn-sm" style="height:38px;padding:0 18px;">
+                            <i data-lucide="save" style="width:14px;height:14px;"></i> Save Draft Changes
                         </button>
-                    </form>
-                <?php else: ?>
-                    <div style="background:var(--color-bg);border:1px solid var(--color-border);border-radius:var(--radius-md);padding:14px 16px;margin-bottom:18px;">
-                        <div style="font-size:11px;color:var(--color-text-muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px;font-weight:600;">Technical Description</div>
-                        <p style="color:var(--color-text);font-size:13.5px;line-height:1.7;margin:0;"><?= nl2br(clean($application['description'] ?: 'No technical description provided.')) ?></p>
                     </div>
-
-                    <table class="data-table">
-                        <tr>
-                            <td style="color:var(--color-text-muted);width:160px;font-size:13px;">Tracking Code</td>
-                            <td>
-                                <strong style="font-family:var(--font-mono);color:var(--color-primary-600);font-size:13px;"><?= clean($application['tracking_code']) ?></strong>
-                            </td>
-                        </tr>
-                        <tr>
-                            <td style="color:var(--color-text-muted);font-size:13px;">IP Category</td>
-                            <td><span class="badge badge-secondary"><?= get_application_category_label($application) ?></span></td>
-                        </tr>
-                        <tr>
-                            <td style="color:var(--color-text-muted);font-size:13px;">Date Submitted</td>
-                            <td class="tabular" style="font-size:13px;"><?= format_date($application['submitted_at'], 'F d, Y · h:i A') ?></td>
-                        </tr>
-                    </table>
-                <?php endif; ?>
-
-                <?php if ($application['status'] === 'returned'): ?>
-                <div style="margin-top:20px;border-top:1px solid var(--color-border);padding-top:16px;">
-                    <form method="POST">
+                </form>
+                <div style="margin-top:18px;border-top:1px solid var(--color-border-subtle);padding-top:16px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+                    <span style="font-size:12.5px;color:var(--color-text-muted);">Finished updating details and PDFs?</span>
+                    <form method="POST" style="margin:0;">
                         <?php csrf_field(); ?>
                         <input type="hidden" name="action" value="resubmit">
-                        <button type="submit" class="btn btn-warning btn-sm" data-confirm="Resubmit this revised application to IPO Staff for re-screening?">
-                            <i data-lucide="rotate-ccw" style="width:14px;height:14px;"></i>
-                            Resubmit Application for Review
+                        <button type="submit" class="btn btn-primary btn-sm" style="height:38px;padding:0 20px;" data-confirm="Resubmit this revised application to IPO Staff / Administrator for re-screening?">
+                            <i data-lucide="send" style="width:14px;height:14px;"></i> Resubmit Application for Review
                         </button>
                     </form>
                 </div>
-                <?php endif; ?>
-            </div>
-        </div>
-
-        <!-- Card 2: Attached Documents Registry -->
-        <div class="card" style="border-radius:var(--radius-lg);">
-            <div class="card-header" style="padding:16px 20px;border-bottom:1px solid var(--color-border);display:flex;align-items:center;justify-content:space-between;">
-                <div style="display:flex;align-items:center;gap:8px;">
-                    <i data-lucide="paperclip" style="width:16px;height:16px;color:var(--color-primary-600);"></i>
-                    <h3 style="margin:0;font-size:15px;">Supporting Documents</h3>
+            <?php else: ?>
+                <div class="dossier-summary-box">
+                <dl class="dossier-summary-list">
+                    <div class="dossier-summary-row">
+                        <dt>Tracking Code</dt>
+                        <dd style="font-family:var(--font-mono);font-weight:700;color:var(--color-primary-600);"><?= clean($code) ?></dd>
+                    </div>
+                    <div class="dossier-summary-row">
+                        <dt>Title of Work</dt>
+                        <dd style="font-weight:700;"><?= clean($application['title']) ?></dd>
+                    </div>
+                    <div class="dossier-summary-row">
+                        <dt>IP Category</dt>
+                        <dd><span class="badge badge-secondary"><?= clean($categoryLabel) ?></span></dd>
+                    </div>
+                    <div class="dossier-summary-row">
+                        <dt>Primary Inventor / Author</dt>
+                        <dd style="font-family:var(--font-mono);font-weight:600;"><?= clean($ownerName) ?></dd>
+                    </div>
+                    <?php if (!empty($coAuthorsList)): ?>
+                    <div class="dossier-summary-row">
+                        <dt>Co-Authors / Co-Inventors</dt>
+                        <dd>
+                            <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                                <?php foreach ($coAuthorsList as $ca): ?>
+                                    <span class="tracking-chip" style="font-size:11.5px;"><?= clean($ca) ?></span>
+                                <?php endforeach; ?>
+                            </div>
+                        </dd>
+                    </div>
+                    <?php endif; ?>
+                    <div class="dossier-summary-row">
+                        <dt>Office / Department</dt>
+                        <dd><?= clean($academicUnit) ?></dd>
+                    </div>
+                    <div class="dossier-summary-row">
+                        <dt>Date Submitted</dt>
+                        <dd class="tabular" style="font-family:var(--font-mono);font-size:13px;"><?= format_date($application['submitted_at'], 'F d, Y · h:i A') ?></dd>
+                    </div>
+                </dl>
                 </div>
-                <span style="font-size:12px;color:var(--color-text-muted);"><?= mysqli_num_rows($documents) ?> file<?= mysqli_num_rows($documents) === 1 ? '' : 's' ?> attached</span>
+            <?php endif; ?>
+        </section>
+
+        <?php if ($st !== 'returned'): ?>
+        <!-- SECTION 02: PARSED TECHNICAL DISCLOSURE NARRATIVE (Rounded Gray Table) -->
+        <section id="sec-narrative" class="dossier-sheet">
+            <div class="dossier-section-head">
+                <div class="dossier-section-title-group">
+                    <span class="dossier-section-num">02</span>
+                    <div>
+                        <h2 class="dossier-section-title">Technical Disclosure Narrative</h2>
+                        <p class="dossier-section-desc">Structured copy of your submitted specification and claims</p>
+                    </div>
+                </div>
+                <span class="badge badge-secondary tabular"><?= count($disclosureSections) ?> <?= count($disclosureSections) === 1 ? 'section' : 'sections' ?></span>
             </div>
+
+            <?php if (empty($disclosureSections)): ?>
+                <div class="dossier-table-box" style="padding:26px;text-align:center;">
+                    <p style="margin:0;font-size:13.5px;color:var(--color-text-muted);">No technical description provided.</p>
+                </div>
+            <?php else: ?>
+                <div class="dossier-table-box">
+                    <table class="dossier-narrative-table">
+                        <tbody>
+                            <?php foreach ($disclosureSections as $sIdx => $sec): ?>
+                            <tr class="narr-head-row">
+                                <th scope="row">
+                                    <span class="narr-title-inner">
+                                        <span class="dossier-prose-idx"><?= str_pad((string)($sIdx + 1), 2, '0', STR_PAD_LEFT) ?></span>
+                                        <span><?= clean($sec['label']) ?></span>
+                                    </span>
+                                </th>
+                            </tr>
+                            <tr class="narr-body-row">
+                                <td><p class="dossier-prose-body"><?= clean($sec['value']) ?></p></td>
+                            </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            <?php endif; ?>
+        </section>
+        <?php endif; ?>
+
+        <!-- DOCUMENTS SECTION -->
+        <section id="sec-documents" class="dossier-sheet">
+            <div class="dossier-section-head">
+                <div class="dossier-section-title-group">
+                    <span class="dossier-section-num"><?= $st === 'returned' ? '02' : '03' ?></span>
+                    <div>
+                        <h2 class="dossier-section-title">Supporting PDF Documents</h2>
+                        <p class="dossier-section-desc">Click any document to inspect inline or download a copy</p>
+                    </div>
+                </div>
+                <span class="badge badge-secondary tabular"><?= count($docRows) ?> <?= count($docRows) === 1 ? 'file' : 'files' ?></span>
+            </div>
+
+            <div class="dossier-table-box">
             <div class="table-wrap">
-                <?php if (mysqli_num_rows($documents) === 0): ?>
+                <?php if (empty($docRows)): ?>
                     <div class="empty-state" style="padding:32px 20px;text-align:center;">
-                        <i data-lucide="file-question" style="width:36px;height:36px;color:var(--color-text-subtle);margin-bottom:8px;"></i>
+                        <i data-lucide="file-question" style="width:32px;height:32px;color:var(--color-text-subtle);margin-bottom:8px;"></i>
                         <p style="margin:0;font-size:13px;color:var(--color-text-muted);">No documents uploaded yet.</p>
                     </div>
                 <?php else: ?>
@@ -511,46 +605,49 @@ require_once __DIR__ . '/../includes/header.php';
                     <thead>
                         <tr>
                             <th>Document Title</th>
-                            <th>Format</th>
-                            <th>Version</th>
-                            <th>Uploaded</th>
-                            <th style="text-align:right;">Actions</th>
+                            <th style="width:110px;">Format</th>
+                            <th style="width:65px;">Ver</th>
+                            <th style="width:120px;">Uploaded</th>
+                            <th style="text-align:right;" class="no-print">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
-                        <?php while ($doc = mysqli_fetch_assoc($documents)): ?>
-                        <?php
+                        <?php foreach ($docRows as $doc):
                             $fExt = strtolower($doc['file_type']);
-                            $badgeClass = match ($fExt) {
-                                'pdf' => 'badge-file-pdf',
-                                'docx', 'doc' => 'badge-file-docx',
-                                'png', 'jpg', 'jpeg' => 'badge-file-png',
-                                default => 'badge-secondary',
-                            };
+                            $isPdf = is_pdf_document($fExt);
+                            $viewUrl = document_view_url($doc['document_id'], false);
+                            $dlUrl   = document_view_url($doc['document_id'], true);
                         ?>
                         <tr>
                             <td>
-                                <strong style="font-size:13px;color:var(--color-text);"><?= clean($doc['file_name']) ?></strong>
+                                <button type="button" class="doc-preview-link" data-doc-preview data-doc-group="app_docs" data-doc-url="<?= clean($viewUrl) ?>" data-doc-download="<?= clean($dlUrl) ?>" data-doc-type="<?= clean($fExt) ?>" data-doc-name="<?= clean($doc['file_name']) ?>">
+                                    <i data-lucide="<?= $isPdf ? 'file-text' : 'file-warning' ?>" style="width:14px;height:14px;flex-shrink:0;"></i>
+                                    <span><?= clean($doc['file_name']) ?></span>
+                                </button>
                             </td>
-                            <td><span class="badge <?= $badgeClass ?>" style="font-size:11px;font-weight:600;"><?= strtoupper(clean($doc['file_type'])) ?></span></td>
-                            <td><span style="font-family:var(--font-mono);font-size:11.5px;color:var(--color-text-muted);">v<?= (int) $doc['version'] ?></span></td>
-                            <td class="tabular" style="font-size:12px;color:var(--color-text-muted);"><?= format_date($doc['uploaded_at'], 'M d, Y') ?></td>
-                            <td style="text-align:right;">
+                            <td>
+                                <?php if ($isPdf): ?>
+                                    <span class="badge-pdf">PDF</span>
+                                <?php else: ?>
+                                    <span class="badge-legacy"><?= strtoupper(clean($fExt)) ?> &middot; Legacy</span>
+                                <?php endif; ?>
+                            </td>
+                            <td style="font-family:var(--font-mono);font-size:12px;color:var(--color-text-muted);">v<?= (int) $doc['version'] ?></td>
+                            <td class="tabular" style="font-family:var(--font-mono);font-size:11.5px;color:var(--color-text-muted);"><?= format_date($doc['uploaded_at'], 'M d, Y') ?></td>
+                            <td style="text-align:right;" class="no-print">
                                 <div style="display:inline-flex;gap:6px;justify-content:flex-end;">
-                                    <button type="button" class="btn btn-primary btn-sm" onclick="openDocPreview('<?= BASE_URL . clean($doc['file_path']) ?>','<?= clean($doc['file_type']) ?>','<?= clean(addslashes($doc['file_name'])) ?>')" title="Preview Document">
-                                        <i data-lucide="eye" style="width:13px;height:13px;"></i>
-                                        Preview
+                                    <button type="button" class="btn btn-primary btn-sm" data-doc-preview data-doc-group="app_docs" data-doc-url="<?= clean($viewUrl) ?>" data-doc-download="<?= clean($dlUrl) ?>" data-doc-type="<?= clean($fExt) ?>" data-doc-name="<?= clean($doc['file_name']) ?>" title="Preview Document Inline">
+                                        <i data-lucide="eye" style="width:13px;height:13px;"></i> Preview
                                     </button>
-                                    <a class="btn btn-outline btn-sm" href="<?= BASE_URL . clean($doc['file_path']) ?>" target="_blank" download title="Download File">
+                                    <a class="btn btn-outline btn-sm" href="<?= clean($dlUrl) ?>" download title="Download File" aria-label="Download <?= clean($doc['file_name']) ?>">
                                         <i data-lucide="download" style="width:13px;height:13px;"></i>
-                                        Download
                                     </a>
-                                    <?php if ($application['status'] === 'returned'): ?>
+                                    <?php if ($st === 'returned'): ?>
                                     <form method="POST" onsubmit="return confirm('Permanently remove this document attachment?');" style="margin:0;display:inline-flex;">
                                         <?php csrf_field(); ?>
                                         <input type="hidden" name="action" value="delete_document">
-                                        <input type="hidden" name="document_id" value="<?= $doc['document_id'] ?>">
-                                        <button type="submit" class="btn btn-outline-danger btn-sm" title="Remove Document">
+                                        <input type="hidden" name="document_id" value="<?= (int) $doc['document_id'] ?>">
+                                        <button type="submit" class="btn btn-outline-danger btn-sm" title="Remove Document" aria-label="Remove document">
                                             <i data-lucide="trash-2" style="width:13px;height:13px;"></i>
                                         </button>
                                     </form>
@@ -558,112 +655,132 @@ require_once __DIR__ . '/../includes/header.php';
                                 </div>
                             </td>
                         </tr>
-                        <?php endwhile; ?>
+                        <?php endforeach; ?>
                     </tbody>
                 </table>
                 <?php endif; ?>
             </div>
+            </div>
 
-            <!-- Upload Additional Documents (if still in progress) -->
-            <?php if (!in_array($application['status'], ['approved', 'rejected'], true)): 
+            <?php if (!in_array($st, ['approved', 'rejected'], true)):
                 $appUploadConfig = get_upload_config($conn);
-                $appAcceptAttr   = '.' . implode(',.', $appUploadConfig['allowed_types']);
-                $appAcceptLabel  = strtoupper(implode(', ', $appUploadConfig['allowed_types']));
             ?>
-            <div class="card-body" style="border-top:1px solid var(--color-border);background:var(--color-surface-subtle);padding:18px 20px;">
+            <div class="no-print" style="margin-top:18px;padding:18px 20px;border-radius:12px;background:var(--color-surface-subtle);border:1px solid var(--color-border-subtle);">
                 <form method="POST" enctype="multipart/form-data">
                     <?php csrf_field(); ?>
                     <input type="hidden" name="action" value="upload">
-                    <div class="form-group">
+                    <div class="form-group" style="margin-bottom:12px;">
                         <div class="form-label-row">
-                            <label for="extra_docs" class="form-label">Upload Additional Document</label>
-                            <span class="optional-badge">Max <?= (int)$appUploadConfig['max_mb'] ?>MB</span>
+                            <label for="extra_docs" class="form-label" style="font-weight:600;">Upload Additional PDF Document</label>
+                            <span class="optional-badge">Max <?= (int) $appUploadConfig['max_mb'] ?>MB</span>
                         </div>
-                        <div class="input-icon-wrap has-left-icon">
-                            <i data-lucide="paperclip" class="input-icon-left"></i>
-                            <input 
-                                type="file" 
-                                id="extra_docs" 
-                                name="documents[]" 
-                                class="form-control" 
-                                multiple 
-                                accept="<?= clean($appAcceptAttr) ?>"
-                                style="padding-top:8px;"
-                            >
-                        </div>
-                        <div class="form-hint">
-                            <i data-lucide="info"></i>
-                            <span>Accepted formats: <strong><?= clean($appAcceptLabel) ?></strong>.</span>
+                        <input type="file" id="extra_docs" name="documents[]" class="form-control" multiple accept=".pdf,application/pdf" data-pdf-only style="padding-top:8px;">
+                        <div class="form-hint" style="margin-top:6px;">
+                            <i data-lucide="shield-check"></i>
+                            <span>Strict policy: <strong>PDF documents (.pdf) only</strong>. Non-PDF files are blocked.</span>
                         </div>
                     </div>
-                    <button type="submit" class="btn btn-primary btn-sm" style="height:36px;padding:0 18px;">
-                        <i data-lucide="upload" style="width:14px;height:14px;"></i>
-                        Upload Files
+                    <button type="submit" class="btn btn-primary btn-sm" style="height:36px;padding:0 16px;">
+                        <i data-lucide="upload" style="width:14px;height:14px;"></i> Upload Files
                     </button>
                 </form>
             </div>
             <?php endif; ?>
-        </div>
-    </div>
+        </section>
 
-    <!-- Right Column: Status Audit Trail & Official Actions -->
-    <div style="display:flex;flex-direction:column;gap:20px;">
-        <!-- Card: Application Remarks & Examiner Feedback -->
-        <div class="card" style="border-radius:var(--radius-lg);">
-            <div class="card-header" style="padding:16px 20px;border-bottom:1px solid var(--color-border);display:flex;align-items:center;justify-content:space-between;">
-                <div style="display:flex;align-items:center;gap:8px;">
-                    <i data-lucide="message-square-text" style="width:16px;height:16px;color:var(--color-primary-600);"></i>
-                    <h3 style="margin:0;font-size:15px;font-weight:700;">Remarks &amp; Audit Trail</h3>
+        <!-- REMARKS & AUDIT TRAIL TIMELINE -->
+        <section id="sec-history" class="dossier-sheet">
+            <div class="dossier-section-head">
+                <div class="dossier-section-title-group">
+                    <span class="dossier-section-num"><?= $st === 'returned' ? '03' : '04' ?></span>
+                    <div>
+                        <h2 class="dossier-section-title">Remarks &amp; Audit Trail</h2>
+                        <p class="dossier-section-desc">Official IPO office updates, examiner feedback, and stage history</p>
+                    </div>
                 </div>
-                <span class="badge badge-secondary tabular" style="font-size:11px;font-weight:700;"><?= mysqli_num_rows($history) ?> log<?= mysqli_num_rows($history) === 1 ? '' : 's' ?></span>
+                <span class="badge badge-secondary tabular"><?= count($histRows) ?> <?= count($histRows) === 1 ? 'log' : 'logs' ?></span>
             </div>
-            <div class="card-body" style="padding:18px 20px;">
-                <?php if (mysqli_num_rows($history) === 0): ?>
-                    <p style="color:var(--color-text-muted);font-size:13px;margin:0;">No official remarks or stage transitions logged yet.</p>
-                <?php else: ?>
-                    <div class="remarks-feed">
-                        <?php while ($h = mysqli_fetch_assoc($history)): ?>
-                        <?php
-                            $roleLower = strtolower($h['role_name'] ?? '');
-                            $isRevision = in_array($h['status'], ['returned'], true);
-                            $isApproved = in_array($h['status'], ['approved'], true);
-                            $author = trim(($h['first_name'] ?? '') . ' ' . ($h['last_name'] ?? ''));
-                            if (!$author) $author = 'IPO Office';
-                        ?>
-                        <div class="remark-card <?= $isRevision ? 'revision-card' : ($isApproved ? 'approval-card' : '') ?>">
-                            <div class="remark-header">
-                                <div class="remark-author-group">
-                                    <span class="remark-author-name"><?= clean($author) ?></span>
-                                    <span class="remark-role-pill <?= in_array($roleLower, ['staff', 'evaluator', 'manager']) ? $roleLower : '' ?>">
-                                        <?= clean($h['role_name'] ?? 'System') ?>
-                                    </span>
-                                </div>
-                                <span class="badge <?= status_badge_class($h['status']) ?>" style="font-size:11px;">
-                                    <span class="status-dot"></span>
-                                    <?= status_label($h['status']) ?>
+
+            <?php if (empty($histRows)): ?>
+                <p style="color:var(--color-text-muted);font-size:13.5px;margin:0;">No official remarks or stage transitions logged yet.</p>
+            <?php else: ?>
+                <ol class="dossier-timeline">
+                    <?php foreach ($histRows as $h):
+                        $author = format_user_row_name($h);
+                        if ($author === '—') $author = 'IPO OFFICE';
+                    ?>
+                    <li class="dossier-timeline-item" data-status="<?= clean($h['status']) ?>">
+                        <span class="dossier-timeline-dot" aria-hidden="true"></span>
+                        <div class="dossier-timeline-head">
+                            <div class="dossier-timeline-who">
+                                <?php if (!empty($h['previous_status']) && $h['previous_status'] !== $h['status']): ?>
+                                    <span style="font-size:11.5px;color:var(--color-text-muted);"><?= status_label($h['previous_status']) ?> &rarr;</span>
+                                <?php endif; ?>
+                                <span class="badge <?= status_badge_class($h['status']) ?>"><?= status_label($h['status']) ?></span>
+                                <span>
+                                    by <strong style="font-family:var(--font-mono);color:var(--color-text);font-size:12px;"><?= clean($author) ?></strong>
+                                    <?= !empty($h['role_name']) ? ' &middot; ' . clean($h['role_name']) : '' ?>
                                 </span>
                             </div>
-                            <div class="remark-timestamp" style="margin-bottom:8px;">
-                                <i data-lucide="clock" style="width:12px;height:12px;display:inline-block;vertical-align:middle;margin-right:3px;"></i>
-                                <?= format_date($h['changed_at'], 'M d, Y · h:i A') ?>
-                            </div>
-                            <?php if ($h['remarks']): ?>
-                                <div class="remark-body">
-                                    <?= nl2br(clean($h['remarks'])) ?>
-                                </div>
-                            <?php else: ?>
-                                <div style="font-size:12px;color:var(--color-text-muted);font-style:italic;">
-                                    Status updated to <?= status_label($h['status']) ?> without additional comment.
-                                </div>
-                            <?php endif; ?>
+                            <time class="dossier-timeline-time tabular"><?= format_date($h['changed_at'], 'M d, Y · h:i A') ?></time>
                         </div>
-                        <?php endwhile; ?>
-                    </div>
-                <?php endif; ?>
-            </div>
-        </div>
+                        <?php if (!empty($h['remarks'])): ?>
+                            <div class="dossier-timeline-body"><?= clean($h['remarks']) ?></div>
+                        <?php else: ?>
+                            <div style="font-size:12.5px;color:var(--color-text-subtle);font-style:italic;">Status updated to <?= status_label($h['status']) ?>.</div>
+                        <?php endif; ?>
+                    </li>
+                    <?php endforeach; ?>
+                </ol>
+            <?php endif; ?>
+        </section>
     </div>
+
+    <!-- Sticky Right Rail -->
+    <aside class="dossier-rail no-print" aria-label="Dossier navigation and metadata">
+        <div class="dossier-rail-card toc-card">
+            <h3 class="dossier-rail-title">On This Dossier</h3>
+            <ul class="dossier-toc" data-dossier-toc>
+                <li><a href="#sec-disclosure"><span style="display:inline-flex;align-items:center;gap:6px;"><span class="dossier-toc-num">01</span><?= $st === 'returned' ? 'Revise Details' : 'Filing Summary' ?></span></a></li>
+                <?php if ($st !== 'returned'): ?>
+                <li><a href="#sec-narrative"><span style="display:inline-flex;align-items:center;gap:6px;"><span class="dossier-toc-num">02</span>Disclosure Narrative</span><span class="dossier-toc-count"><?= count($disclosureSections) ?></span></a></li>
+                <?php endif; ?>
+                <li><a href="#sec-documents"><span style="display:inline-flex;align-items:center;gap:6px;"><span class="dossier-toc-num"><?= $st === 'returned' ? '02' : '03' ?></span>PDF Documents</span><span class="dossier-toc-count"><?= count($docRows) ?></span></a></li>
+                <li><a href="#sec-history"><span style="display:inline-flex;align-items:center;gap:6px;"><span class="dossier-toc-num"><?= $st === 'returned' ? '03' : '04' ?></span>Remarks &amp; Trail</span><span class="dossier-toc-count"><?= count($histRows) ?></span></a></li>
+            </ul>
+        </div>
+
+        <div class="dossier-rail-card">
+            <h3 class="dossier-rail-title">Filing Facts</h3>
+            <dl class="dossier-dl-compact">
+                <div>
+                    <dt>Tracking Code</dt>
+                    <dd style="font-family:var(--font-mono);"><?= clean($code) ?></dd>
+                </div>
+                <div>
+                    <dt>Current Status</dt>
+                    <dd><span class="badge <?= status_badge_class($st) ?>" style="margin-top:2px;"><?= status_label($st) ?></span></dd>
+                </div>
+                <div>
+                    <dt>IP Category</dt>
+                    <dd><?= clean($categoryLabel) ?></dd>
+                </div>
+                <div>
+                    <dt>Documents Attached</dt>
+                    <dd class="tabular"><?= count($docRows) ?> PDF / file<?= count($docRows) === 1 ? '' : 's' ?></dd>
+                </div>
+                <div>
+                    <dt>Submitted</dt>
+                    <dd class="tabular" style="font-family:var(--font-mono);font-size:12px;"><?= format_date($application['submitted_at'], 'M d, Y') ?></dd>
+                </div>
+            </dl>
+            <?php if ($st === 'approved'): ?>
+            <a href="<?= BASE_URL ?>applicant/certificate.php?id=<?= (int) $applicationId ?>" class="btn btn-primary btn-sm" target="_blank" style="width:100%;margin-top:14px;justify-content:center;">
+                <i data-lucide="award" style="width:14px;height:14px;"></i> Printable Certificate
+            </a>
+            <?php endif; ?>
+        </div>
+    </aside>
 </div>
 
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>
-

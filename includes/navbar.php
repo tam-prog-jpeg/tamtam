@@ -2,121 +2,189 @@
 /**
  * includes/navbar.php
  * -----------------------------------------------------------------
- * Public navigation bar for pages OUTSIDE the authenticated dashboard
- * shell: index.php, login.php, register.php. Not used inside
- * admin/staff/evaluator/manager/applicant folders (they use topbar.php).
- *
- * Includes dropdown menus (About, Services, Contact). The Services
- * dropdown is populated LIVE from the application_types table, so
- * adding a new IP type in the database automatically shows up here.
+ * Institutional Philippine State University & Government-Style Header:
+ *  - Slim GOVPH-inspired Republic / University utility strip
+ *  - Crisp single-row white sticky header with official circular
+ *    ZPPSU-IPO seal, maroon ZPPSU wordmark, accessible dropdown menus,
+ *    active page indicator, and Portal Login / Register actions.
  * -----------------------------------------------------------------
  */
-$navServiceTypes = [];
-if (isset($conn)) {
-    $navTypesResult = mysqli_query($conn, "SELECT type_name FROM application_types WHERE is_active = 1 ORDER BY type_name");
-    if ($navTypesResult) {
-        while ($t = mysqli_fetch_assoc($navTypesResult)) { $navServiceTypes[] = $t['type_name']; }
-    }
-}
+require_once __DIR__ . '/public_helpers.php';
 
-// If the viewer is already logged in, every link back to index.php needs
-// ?view=home so it shows the public page instead of bouncing them to
-// their dashboard (see the bypass check at the top of index.php).
-$homeLink = BASE_URL . 'index.php' . (is_logged_in() ? '?view=home' : '');
-$homeAnchor = fn($hash) => $homeLink . '#' . $hash; // browsers handle "?view=home#about" fine
+$navActive = $publicNavActive ?? 'home';
+$navServices = isset($publicNavServices) && is_array($publicNavServices)
+    ? $publicNavServices
+    : (isset($conn) ? get_ip_service_catalog($conn) : []);
+$navCfg = isset($publicSiteCfg) && is_array($publicSiteCfg)
+    ? $publicSiteCfg
+    : (isset($conn) ? get_public_site_config($conn) : [
+        'site_email'   => 'ipo@zppsu.edu.ph',
+        'office_hours' => 'Monday – Friday, 8:00 AM – 5:00 PM',
+    ]);
+
+$homeUrl = BASE_URL . 'index.php' . (is_logged_in() ? '?view=home' : '');
+$contactUrl = ($navActive === 'home') ? '#contact' : ($homeUrl . '#contact');
+$processUrl = ($navActive === 'home') ? '#process' : ($homeUrl . '#process');
 ?>
-<nav class="public-nav">
-    <a href="<?= $homeLink ?>" class="public-nav-brand">
-        <div class="public-nav-seal">IPO</div>
-        <span>ZPPSU Intellectual Property Office</span>
-    </a>
-
-    <ul class="public-nav-menu">
-        <li><a href="<?= $homeLink ?>">Home</a></li>
-        <li class="has-dropdown">
-            <a href="#about">About <span class="caret">▾</span></a>
-            <div class="public-dropdown">
-                <a href="<?= $homeAnchor('about') ?>">About the Office</a>
-                <a href="<?= $homeAnchor('mission') ?>">Mission &amp; Vision</a>
-            </div>
-        </li>
-        <li class="has-dropdown">
-            <a href="#services">Services <span class="caret">▾</span></a>
-            <div class="public-dropdown">
-                <?php if (empty($navServiceTypes)): ?>
-                    <a href="<?= $homeAnchor('services') ?>">IP Application Types</a>
-                <?php else: foreach ($navServiceTypes as $typeName): ?>
-                    <a href="<?= BASE_URL ?>register.php"><?= clean($typeName) ?></a>
-                <?php endforeach; endif; ?>
-            </div>
-        </li>
-        <li><a href="<?= $homeAnchor('announcements') ?>">Announcements</a></li>
-        <li><a href="<?= $homeAnchor('contact') ?>">Contact</a></li>
-    </ul>
-
-    <div class="public-nav-actions">
-        <?php if (is_logged_in()): ?>
-            <a href="<?= BASE_URL . role_home($_SESSION['role_name']) ?>" class="public-nav-register">Go to Dashboard</a>
-            <a href="<?= BASE_URL ?>logout.php" class="public-nav-login">Log Out</a>
-        <?php else: ?>
-            <a href="<?= BASE_URL ?>login.php" class="public-nav-login">Log in</a>
-            <a href="<?= BASE_URL ?>register.php" class="public-nav-register">Register</a>
-        <?php endif; ?>
-        <button class="public-nav-toggle" id="publicNavToggle" aria-label="Toggle menu">☰</button>
+<!-- 1. Slim Government / University Utility Strip -->
+<div class="pub-govbar" role="region" aria-label="Official institutional identification">
+    <div class="pub-container pub-govbar-inner">
+        <div class="pub-govbar-left">
+            <span class="pub-govbar-flag" aria-hidden="true">GOVPH</span>
+            <span class="pub-govbar-sep" aria-hidden="true">|</span>
+            <span>Republic of the Philippines &middot; Zamboanga Peninsula Polytechnic State University</span>
+        </div>
+        <div class="pub-govbar-right">
+            <a href="mailto:<?= clean($navCfg['site_email']) ?>" class="pub-govbar-link">
+                <i data-lucide="mail" aria-hidden="true"></i>
+                <span><?= clean($navCfg['site_email']) ?></span>
+            </a>
+            <span class="pub-govbar-sep pub-hide-sm" aria-hidden="true">|</span>
+            <span class="pub-govbar-hours pub-hide-sm">
+                <i data-lucide="clock" aria-hidden="true"></i>
+                <span>Mon &ndash; Fri, 8:00 AM &ndash; 5:00 PM</span>
+            </span>
+        </div>
     </div>
-</nav>
+</div>
 
-<style>
-    .public-nav { display:flex; align-items:center; justify-content:space-between; padding:14px 32px; background:var(--color-primary-900); position:relative; z-index:60; }
-    .public-nav-brand { display:flex; align-items:center; gap:10px; text-decoration:none; }
-    .public-nav-seal { width:36px; height:36px; border-radius:50%; border:2px solid var(--color-gold); display:flex; align-items:center; justify-content:center; color:var(--color-gold); font-family:var(--font-heading); font-weight:700; font-size:12px; flex-shrink:0; }
-    .public-nav-brand span { color:#fff; font-family:var(--font-heading); font-weight:600; font-size:15px; }
+<!-- 2. Primary Sticky Institutional Header -->
+<header class="pub-header" id="siteHeader">
+    <div class="pub-container pub-header-inner">
+        <!-- Brand Lockup: Official Seal + Maroon ZPPSU Wordmark -->
+        <a href="<?= $homeUrl ?>" class="pub-brand" aria-label="ZPPSU Intellectual Property Office — Home">
+            <img
+                src="<?= BASE_URL ?>assets/images/zppsu_ipo_logo.png"
+                alt="ZPPSU Intellectual Property Office Official Seal"
+                width="44"
+                height="44"
+                class="pub-brand-seal"
+                decoding="async"
+            >
+            <span class="pub-brand-text">
+                <img
+                    src="<?= BASE_URL ?>assets/images/zppsu_wordmark.png"
+                    alt="Zamboanga Peninsula Polytechnic State University"
+                    width="150"
+                    height="42"
+                    class="pub-brand-wordmark"
+                    decoding="async"
+                >
+                <span class="pub-brand-office">Intellectual Property Office</span>
+            </span>
+        </a>
 
-    .public-nav-menu { list-style:none; display:flex; gap:6px; margin:0; padding:0; }
-    .public-nav-menu > li { position:relative; }
-    .public-nav-menu > li > a { display:block; padding:10px 14px; color:#DCE6F7; font-size:13.5px; font-weight:500; text-decoration:none; border-radius:6px; }
-    .public-nav-menu > li > a:hover { background:rgba(255,255,255,0.08); text-decoration:none; }
-    .public-nav-menu .caret { font-size:10px; opacity:.8; }
+        <!-- Primary Desktop & Mobile Navigation -->
+        <nav class="pub-nav" id="publicPrimaryNav" aria-label="Primary navigation">
+            <ul class="pub-nav-list">
+                <li>
+                    <a href="<?= $homeUrl ?>" class="pub-nav-link <?= $navActive === 'home' ? 'is-active' : '' ?>" <?= $navActive === 'home' ? 'aria-current="page"' : '' ?>>
+                        Home
+                    </a>
+                </li>
 
-    .public-dropdown { display:none; position:absolute; top:calc(100% + 4px); left:0; background:#fff; border-radius:8px; box-shadow:var(--shadow-md); min-width:200px; padding:6px; }
-    .public-dropdown a { display:block; padding:9px 12px; font-size:13px; color:var(--color-text); border-radius:6px; text-decoration:none; }
-    .public-dropdown a:hover { background:var(--color-bg); text-decoration:none; }
-    .has-dropdown:hover .public-dropdown, .has-dropdown.open .public-dropdown { display:block; }
+                <!-- About Dropdown -->
+                <li class="pub-nav-item has-sub">
+                    <button
+                        type="button"
+                        class="pub-nav-link pub-nav-trigger <?= $navActive === 'about' ? 'is-active' : '' ?>"
+                        aria-expanded="false"
+                        aria-haspopup="true"
+                        aria-controls="navSubAbout"
+                    >
+                        <span>About</span>
+                        <i data-lucide="chevron-down" class="pub-chev" aria-hidden="true"></i>
+                    </button>
+                    <div class="pub-dropdown" id="navSubAbout" role="menu" aria-label="About ZPPSU-IPO">
+                        <a href="<?= BASE_URL ?>about.php" role="menuitem">About ZPPSU-IPO</a>
+                        <a href="<?= BASE_URL ?>about.php#mission-vision" role="menuitem">Mission &amp; Vision</a>
+                        <a href="<?= BASE_URL ?>about.php#goals" role="menuitem">Goals &amp; Objectives</a>
+                        <a href="<?= BASE_URL ?>about.php#functions" role="menuitem">Core Functions</a>
+                        <a href="<?= BASE_URL ?>about.php#leadership" role="menuitem">University Leadership</a>
+                        <a href="<?= BASE_URL ?>about.php#governance" role="menuitem">Portal Roles &amp; Structure</a>
+                        <a href="<?= BASE_URL ?>about.php#units" role="menuitem">Colleges &amp; Offices Served</a>
+                    </div>
+                </li>
 
-    .public-nav-actions { display:flex; align-items:center; gap:14px; }
-    .public-nav-login { color:#DCE6F7; font-size:13.5px; text-decoration:none; }
-    .public-nav-register { color:var(--color-gold); font-size:13.5px; font-weight:600; text-decoration:none; }
-    .public-nav-toggle { display:none; background:none; border:none; color:#fff; font-size:18px; cursor:pointer; }
+                <!-- Services Dropdown (Live DB Application Categories) -->
+                <li class="pub-nav-item has-sub">
+                    <button
+                        type="button"
+                        class="pub-nav-link pub-nav-trigger <?= $navActive === 'services' ? 'is-active' : '' ?>"
+                        aria-expanded="false"
+                        aria-haspopup="true"
+                        aria-controls="navSubServices"
+                    >
+                        <span>Services</span>
+                        <i data-lucide="chevron-down" class="pub-chev" aria-hidden="true"></i>
+                    </button>
+                    <div class="pub-dropdown pub-dropdown-wide" id="navSubServices" role="menu" aria-label="IP Services">
+                        <a href="<?= BASE_URL ?>services.php" class="pub-dropdown-lead" role="menuitem">
+                            <strong>All IP Services Overview</strong>
+                            <span>Compare statutory categories &amp; requirements</span>
+                        </a>
+                        <div class="pub-dropdown-divider" role="separator"></div>
+                        <?php foreach ($navServices as $svc): ?>
+                            <a href="<?= BASE_URL ?>services.php?type=<?= (int) $svc['type_id'] ?>" role="menuitem">
+                                <?= clean($svc['type_name']) ?>
+                            </a>
+                        <?php endforeach; ?>
+                        <div class="pub-dropdown-divider" role="separator"></div>
+                        <a href="<?= $processUrl ?>" role="menuitem">Application Process</a>
+                    </div>
+                </li>
 
-    @media (max-width: 860px) {
-        .public-nav-menu { display:none; }
-        .public-nav-toggle { display:inline-block; }
-        .public-nav-menu.mobile-open {
-            display:flex; flex-direction:column; position:absolute; top:100%; left:0; right:0;
-            background:var(--color-primary-900); padding:10px; gap:2px; box-shadow:var(--shadow-md);
-        }
-        .public-dropdown { position:static; box-shadow:none; background:rgba(255,255,255,0.06); margin:4px 0 8px; }
-        .public-dropdown a { color:#DCE6F7; }
-        .public-dropdown a:hover { background:rgba(255,255,255,0.1); }
-        .has-dropdown .public-dropdown { display:block; }
-    }
-</style>
-<script>
-    document.addEventListener('DOMContentLoaded', function () {
-        const toggle = document.getElementById('publicNavToggle');
-        const menu = document.querySelector('.public-nav-menu');
-        if (toggle && menu) {
-            toggle.addEventListener('click', () => menu.classList.toggle('mobile-open'));
-        }
-        // Tap-to-open dropdowns on touch devices (hover doesn't apply there).
-        document.querySelectorAll('.has-dropdown > a').forEach((link) => {
-            link.addEventListener('click', function (e) {
-                if (window.matchMedia('(max-width: 860px)').matches) return; // let mobile menu handle it inline
-                if (this.getAttribute('href') === '#about' || this.getAttribute('href') === '#services') {
-                    e.preventDefault();
-                    this.closest('.has-dropdown').classList.toggle('open');
-                }
-            });
-        });
-    });
-</script>
+                <li>
+                    <a href="<?= BASE_URL ?>announcements.php" class="pub-nav-link <?= $navActive === 'announcements' ? 'is-active' : '' ?>" <?= $navActive === 'announcements' ? 'aria-current="page"' : '' ?>>
+                        Announcements
+                    </a>
+                </li>
+
+                <li>
+                    <a href="<?= $contactUrl ?>" class="pub-nav-link <?= $navActive === 'contact' ? 'is-active' : '' ?>">
+                        Contact Us
+                    </a>
+                </li>
+
+                <!-- Mobile-only Portal Auth Controls -->
+                <li class="pub-nav-mobile-auth">
+                    <?php if (is_logged_in()): ?>
+                        <a href="<?= BASE_URL . role_home($_SESSION['role_name']) ?>" class="pub-btn pub-btn-primary pub-btn-block">Open User Portal</a>
+                        <a href="<?= BASE_URL ?>logout.php" class="pub-btn pub-btn-outline pub-btn-block">Log Out</a>
+                    <?php else: ?>
+                        <a href="<?= BASE_URL ?>login.php" class="pub-btn pub-btn-outline pub-btn-block">Portal Login</a>
+                        <a href="<?= BASE_URL ?>register.php" class="pub-btn pub-btn-primary pub-btn-block">Register</a>
+                    <?php endif; ?>
+                </li>
+            </ul>
+        </nav>
+
+        <!-- Right-side Portal Actions + Mobile Hamburger -->
+        <div class="pub-header-actions">
+            <?php if (is_logged_in()): ?>
+                <a href="<?= BASE_URL . role_home($_SESSION['role_name']) ?>" class="pub-btn pub-btn-primary pub-btn-sm">
+                    <i data-lucide="layout-dashboard" aria-hidden="true"></i>
+                    <span>User Portal</span>
+                </a>
+                <a href="<?= BASE_URL ?>logout.php" class="pub-btn pub-btn-ghost pub-btn-sm pub-hide-md">Log Out</a>
+            <?php else: ?>
+                <a href="<?= BASE_URL ?>login.php" class="pub-btn pub-btn-outline pub-btn-sm">Login</a>
+                <a href="<?= BASE_URL ?>register.php" class="pub-btn pub-btn-primary pub-btn-sm">Register</a>
+            <?php endif; ?>
+
+            <button
+                type="button"
+                class="pub-menu-toggle"
+                id="publicNavToggle"
+                aria-label="Open navigation menu"
+                aria-expanded="false"
+                aria-controls="publicPrimaryNav"
+            >
+                <span class="pub-hamburger" aria-hidden="true">
+                    <span></span><span></span><span></span>
+                </span>
+                <span class="pub-menu-toggle-lbl">Menu</span>
+            </button>
+        </div>
+    </div>
+</header>

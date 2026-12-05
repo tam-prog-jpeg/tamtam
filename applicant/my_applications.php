@@ -56,12 +56,21 @@ mysqli_stmt_close($countStmt);
 $p = paginate($totalRows, $perPage, $page);
 
 $listStmt = mysqli_prepare($conn, "
-    SELECT a.application_id, a.tracking_code, a.title, a.status, a.submitted_at, a.custom_category, t.type_name
-    FROM applications a JOIN application_types t ON t.type_id = a.type_id
+    SELECT a.application_id, a.tracking_code, a.title, a.status, a.submitted_at, a.custom_category,
+           t.type_name, ap.applicant_type, u.first_name, u.middle_initial, u.last_name, u.email,
+           c.college_code, c.college_name, d.department_name,
+           eu.first_name AS eval_first_name, eu.middle_initial AS eval_middle_initial, eu.last_name AS eval_last_name
+    FROM applications a
+    JOIN applicants ap ON ap.applicant_id = a.applicant_id
+    JOIN users u ON u.user_id = ap.user_id
+    JOIN application_types t ON t.type_id = a.type_id
+    LEFT JOIN colleges c ON c.college_id = a.college_id
+    LEFT JOIN departments d ON d.department_id = a.department_id
+    LEFT JOIN users eu ON eu.user_id = a.assigned_evaluator_id
     $whereSql
     ORDER BY a.submitted_at DESC
     LIMIT {$p['perPage']} OFFSET {$p['offset']}
-    ");
+");
 $applications = bind_execute($listStmt, $types, $params);
 
 function qs4($overrides = [])
@@ -81,7 +90,7 @@ require_once __DIR__ . '/../includes/header.php';
         <p>Monitor your filed IP disclosures, documentary revisions, and formal evaluations.</p>
     </div>
     <div class="sub-header-actions">
-        <a href="<?= BASE_URL ?>applicant/submit_application.php" class="btn btn-primary" title="File a new IP Application">
+        <a href="<?= BASE_URL ?>applicant/submit_application.php" class="btn btn-primary" data-open-submit-modal title="File a new IP Application">
             <i data-lucide="plus-circle" style="width:16px;height:16px;"></i>
             Submit Application
         </a>
@@ -195,20 +204,17 @@ require_once __DIR__ . '/../includes/header.php';
     </div>
 
     <!-- Live Search Form -->
-    <form method="GET" class="staff-search-form">
+    <form method="GET" class="staff-search-form" id="applicantSearchForm" data-no-loading>
         <?php if ($status !== ''): ?>
             <input type="hidden" name="status" value="<?= clean($status) ?>">
         <?php endif; ?>
         <div class="staff-search-input-wrap">
             <i data-lucide="search" class="staff-search-icon"></i>
-            <input type="text" name="q" class="staff-search-input" placeholder="Search tracking # or title..." value="<?= clean($search) ?>" autocomplete="off">
+            <input type="text" name="q" id="applicantSearchInput" class="staff-search-input" placeholder="Search tracking # (e.g. 2026-001) or title..." value="<?= clean($search) ?>" autocomplete="off">
             <?php if ($search !== ''): ?>
                 <a href="<?= qs4(['q' => '']) ?>" class="staff-search-clear" title="Clear search">&times;</a>
             <?php endif; ?>
         </div>
-        <button type="submit" class="btn btn-primary btn-sm staff-search-btn">
-            <i data-lucide="search" style="width:14px;height:14px;"></i> Search
-        </button>
         <?php if ($search !== '' || $status !== ''): ?>
             <a href="<?= BASE_URL ?>applicant/my_applications.php" class="btn btn-outline btn-sm staff-reset-btn" title="Reset all filters">
                 <i data-lucide="rotate-ccw" style="width:13px;height:13px;"></i> Reset
@@ -216,6 +222,19 @@ require_once __DIR__ . '/../includes/header.php';
         <?php endif; ?>
     </form>
 </div>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    var inp = document.getElementById('applicantSearchInput');
+    var frm = document.getElementById('applicantSearchForm');
+    if (inp && frm) {
+        var t;
+        inp.addEventListener('input', function() {
+            clearTimeout(t);
+            t = setTimeout(function() { frm.submit(); }, 320);
+        });
+    }
+});
+</script>
 
 <!-- 4. Applications Table Card -->
 <div class="staff-table-card">
@@ -238,7 +257,7 @@ require_once __DIR__ . '/../includes/header.php';
                     <?= $search !== '' || $status !== '' ? 'No submissions match your active filter criteria.' : 'You have not submitted any IP applications yet.' ?>
                 </p>
                 <?php if ($search === '' && $status === ''): ?>
-                    <a href="<?= BASE_URL ?>applicant/submit_application.php" class="btn btn-primary btn-sm" style="margin-top:14px;">
+                    <a href="<?= BASE_URL ?>applicant/submit_application.php" class="btn btn-primary btn-sm" data-open-submit-modal style="margin-top:14px;">
                         <i data-lucide="plus" style="width:14px;height:14px;"></i>
                         Submit Your First Application
                     </a>
@@ -251,39 +270,54 @@ require_once __DIR__ . '/../includes/header.php';
             <thead>
                 <tr>
                     <th>Tracking Code</th>
-                    <th>Invention / Title</th>
-                    <th>IP Category</th>
+                    <th>Last Name / First M.I.</th>
+                    <th>Office / Department</th>
+                    <th>Role</th>
+                    <th>Category</th>
+                    <th>Evaluator</th>
                     <th>Status</th>
-                    <th>Date Submitted</th>
-                    <th style="text-align:right;">Action</th>
+                    <th>Filed</th>
+                    <th style="text-align:right;">Dossier</th>
                 </tr>
             </thead>
             <tbody>
                 <?php while ($a = mysqli_fetch_assoc($applications)): ?>
                 <tr>
                     <td class="tracking">
-                        <span style="font-family:var(--font-mono);font-size:12.5px;font-weight:600;color:var(--color-primary-600);background:var(--color-primary-50);padding:3px 8px;border-radius:6px;border:1px solid rgba(37,99,235,0.15);">
+                        <a href="<?= BASE_URL ?>applicant/application_view.php?id=<?= (int) $a['application_id'] ?>" class="tracking-chip" style="text-decoration:none;" title="<?= clean($a['title']) ?>">
                             <?= clean($a['tracking_code']) ?>
-                        </span>
+                        </a>
                     </td>
                     <td>
-                        <strong style="color:var(--color-text);font-size:13.5px;display:block;"><?= clean($a['title']) ?></strong>
+                        <div style="font-family:var(--font-mono);font-size:12px;font-weight:700;color:var(--color-text);white-space:nowrap;"><?= clean(format_user_row_name($a)) ?></div>
+                        <div style="font-size:11px;color:var(--color-text-muted);"><?= clean($a['email']) ?></div>
                     </td>
+                    <td>
+                        <div style="font-size:12.5px;font-weight:600;color:var(--color-text);"><?= clean($a['department_name'] ?: ($a['college_code'] ?: '—')) ?></div>
+                        <?php if (!empty($a['college_name']) && !empty($a['department_name'])): ?>
+                            <div style="font-size:11px;color:var(--color-text-muted);"><?= clean($a['college_code']) ?></div>
+                        <?php endif; ?>
+                    </td>
+                    <td><span class="badge badge-secondary"><?= clean($a['applicant_type'] ?: 'Applicant') ?></span></td>
                     <td>
                         <span class="badge badge-secondary" style="font-weight:500;">
-                            <?= get_application_category_label($a) ?>
+                            <?= clean(get_application_category_label($a)) ?>
                         </span>
+                        <div style="font-size:11px;color:var(--color-text-muted);max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:3px;" title="<?= clean($a['title']) ?>"><?= clean($a['title']) ?></div>
+                    </td>
+                    <td style="font-family:var(--font-mono);font-size:11.5px;color:var(--color-text-muted);white-space:nowrap;">
+                        <?= !empty($a['eval_last_name']) ? clean(format_user_row_name($a, 'eval_')) : '<span style="font-family:var(--font-body);color:var(--color-text-subtle);">Unassigned</span>' ?>
                     </td>
                     <td>
                         <span class="badge <?= status_badge_class($a['status']) ?>">
                             <?= status_label($a['status']) ?>
                         </span>
                     </td>
-                    <td class="tabular" style="font-size:12.5px;color:var(--color-text-muted);white-space:nowrap;">
+                    <td class="tabular" style="font-family:var(--font-mono);font-size:11.5px;color:var(--color-text-muted);white-space:nowrap;">
                         <?= format_date($a['submitted_at'], 'M d, Y') ?>
                     </td>
-                    <td style="text-align:right;">
-                        <a class="btn btn-outline btn-sm" href="<?= BASE_URL ?>applicant/application_view.php?id=<?= $a['application_id'] ?>" title="View Application Details">
+                    <td style="text-align:right;white-space:nowrap;">
+                        <a class="btn btn-outline btn-sm" href="<?= BASE_URL ?>applicant/application_view.php?id=<?= (int) $a['application_id'] ?>" title="View Application Dossier">
                             <i data-lucide="eye" style="width:13px;height:13px;"></i>
                             View
                         </a>

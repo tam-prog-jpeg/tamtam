@@ -9,7 +9,7 @@
 require_once __DIR__ . '/../database.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/auth.php';
-require_role(['Evaluator']);
+require_role(['Technical Evaluator']);
 
 $pageTitle   = 'Notifications';
 $currentPage = 'notifications';
@@ -97,9 +97,7 @@ require_once __DIR__ . '/../includes/header.php';
         </div>
         <div class="kpi-card-main">
             <div class="kpi-card-value tabular"><?= number_format($kpiStats['total_all']) ?></div>
-            <svg class="kpi-sparkline" viewBox="0 0 100 40" fill="none">
-                <path d="M0,25 Q30,15 60,25 T100,10" stroke="#2563EB" stroke-width="2.5" stroke-linecap="round"/>
-            </svg>
+            <?= render_kpi_sparkline($kpiStats['total_all'], 'primary') ?>
         </div>
         <div class="kpi-card-footer">
             <span class="kpi-trend up"><i data-lucide="inbox" style="width:13px;height:13px;"></i> All Activity</span>
@@ -113,10 +111,8 @@ require_once __DIR__ . '/../includes/header.php';
             <span class="info-icon" title="Notifications awaiting your attention"><i data-lucide="bell-ring" style="width:14px;height:14px;"></i></span>
         </div>
         <div class="kpi-card-main">
-            <div class="kpi-card-value tabular" style="color:var(--color-primary);"><?= number_format($kpiStats['total_unread']) ?></div>
-            <svg class="kpi-sparkline" viewBox="0 0 100 40" fill="none">
-                <path d="M0,30 Q35,10 70,25 T100,5" stroke="#F59E0B" stroke-width="2.5" stroke-linecap="round"/>
-            </svg>
+            <div class="kpi-card-value tabular" style="color:var(--color-accent-600);"><?= number_format($kpiStats['total_unread']) ?></div>
+            <?= render_kpi_sparkline($kpiStats['total_unread'], 'orange') ?>
         </div>
         <div class="kpi-card-footer">
             <span class="kpi-trend <?= $kpiStats['total_unread'] > 0 ? 'up' : 'neutral' ?>">
@@ -133,9 +129,7 @@ require_once __DIR__ . '/../includes/header.php';
         </div>
         <div class="kpi-card-main">
             <div class="kpi-card-value tabular"><?= number_format($kpiStats['total_read']) ?></div>
-            <svg class="kpi-sparkline" viewBox="0 0 100 40" fill="none">
-                <path d="M0,20 Q30,30 60,15 T100,20" stroke="#10B981" stroke-width="2.5" stroke-linecap="round"/>
-            </svg>
+            <?= render_kpi_sparkline($kpiStats['total_read'], 'green') ?>
         </div>
         <div class="kpi-card-footer">
             <span class="kpi-trend neutral"><i data-lucide="archive" style="width:13px;height:13px;"></i> Archived</span>
@@ -175,8 +169,8 @@ require_once __DIR__ . '/../includes/header.php';
         <?php else: ?>
             <?php while ($n = mysqli_fetch_assoc($notifications)): ?>
             <a href="<?= BASE_URL ?>evaluator/notifications.php?mark=<?= $n['notification_id'] ?>"
-               style="display:flex;gap:14px;padding:16px 20px;border-bottom:1px solid var(--color-border);<?= $n['is_read'] ? 'background:var(--color-surface);' : 'background:rgba(37,99,235,0.04);' ?>color:inherit;text-decoration:none;transition:background var(--transition-fast);">
-                <div style="width:36px;height:36px;border-radius:50%;background:<?= $n['is_read'] ? 'var(--color-bg)' : 'rgba(37,99,235,0.12)' ?>;display:flex;align-items:center;justify-content:center;color:<?= $n['is_read'] ? 'var(--color-text-muted)' : 'var(--color-primary)' ?>;flex-shrink:0;">
+               style="display:flex;gap:14px;padding:16px 20px;border-bottom:1px solid var(--color-border);<?= $n['is_read'] ? 'background:var(--color-surface);' : 'background:var(--color-primary-50);' ?>color:inherit;text-decoration:none;transition:background var(--transition-fast);">
+                <div style="width:36px;height:36px;border-radius:50%;background:<?= $n['is_read'] ? 'var(--color-bg)' : 'var(--color-primary-100)' ?>;display:flex;align-items:center;justify-content:center;color:<?= $n['is_read'] ? 'var(--color-text-muted)' : 'var(--color-primary-600)' ?>;flex-shrink:0;">
                     <i data-lucide="<?= $n['is_read'] ? 'bell' : 'bell-ring' ?>" style="width:17px;height:17px;"></i>
                 </div>
                 <div style="flex:1;">

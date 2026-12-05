@@ -10,7 +10,8 @@
 require_once __DIR__ . '/../database.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/auth.php';
-require_role(['Administrator']);
+require_once __DIR__ . '/../includes/email_notifications.php';
+require_role(['Staff / Administrator']);
 
 $pageTitle   = 'Applicant Profile';
 $currentPage = 'applicants';
@@ -21,8 +22,53 @@ if ($applicantId <= 0) {
     redirect('admin/applicants.php');
 }
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'toggle_verify') {
+    verify_csrf($_POST['csrf_token'] ?? '');
+    $targetState = (int) ($_POST['verify_state'] ?? 1) === 1 ? 1 : 0;
+    $uLookup = mysqli_prepare($conn, "SELECT u.user_id, u.first_name, u.middle_initial, u.last_name, u.is_verified FROM applicants ap JOIN users u ON u.user_id = ap.user_id WHERE ap.applicant_id = ? LIMIT 1");
+    mysqli_stmt_bind_param($uLookup, 'i', $applicantId);
+    mysqli_stmt_execute($uLookup);
+    $ur = mysqli_fetch_assoc(mysqli_stmt_get_result($uLookup));
+    mysqli_stmt_close($uLookup);
+    if ($ur) {
+        $prevState = (int) ($ur['is_verified'] ?? 0);
+        $fmt = format_user_row_name($ur);
+        if ($prevState === $targetState) {
+            set_flash('info', $targetState ? "{$fmt} is already verified." : "{$fmt} is already pending verification.");
+        } else {
+            $upd = mysqli_prepare($conn, "UPDATE users SET is_verified = ? WHERE user_id = ? AND is_verified = ?");
+            mysqli_stmt_bind_param($upd, 'iii', $targetState, $ur['user_id'], $prevState);
+            mysqli_stmt_execute($upd);
+            $changedRows = mysqli_stmt_affected_rows($upd);
+            mysqli_stmt_close($upd);
+            if ($changedRows !== 1) {
+                set_flash('info', $targetState ? "{$fmt} is already verified." : "{$fmt} is already pending verification.");
+                redirect('admin/applicant_view.php?id=' . $applicantId);
+            }
+            log_audit($conn, $_SESSION['user_id'], $targetState ? 'verify_applicant' : 'unverify_applicant', "Applicant #{$applicantId} ({$fmt}) is_verified={$targetState}");
+            create_notification(
+                $conn,
+                (int) $ur['user_id'],
+                $targetState ? 'Account Verified & Approved' : 'Account Verification Pending',
+                $targetState ? 'Your ZPPSU-IPO applicant account has been verified and approved. You may now sign in.' : 'Your account verification status was updated to pending.',
+                'applicant/profile.php'
+            );
+            if ($targetState === 1) {
+                $mailRes = dispatch_account_verified_email($conn, (int) $ur['user_id'], (int) $_SESSION['user_id']);
+                $mailHint = ($mailRes['sent'] ?? 0) > 0
+                    ? ' Approval email sent.'
+                    : (($mailRes['failed'] ?? 0) > 0 ? ' (Email delivery failed — see Settings → Email Logs.)' : '');
+                set_flash('success', "Verified and approved account for {$fmt}.{$mailHint}");
+            } else {
+                set_flash('success', "Verification revoked for {$fmt}. They cannot log in until approved again.");
+            }
+        }
+    }
+    redirect('admin/applicant_view.php?id=' . $applicantId);
+}
+
 $stmt = mysqli_prepare($conn, "
-    SELECT ap.*, u.first_name, u.last_name, u.email, u.contact_number, u.status, u.username, u.created_at,
+    SELECT ap.*, u.first_name, u.middle_initial, u.last_name, u.email, u.contact_number, u.status, u.is_verified, u.username, u.created_at,
            c.college_name, d.department_name
     FROM applicants ap
     JOIN users u ON u.user_id = ap.user_id
@@ -56,137 +102,151 @@ $initials = strtoupper(substr($applicant['first_name'] ?? 'U', 0, 1) . substr($a
 require_once __DIR__ . '/../includes/header.php';
 ?>
 
-<!-- 1. Deli-Prop Sub-Header Bar with Navigation -->
-<div class="sub-header-bar">
-    <div class="sub-header-left">
-        <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;">
-            <a href="<?= BASE_URL ?>admin/applicants.php" class="btn btn-outline btn-sm btn-icon" title="Back to directory">
-                <svg class="lucide-icon" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
-            </a>
-            <span class="badge badge-info" style="font-size:11px;">
-                <?= clean($applicant['applicant_type']) ?>
-            </span>
-            <span class="badge <?= $applicant['status'] === 'active' ? 'badge-success' : 'badge-secondary' ?>">
-                <?= ucfirst($applicant['status']) ?>
-            </span>
+<!-- 1. Applicant Profile Header -->
+<section class="dossier-header-card">
+    <div class="dossier-header-top">
+        <div style="min-width:0;flex:1;">
+            <div class="dossier-header-meta-row">
+                <a href="<?= BASE_URL ?>admin/applicants.php" class="btn btn-outline btn-sm btn-icon" title="Back to directory" aria-label="Back to applicants directory">
+                    <i data-lucide="arrow-left" style="width:15px;height:15px;"></i>
+                </a>
+                <span class="badge badge-secondary"><?= clean($applicant['applicant_type']) ?></span>
+                <?php if (!empty($applicant['is_verified'])): ?>
+                    <span class="verified-pill"><i data-lucide="check-circle-2" style="width:12px;height:12px;"></i> Verified Account</span>
+                <?php else: ?>
+                    <span class="unverified-pill"><i data-lucide="clock" style="width:12px;height:12px;"></i> Pending Verification</span>
+                <?php endif; ?>
+            </div>
+            <h1 class="dossier-title" style="font-family:var(--font-mono);font-size:clamp(1.2rem,2vw,1.5rem);"><?= clean(format_user_row_name($applicant)) ?></h1>
+            <p class="dossier-subtitle">
+                Registered on <?= format_date($applicant['created_at'], 'F d, Y') ?> &middot; Username: <code style="font-family:var(--font-mono);font-size:12px;background:var(--color-surface-subtle);padding:2px 6px;border-radius:5px;border:1px solid var(--color-border);"><?= clean($applicant['username']) ?></code>
+            </p>
         </div>
-        <h2><?= clean($applicant['first_name'] . ' ' . $applicant['last_name']) ?></h2>
-        <p>Registered on <?= format_date($applicant['created_at'], 'M d, Y') ?> &middot; Username: <code style="font-family:var(--font-mono);font-size:12px;background:var(--color-bg);padding:2px 6px;border-radius:4px;border:1px solid var(--color-border);"><?= clean($applicant['username']) ?></code></p>
+        <div class="dossier-header-actions">
+            <form method="POST" style="margin:0;">
+                <?php csrf_field(); ?>
+                <input type="hidden" name="action" value="toggle_verify">
+                <input type="hidden" name="verify_state" value="<?= !empty($applicant['is_verified']) ? 0 : 1 ?>">
+                <?php if (empty($applicant['is_verified'])): ?>
+                    <button type="submit" class="btn btn-primary btn-sm">
+                        <i data-lucide="check-circle-2" style="width:14px;height:14px;"></i> Verify Account
+                    </button>
+                <?php else: ?>
+                    <button type="submit" class="btn btn-outline btn-sm">Revoke Verification</button>
+                <?php endif; ?>
+            </form>
+            <a href="<?= BASE_URL ?>admin/applicants.php" class="btn btn-outline btn-sm">
+                <i data-lucide="users" style="width:14px;height:14px;"></i> All Applicants
+            </a>
+        </div>
     </div>
-    <div class="sub-header-actions">
-        <a href="<?= BASE_URL ?>admin/applicants.php" class="btn btn-outline btn-sm">
-            <svg class="lucide-icon" viewBox="0 0 24 24"><path d="M19 12H5"/><polyline points="12 19 5 12 12 5"/></svg>
-            All Applicants
-        </a>
-    </div>
-</div>
+</section>
 
-<!-- 2. Two-Column Layout -->
-<div class="grid-2 reverse" style="grid-template-columns: 1fr 1.6fr; gap:20px; align-items:start;">
+<!-- 2. Two-Column Layout (GOV.UK Summary List + Submitted Filings) -->
+<div class="dossier-layout" style="grid-template-columns:minmax(290px, 1fr) minmax(0, 1.55fr);">
     
     <!-- LEFT: Applicant Profile Dossier -->
     <div class="card">
-        <div class="card-header" style="display:flex;align-items:center;gap:8px;">
-            <svg class="lucide-icon" style="color:var(--color-primary-600);" viewBox="0 0 24 24"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-            <h3>Profile & Affiliation</h3>
+        <div class="card-header" style="padding:14px 18px;">
+            <div class="dossier-section-head" style="width:100%;margin-bottom:0;">
+                <div class="dossier-section-title-group">
+                    <span class="dossier-section-num"><i data-lucide="user" style="width:14px;height:14px;"></i></span>
+                    <h3 class="dossier-section-title" style="font-size:14.5px;">Profile &amp; Affiliation</h3>
+                </div>
+            </div>
         </div>
-        <div class="card-body">
-            <!-- Profile Avatar Block -->
-            <div style="display:flex;align-items:center;gap:14px;padding-bottom:16px;margin-bottom:16px;border-bottom:1px solid var(--color-border);">
-                <div style="width:52px;height:52px;border-radius:50%;background:var(--color-primary-50);color:var(--color-primary-600);font-weight:700;font-size:18px;display:flex;align-items:center;justify-content:center;border:1px solid var(--color-border);flex-shrink:0;">
+        <div class="card-body" style="padding:20px;">
+            <div style="display:flex;align-items:center;gap:14px;padding-bottom:16px;margin-bottom:14px;border-bottom:1px solid var(--color-border-subtle);">
+                <div style="width:48px;height:48px;border-radius:50%;background:var(--color-primary-50);color:var(--color-primary-600);font-weight:700;font-size:16px;display:flex;align-items:center;justify-content:center;border:1px solid var(--color-primary-100);flex-shrink:0;">
                     <?= $initials ?>
                 </div>
-                <div>
-                    <div style="font-weight:700;font-size:16px;color:var(--color-text);"><?= clean($applicant['first_name'] . ' ' . $applicant['last_name']) ?></div>
-                    <div style="font-size:12.5px;color:var(--color-text-muted);"><?= clean($applicant['email']) ?></div>
+                <div style="min-width:0;">
+                    <div style="font-weight:700;font-family:var(--font-mono);font-size:13.5px;color:var(--color-text);word-break:break-word;"><?= clean(format_user_row_name($applicant)) ?></div>
+                    <div style="font-size:12.5px;color:var(--color-text-muted);word-break:break-word;"><?= clean($applicant['email']) ?></div>
                 </div>
             </div>
 
-            <!-- Profile Attributes -->
-            <div style="display:flex;flex-direction:column;gap:12px;">
-                <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;border-bottom:1px solid var(--color-border-subtle);padding-bottom:8px;">
-                    <span style="color:var(--color-text-muted);">Account Username</span>
-                    <span style="font-family:var(--font-mono);font-weight:600;color:var(--color-text);"><?= clean($applicant['username']) ?></span>
+            <div class="dossier-summary-box">
+            <dl class="dossier-summary-list">
+                <div class="dossier-summary-row">
+                    <dt>Username</dt>
+                    <dd style="font-family:var(--font-mono);font-size:13px;font-weight:600;"><?= clean($applicant['username']) ?></dd>
                 </div>
-
-                <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;border-bottom:1px solid var(--color-border-subtle);padding-bottom:8px;">
-                    <span style="color:var(--color-text-muted);">Primary Email</span>
-                    <span style="font-weight:500;color:var(--color-text);"><?= clean($applicant['email']) ?></span>
+                <div class="dossier-summary-row">
+                    <dt>Primary Email</dt>
+                    <dd style="font-size:13px;"><?= clean($applicant['email']) ?></dd>
                 </div>
-
-                <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;border-bottom:1px solid var(--color-border-subtle);padding-bottom:8px;">
-                    <span style="color:var(--color-text-muted);">Contact Number</span>
-                    <span style="font-family:var(--font-mono);color:var(--color-text);"><?= clean($applicant['contact_number'] ?: '—') ?></span>
+                <div class="dossier-summary-row">
+                    <dt>Contact Number</dt>
+                    <dd style="font-family:var(--font-mono);font-size:13px;"><?= clean($applicant['contact_number'] ?: '—') ?></dd>
                 </div>
-
-                <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;border-bottom:1px solid var(--color-border-subtle);padding-bottom:8px;">
-                    <span style="color:var(--color-text-muted);">Applicant Category</span>
-                    <span class="badge badge-info"><?= clean($applicant['applicant_type']) ?></span>
+                <div class="dossier-summary-row">
+                    <dt>Category</dt>
+                    <dd><span class="badge badge-secondary"><?= clean($applicant['applicant_type']) ?></span></dd>
                 </div>
-
-                <div style="display:flex;justify-content:space-between;align-items:start;font-size:13px;border-bottom:1px solid var(--color-border-subtle);padding-bottom:8px;">
-                    <span style="color:var(--color-text-muted);">Office/Department</span>
-                    <span style="font-weight:500;color:var(--color-text);text-align:right;max-width:60%;">
+                <div class="dossier-summary-row">
+                    <dt>Office / Dept</dt>
+                    <dd style="font-size:13px;">
                         <?= clean($applicant['department_name'] ?: ($applicant['college_name'] ?? '—')) ?>
                         <?php if ($applicant['department_name'] && $applicant['college_name']): ?>
-                            <div style="font-size:11px;color:var(--color-text-muted);"><?= clean($applicant['college_name']) ?></div>
+                            <div style="font-size:11.5px;color:var(--color-text-muted);margin-top:2px;"><?= clean($applicant['college_name']) ?></div>
                         <?php endif; ?>
-                    </span>
+                    </dd>
                 </div>
-
-                <div style="display:flex;justify-content:space-between;align-items:start;font-size:13px;border-bottom:1px solid var(--color-border-subtle);padding-bottom:8px;">
-                    <span style="color:var(--color-text-muted);">Mailing Address</span>
-                    <span style="font-size:12.5px;color:var(--color-text);text-align:right;max-width:60%;"><?= clean($applicant['address'] ?: '—') ?></span>
+                <div class="dossier-summary-row">
+                    <dt>Mailing Address</dt>
+                    <dd style="font-size:13px;"><?= clean($applicant['address'] ?: '—') ?></dd>
                 </div>
-
-                <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;border-bottom:1px solid var(--color-border-subtle);padding-bottom:8px;">
-                    <span style="color:var(--color-text-muted);">Account Status</span>
-                    <span class="badge <?= $applicant['status'] === 'active' ? 'badge-success' : 'badge-secondary' ?>"><?= ucfirst($applicant['status']) ?></span>
+                <div class="dossier-summary-row">
+                    <dt>Account Status</dt>
+                    <dd><span class="badge <?= $applicant['status'] === 'active' ? 'badge-success' : 'badge-secondary' ?>"><?= ucfirst($applicant['status']) ?></span></dd>
                 </div>
-
-                <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;">
-                    <span style="color:var(--color-text-muted);">Registration Date</span>
-                    <span style="font-family:var(--font-mono);color:var(--color-text-muted);font-size:12px;"><?= format_date($applicant['created_at'], 'M d, Y') ?></span>
+                <div class="dossier-summary-row">
+                    <dt>Registered</dt>
+                    <dd class="tabular" style="font-family:var(--font-mono);font-size:12.5px;color:var(--color-text-muted);"><?= format_date($applicant['created_at'], 'M d, Y') ?></dd>
                 </div>
+            </dl>
             </div>
         </div>
     </div>
 
     <!-- RIGHT: Submitted Applications History -->
     <div class="card">
-        <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;">
-            <div style="display:flex;align-items:center;gap:8px;">
-                <svg class="lucide-icon" style="color:var(--color-primary-600);" viewBox="0 0 24 24"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
-                <h3>Submitted IP Applications</h3>
+        <div class="card-header" style="padding:14px 18px;">
+            <div class="dossier-section-head" style="width:100%;margin-bottom:0;">
+                <div class="dossier-section-title-group">
+                    <span class="dossier-section-num"><i data-lucide="files" style="width:14px;height:14px;"></i></span>
+                    <h3 class="dossier-section-title" style="font-size:14.5px;">Submitted IP Applications</h3>
+                </div>
+                <span class="badge badge-secondary tabular"><?= mysqli_num_rows($applications) ?> Total</span>
             </div>
-            <span class="badge badge-secondary"><?= mysqli_num_rows($applications) ?> Total</span>
         </div>
+        <div class="card-body" style="padding:14px 18px 18px;">
+        <div class="dossier-table-box">
         <div class="table-wrap">
             <?php if (mysqli_num_rows($applications) === 0): ?>
-                <div class="empty-state">
-                    <div class="empty-state-icon">
-                        <svg class="lucide-icon" style="width:32px;height:32px;stroke-width:1.5;" viewBox="0 0 24 24"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/></svg>
-                    </div>
-                    <h4>No applications submitted yet</h4>
-                    <p>This applicant has not filed any intellectual property submissions in the system.</p>
+                <div class="empty-state" style="padding:40px 20px;text-align:center;">
+                    <i data-lucide="file-text" style="width:32px;height:32px;color:var(--color-text-subtle);margin-bottom:8px;"></i>
+                    <h4 style="margin:0 0 4px;">No applications submitted yet</h4>
+                    <p style="margin:0;font-size:13px;color:var(--color-text-muted);">This applicant has not filed any intellectual property submissions in the system.</p>
                 </div>
             <?php else: ?>
-            <table class="data-table">
+            <table class="data-table" aria-label="Applicant submitted applications">
                 <thead>
                     <tr>
-                        <th>Tracking Code</th>
-                        <th>Invention Title</th>
-                        <th>Type</th>
-                        <th>Status</th>
-                        <th>Submitted</th>
-                        <th style="text-align:right;">Actions</th>
+                        <th scope="col">Code</th>
+                        <th scope="col">Invention Title</th>
+                        <th scope="col">Category</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Submitted</th>
+                        <th scope="col" style="text-align:right;">Dossier</th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php while ($a = mysqli_fetch_assoc($applications)): ?>
                     <tr>
                         <td>
-                            <a href="<?= BASE_URL ?>admin/application_view.php?id=<?= $a['application_id'] ?>" class="tracking" style="color:var(--color-primary-600);font-weight:600;text-decoration:none;">
+                            <a href="<?= BASE_URL ?>admin/application_view.php?id=<?= (int) $a['application_id'] ?>" class="tracking-chip" style="text-decoration:none;">
                                 <?= clean($a['tracking_code']) ?>
                             </a>
                         </td>
@@ -195,23 +255,14 @@ require_once __DIR__ . '/../includes/header.php';
                                 <?= clean($a['title']) ?>
                             </div>
                         </td>
-                        <td>
-                            <span class="badge badge-secondary" style="font-size:11px;">
-                                <?= clean($a['type_name']) ?>
-                            </span>
-                        </td>
-                        <td>
-                            <span class="badge <?= status_badge_class($a['status']) ?>">
-                                <?= status_label($a['status']) ?>
-                            </span>
-                        </td>
-                        <td style="font-family:var(--font-mono);font-size:12px;color:var(--color-text-muted);white-space:nowrap;">
+                        <td><span class="badge badge-secondary"><?= clean($a['type_name']) ?></span></td>
+                        <td><span class="badge <?= status_badge_class($a['status']) ?>"><?= status_label($a['status']) ?></span></td>
+                        <td class="tabular" style="font-family:var(--font-mono);font-size:11.5px;color:var(--color-text-muted);white-space:nowrap;">
                             <?= format_date($a['submitted_at'], 'M d, Y') ?>
                         </td>
                         <td style="text-align:right;">
-                            <a class="btn btn-outline btn-sm" href="<?= BASE_URL ?>admin/application_view.php?id=<?= $a['application_id'] ?>" title="View Dossier">
-                                <svg class="lucide-icon" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-                                View
+                            <a class="btn btn-outline btn-sm" href="<?= BASE_URL ?>admin/application_view.php?id=<?= (int) $a['application_id'] ?>" title="View Dossier">
+                                <i data-lucide="eye" style="width:13px;height:13px;"></i> View
                             </a>
                         </td>
                     </tr>
@@ -219,6 +270,8 @@ require_once __DIR__ . '/../includes/header.php';
                 </tbody>
             </table>
             <?php endif; ?>
+        </div>
+        </div>
         </div>
     </div>
 

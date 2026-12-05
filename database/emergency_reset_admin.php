@@ -59,21 +59,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <meta charset="UTF-8">
     <title>Emergency Password Reset</title>
     <style>
-        body { font-family: Arial, sans-serif; background:#0E2A52; min-height:100vh; margin:0; display:flex; align-items:center; justify-content:center; }
-        .box { background:#fff; border-radius:12px; padding:32px; width:380px; max-width:90vw; box-shadow:0 10px 30px rgba(0,0,0,0.3); }
-        h2 { color:#0E2A52; margin-top:0; }
-        .warn { background:#FDF1DF; color:#C97A0E; padding:10px 12px; border-radius:8px; font-size:12.5px; margin-bottom:18px; }
-        label { display:block; font-size:13px; font-weight:600; margin-bottom:6px; color:#0E2A52; }
-        input { width:100%; padding:9px 10px; margin-bottom:14px; border:1px solid #ccc; border-radius:6px; box-sizing:border-box; font-size:13.5px; }
-        button { width:100%; padding:10px; background:#1D5FB8; color:#fff; border:none; border-radius:6px; font-size:14px; cursor:pointer; font-weight:600; }
+        body { font-family: 'Public Sans', Arial, sans-serif; background:#F7F7F5; min-height:100vh; margin:0; display:flex; align-items:center; justify-content:center; color:#161816; }
+        .box { background:#FFFFFF; border:1px solid #E7E8E5; border-radius:14px; padding:32px; width:380px; max-width:90vw; box-shadow:0 4px 16px rgba(22,24,22,0.06); }
+        .logo { width:48px; height:48px; border-radius:50%; display:block; margin:0 auto 12px; object-fit:contain; }
+        h2 { color:#161816; margin:0 0 14px; text-align:center; font-size:19px; }
+        .warn { background:#FDF5F1; color:#933812; border:1px solid #F2DDD2; padding:10px 12px; border-radius:8px; font-size:12.5px; margin-bottom:18px; }
+        label { display:block; font-size:13px; font-weight:600; margin-bottom:6px; color:#161816; }
+        input { width:100%; padding:9px 10px; margin-bottom:14px; border:1px solid #D4D6D2; border-radius:8px; box-sizing:border-box; font-size:13.5px; }
+        button { width:100%; padding:10px; background:#105430; color:#FFFFFF; border:none; border-radius:8px; font-size:14px; cursor:pointer; font-weight:600; }
+        button:hover { background:#0A3820; }
         .msg { padding:10px 12px; border-radius:8px; font-size:13px; margin-bottom:16px; }
-        .msg.success { background:#E7F6EE; color:#1E8E5A; }
-        .msg.error { background:#FCE9E9; color:#D64545; }
+        .msg.success { background:#F2F6F3; color:#105430; border:1px solid #DCE7E0; }
+        .msg.error { background:#FBF2F1; color:#8E2B21; border:1px solid #F1D3D0; }
     </style>
 </head>
 <body>
     <div class="box">
-        <h2>🔑 Emergency Password Reset</h2>
+        <img src="../assets/images/zppsu_ipo_logo.png" alt="ZPPSU-IPO Seal" class="logo" width="48" height="48">
+        <h2>Emergency Password Reset</h2>
         <div class="warn">This tool works without logging in. Delete this file as soon as you're done.</div>
 
         <?php if ($message): ?>

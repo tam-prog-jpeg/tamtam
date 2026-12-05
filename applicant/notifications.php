@@ -101,7 +101,7 @@ require_once __DIR__ . '/../includes/header.php';
         <div class="kpi-card-main">
             <div class="kpi-card-value tabular"><?= number_format($kpiStats['total_all']) ?></div>
             <svg class="kpi-sparkline" viewBox="0 0 100 40" fill="none">
-                <path d="M0,25 Q30,15 60,25 T100,10" stroke="#2563EB" stroke-width="2.5" stroke-linecap="round"/>
+                <path d="M0,25 Q30,15 60,25 T100,10" stroke="#105430" stroke-width="2.5" stroke-linecap="round"/>
             </svg>
         </div>
         <div class="kpi-card-footer">
@@ -118,7 +118,7 @@ require_once __DIR__ . '/../includes/header.php';
         <div class="kpi-card-main">
             <div class="kpi-card-value tabular" style="color:var(--color-primary);"><?= number_format($kpiStats['total_unread']) ?></div>
             <svg class="kpi-sparkline" viewBox="0 0 100 40" fill="none">
-                <path d="M0,30 Q35,10 70,25 T100,5" stroke="#F59E0B" stroke-width="2.5" stroke-linecap="round"/>
+                <path d="M0,30 Q35,10 70,25 T100,5" stroke="#D9622B" stroke-width="1.8" stroke-linecap="round"/>
             </svg>
         </div>
         <div class="kpi-card-footer">
@@ -178,8 +178,8 @@ require_once __DIR__ . '/../includes/header.php';
         <?php else: ?>
             <?php while ($n = mysqli_fetch_assoc($notifications)): ?>
             <a href="<?= BASE_URL ?>applicant/notifications.php?mark=<?= $n['notification_id'] ?>"
-               style="display:flex;gap:14px;padding:16px 20px;border-bottom:1px solid var(--color-border);<?= $n['is_read'] ? 'background:var(--color-surface);' : 'background:rgba(37,99,235,0.04);' ?>color:inherit;text-decoration:none;transition:background var(--transition-fast);">
-                <div style="width:36px;height:36px;border-radius:50%;background:<?= $n['is_read'] ? 'var(--color-bg)' : 'rgba(37,99,235,0.12)' ?>;display:flex;align-items:center;justify-content:center;color:<?= $n['is_read'] ? 'var(--color-text-muted)' : 'var(--color-primary)' ?>;flex-shrink:0;">
+               style="display:flex;gap:14px;padding:16px 20px;border-bottom:1px solid var(--color-border);<?= $n['is_read'] ? 'background:var(--color-surface);' : 'background:rgba(16,84,48,0.04);' ?>color:inherit;text-decoration:none;transition:background var(--transition-fast);">
+                <div style="width:36px;height:36px;border-radius:50%;background:<?= $n['is_read'] ? 'var(--color-bg)' : 'rgba(16,84,48,0.12)' ?>;display:flex;align-items:center;justify-content:center;color:<?= $n['is_read'] ? 'var(--color-text-muted)' : 'var(--color-primary)' ?>;flex-shrink:0;">
                     <i data-lucide="<?= $n['is_read'] ? 'bell' : 'bell-ring' ?>" style="width:17px;height:17px;"></i>
                 </div>
                 <div style="flex:1;">

@@ -2,392 +2,753 @@
 /**
  * admin/reports.php
  * -----------------------------------------------------------------
- * Filterable operational report: date range, status, type, college,
- * department. Shows summary KPI cards + the matching application
- * list, with buttons to export the same filtered set as CSV (opens
- * in Excel) or a printable view (Ctrl+P → Save as PDF).
+ * Institutional IP Analytics & Report Generator (v3.1):
+ *  - Houses ALL 4 dynamic, theme-reactive Chart.js 4 graphs:
+ *      1. Filing & Approval Trend (Monthly 12 mo / Quarterly toggle)
+ *      2. Applications by Status (6-stage earthy editorial scale)
+ *      3. Applications by College / Office (horizontal monochrome)
+ *      4. Applications by IP Category (vertical monochrome)
+ *  - Top Filing Units (% share of scoped total)
+ *  - Multi-criteria wildcard search, status, type, unified c:/d: unit,
+ *    and auto-swapping filing date range + CSV & Printable PDF export
  * -----------------------------------------------------------------
  */
 require_once __DIR__ . '/../database.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/auth.php';
-require_role(['Administrator']);
+require_role(['Staff / Administrator']);
 
-$pageTitle   = 'Reports';
+$pageTitle   = 'Analytics & Reports';
 $currentPage = 'reports';
 
+$search    = sanitize_input($_GET['q'] ?? '');
 $status    = sanitize_input($_GET['status'] ?? '');
 $typeId    = (int) ($_GET['type_id'] ?? 0);
-$deptId    = (int) ($_GET['department_id'] ?? 0);
+$unitParam = sanitize_input($_GET['unit'] ?? '');
+if ($unitParam === '' && !empty($_GET['department_id'])) {
+    $unitParam = 'd:' . (int) $_GET['department_id'];
+}
 $dateFrom  = sanitize_input($_GET['date_from'] ?? '');
 $dateTo    = sanitize_input($_GET['date_to'] ?? '');
 
-// Auto-swap dates if inverted
 if ($dateFrom !== '' && $dateTo !== '' && $dateFrom > $dateTo) {
-    $tempD = $dateFrom;
-    $dateFrom = $dateTo;
-    $dateTo = $tempD;
+    [$dateFrom, $dateTo] = [$dateTo, $dateFrom];
 }
 
 $where = []; $types = ''; $params = [];
+if ($search !== '') {
+    $where[] = "(a.tracking_code LIKE ? OR a.title LIKE ? OR u.last_name LIKE ? OR u.first_name LIKE ? OR CONCAT(u.last_name, ', ', u.first_name) LIKE ? OR c.college_name LIKE ? OR c.college_code LIKE ? OR d.department_name LIKE ?)";
+    $like = "%$search%";
+    $types .= 'ssssssss';
+    for ($i = 0; $i < 8; $i++) $params[] = $like;
+}
 if ($status !== '')   { $where[] = "a.status = ?"; $types .= 's'; $params[] = $status; }
 if ($typeId > 0)      { $where[] = "a.type_id = ?"; $types .= 'i'; $params[] = $typeId; }
-if ($deptId > 0)      { $where[] = "a.department_id = ?"; $types .= 'i'; $params[] = $deptId; }
+apply_unit_filter($unitParam, 'a', $where, $types, $params);
 if ($dateFrom !== '') { $where[] = "DATE(a.submitted_at) >= ?"; $types .= 's'; $params[] = $dateFrom; }
 if ($dateTo !== '')   { $where[] = "DATE(a.submitted_at) <= ?"; $types .= 's'; $params[] = $dateTo; }
 $whereSql = $where ? ('WHERE ' . implode(' AND ', $where)) : '';
 
-// ---- Summary counts for the filtered set ----
-$sumStmt = mysqli_prepare($conn, "
-    SELECT
-        COUNT(*) AS total,
-        SUM(status IN ('pending','under_review')) AS pending,
-        SUM(status = 'approved') AS approved,
-        SUM(status = 'rejected') AS rejected
-    FROM applications a $whereSql
-");
-$sumResult = bind_execute($sumStmt, $types, $params);
-$summary = mysqli_fetch_assoc($sumResult) ?: ['total' => 0, 'pending' => 0, 'approved' => 0, 'rejected' => 0];
-mysqli_stmt_close($sumStmt);
-
-$totalCount    = (int) ($summary['total'] ?? 0);
-$pendingCount  = (int) ($summary['pending'] ?? 0);
-$approvedCount = (int) ($summary['approved'] ?? 0);
-$rejectedCount = (int) ($summary['rejected'] ?? 0);
-$approvalRate  = $totalCount > 0 ? round(($approvedCount / $totalCount) * 100, 1) : 0;
-
-// ---- Matching applications ----
-$listStmt = mysqli_prepare($conn, "
-    SELECT a.application_id, a.tracking_code, a.title, a.status, a.submitted_at, t.type_name,
-           u.first_name, u.last_name, c.college_name, d.department_name
+$baseFrom = "
     FROM applications a
     JOIN applicants ap ON ap.applicant_id = a.applicant_id
     JOIN users u ON u.user_id = ap.user_id
     JOIN application_types t ON t.type_id = a.type_id
     LEFT JOIN colleges c ON c.college_id = a.college_id
     LEFT JOIN departments d ON d.department_id = a.department_id
+    LEFT JOIN users eu ON eu.user_id = a.assigned_evaluator_id
+    LEFT JOIN (
+        SELECT application_id, MAX(changed_at) AS approved_at
+        FROM application_status_history
+        WHERE status = 'approved'
+        GROUP BY application_id
+    ) ah ON ah.application_id = a.application_id
     $whereSql
+";
+
+// Fetch matching rows once to drive KPIs, all 4 scoped charts, Top Units, & table consistently
+$listStmt = mysqli_prepare($conn, "
+    SELECT a.application_id, a.tracking_code, a.title, a.status, a.submitted_at, a.updated_at, a.custom_category,
+           ah.approved_at, ap.applicant_type,
+           t.type_name, u.first_name, u.middle_initial, u.last_name, u.email,
+           c.college_id, c.college_code, c.college_name, d.department_name,
+           eu.first_name AS eval_first_name, eu.middle_initial AS eval_middle_initial, eu.last_name AS eval_last_name
+    $baseFrom
     ORDER BY a.submitted_at DESC
 ");
-$applications = bind_execute($listStmt, $types, $params);
+$appRes = bind_execute($listStmt, $types, $params);
+$rows = [];
+$statusDist = ['pending' => 0, 'under_review' => 0, 'evaluated' => 0, 'returned' => 0, 'approved' => 0, 'rejected' => 0];
+$collegeDist = [];
+$collegeMeta = [];
+$typeDist = [];
 
-$types_lookup       = mysqli_query($conn, "SELECT type_id, type_name FROM application_types ORDER BY type_name");
-
-$deptQuery = mysqli_query($conn, "
-    SELECT d.department_id, d.department_name, c.college_name
-    FROM departments d
-    LEFT JOIN colleges c ON c.college_id = d.college_id
-    ORDER BY c.college_name, d.department_name
-");
-$groupedDepartments = [];
-while ($row = mysqli_fetch_assoc($deptQuery)) {
-    $colName = $row['college_name'] ?: 'General Administration & Offices';
-    $groupedDepartments[$colName][] = $row;
+// Prepare 12-month & 4-quarter trend series
+$monthlyLabels = [];
+$monthlySubmitted = [];
+$monthlyApproved = [];
+$monthIndex = [];
+for ($i = 11; $i >= 0; $i--) {
+    $ym = date('Y-m', strtotime("-$i months", strtotime(date('Y-m-01'))));
+    $monthIndex[$ym] = count($monthlyLabels);
+    $monthlyLabels[] = date('M Y', strtotime($ym . '-01'));
+    $monthlySubmitted[] = 0;
+    $monthlyApproved[] = 0;
 }
 
+$curYear = (int) date('Y');
+$quarterlyLabels = ["Q1 $curYear", "Q2 $curYear", "Q3 $curYear", "Q4 $curYear"];
+$quarterlySubmitted = [0, 0, 0, 0];
+$quarterlyApproved  = [0, 0, 0, 0];
+
+// Pre-seed active IP categories so zero-count categories still align cleanly when unfiltered
+$hasFilters = ($search !== '' || $status !== '' || $typeId > 0 || $unitParam !== '' || $dateFrom !== '' || $dateTo !== '');
+if (!$hasFilters) {
+    $seedTypes = @mysqli_query($conn, "SELECT type_name FROM application_types WHERE is_active = 1 ORDER BY type_name ASC");
+    while ($seedTypes && ($st = mysqli_fetch_assoc($seedTypes))) {
+        $typeDist[$st['type_name']] = 0;
+    }
+}
+
+while ($r = mysqli_fetch_assoc($appRes)) {
+    $rows[] = $r;
+    if (isset($statusDist[$r['status']])) {
+        $statusDist[$r['status']]++;
+    }
+    $cc = $r['college_code'] ?: 'UNSPEC';
+    $collegeDist[$cc] = ($collegeDist[$cc] ?? 0) + 1;
+    if (!isset($collegeMeta[$cc])) {
+        $collegeMeta[$cc] = [
+            'college_id'   => (int) ($r['college_id'] ?? 0),
+            'college_code' => $cc,
+            'college_name' => $r['college_name'] ?: 'Unspecified Unit',
+        ];
+    }
+    $cat = $r['type_name'];
+    $typeDist[$cat] = ($typeDist[$cat] ?? 0) + 1;
+
+    // Trend aggregation
+    if (!empty($r['submitted_at'])) {
+        $ts = strtotime($r['submitted_at']);
+        $subYm = date('Y-m', $ts);
+        if (isset($monthIndex[$subYm])) {
+            $monthlySubmitted[$monthIndex[$subYm]]++;
+        }
+        if ((int) date('Y', $ts) === $curYear) {
+            $qi = (int) ceil(((int) date('n', $ts)) / 3) - 1;
+            if ($qi >= 0 && $qi < 4) $quarterlySubmitted[$qi]++;
+        }
+    }
+    if ($r['status'] === 'approved') {
+        $appDate = $r['approved_at'] ?: $r['updated_at'];
+        if (!empty($appDate)) {
+            $ats = strtotime($appDate);
+            $appYm = date('Y-m', $ats);
+            if (isset($monthIndex[$appYm])) {
+                $monthlyApproved[$monthIndex[$appYm]]++;
+            }
+            if ((int) date('Y', $ats) === $curYear) {
+                $qi = (int) ceil(((int) date('n', $ats)) / 3) - 1;
+                if ($qi >= 0 && $qi < 4) $quarterlyApproved[$qi]++;
+            }
+        }
+    }
+}
+mysqli_stmt_close($listStmt);
+
+// Pad unfiltered college chart to show structured slots (at least 6)
+$totalUnitsCount = (int) (mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) AS c FROM colleges"))['c'] ?? 0);
+$collegeChartMap = $collegeDist;
+arsort($collegeChartMap);
+if (!$hasFilters && count($collegeChartMap) < 6) {
+    $cPad = @mysqli_query($conn, "SELECT college_code FROM colleges ORDER BY college_code ASC");
+    while ($cPad && ($cp = mysqli_fetch_assoc($cPad))) {
+        if (!isset($collegeChartMap[$cp['college_code']])) {
+            $collegeChartMap[$cp['college_code']] = 0;
+        }
+        if (count($collegeChartMap) >= 6) break;
+    }
+}
+$collegeChartMap = array_slice($collegeChartMap, 0, 10, true);
+arsort($collegeDist);
+arsort($typeDist);
+
+$totalCount    = count($rows);
+$pendingCount  = $statusDist['pending'] + $statusDist['under_review'] + $statusDist['evaluated'];
+$approvedCount = $statusDist['approved'];
+$rejectedCount = $statusDist['rejected'];
+$approvalRate  = $totalCount > 0 ? round(($approvedCount / $totalCount) * 100, 1) : 0;
+
+$typesLookup = mysqli_query($conn, "SELECT type_id, type_name FROM application_types ORDER BY type_name");
+$unitOptions = load_unit_filter_options($conn);
 $queryString = http_build_query($_GET);
+
+$activeFilterCount = ($search !== '' ? 1 : 0)
+    + ($status !== '' ? 1 : 0)
+    + ($typeId > 0 ? 1 : 0)
+    + ($unitParam !== '' ? 1 : 0)
+    + (($dateFrom !== '' || $dateTo !== '') ? 1 : 0);
 
 require_once __DIR__ . '/../includes/header.php';
 require_once __DIR__ . '/../includes/report_period_picker.php';
 ?>
 
-<!-- =====================================================================
-     SUB-HEADER BAR
-     ===================================================================== -->
 <div class="sub-header-bar">
     <div>
-        <h2 style="font-size:18px;margin:0 0 4px;font-weight:700;">Institutional IP Operational Reports &amp; Analytics</h2>
-        <div style="font-size:13px;color:var(--color-text-muted);">Cross-college filing distributions, examination throughput, and multi-format audit exports.</div>
+        <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;color:var(--color-accent-600);margin-bottom:2px;">
+            Analytics &amp; Reporting Hub
+        </div>
+        <h1 style="font-size:22px;margin:0 0 4px;font-weight:800;letter-spacing:-0.025em;">Institutional IP Analytics &amp; Reports</h1>
+        <div style="font-size:13px;color:var(--color-text-muted);">
+            Interactive filing trends, status distribution, unit performance, and exportable registry reports.
+        </div>
     </div>
-    <div class="action-controls-group">
-        <a href="<?= BASE_URL ?>admin/export_csv.php?<?= $queryString ?>" class="btn btn-outline" title="Export current filtered report to CSV (Excel)">
-            <i data-lucide="download" style="width:16px;height:16px;"></i>
-            Export Excel (CSV)
+    <div class="action-controls-group" style="display:flex;gap:8px;flex-wrap:wrap;">
+        <a href="<?= BASE_URL ?>admin/dashboard.php" class="btn btn-outline btn-sm">
+            <i data-lucide="arrow-left" style="width:14px;height:14px;"></i> Applications
         </a>
-        <a href="<?= BASE_URL ?>admin/report_print.php?<?= $queryString ?>" class="btn btn-primary" target="_blank" title="Open printable report (Save as PDF)">
-            <i data-lucide="printer" style="width:16px;height:16px;"></i>
-            Print / PDF Report
+        <a href="<?= BASE_URL ?>admin/export_csv.php?<?= $queryString ?>" class="btn btn-outline btn-sm">
+            <i data-lucide="download" style="width:15px;height:15px;"></i> Export CSV
+        </a>
+        <a href="<?= BASE_URL ?>admin/report_print.php?<?= $queryString ?>" class="btn btn-primary btn-sm" target="_blank">
+            <i data-lucide="printer" style="width:15px;height:15px;"></i> Print / PDF
         </a>
     </div>
 </div>
 
-<!-- =====================================================================
-     4 TOP KPI CARDS WITH SPARKLINES (Deli-Prop Exact Match)
-     ===================================================================== -->
-<div class="kpi-grid">
-    <!-- Card 1: Total in Report -->
-    <div class="kpi-card">
-        <div class="kpi-card-header">
-            <span>Total Filings in Scope</span>
-            <span class="info-icon" title="Total applications matching the active report criteria">
-                <i data-lucide="info" style="width:14px;height:14px;"></i>
-            </span>
-        </div>
-        <div class="kpi-card-main">
-            <div class="kpi-card-value tabular"><?= number_format($totalCount) ?></div>
-            <svg class="kpi-sparkline" viewBox="0 0 100 40" fill="none">
-                <defs>
-                    <linearGradient id="repAdmBlue" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stop-color="#2563EB" stop-opacity="0.25"/>
-                        <stop offset="100%" stop-color="#2563EB" stop-opacity="0.0"/>
-                    </linearGradient>
-                </defs>
-                <path d="M0,32 Q25,24 50,14 T100,6 L100,40 L0,40 Z" fill="url(#repAdmBlue)"/>
-                <path d="M0,32 Q25,24 50,14 T100,6" stroke="#2563EB" stroke-width="2.5" stroke-linecap="round"/>
-            </svg>
-        </div>
-        <div class="kpi-card-footer">
-            <i data-lucide="file-text" style="width:13px;height:13px;color:var(--color-primary-600);"></i>
-            <span>Institutional portfolio size</span>
-        </div>
-    </div>
-
-    <!-- Card 2: Pending / Under Review -->
-    <div class="kpi-card">
-        <div class="kpi-card-header">
-            <span>Pending Review</span>
-            <span class="info-icon" title="Applications currently waiting for verification or technical evaluation">
-                <i data-lucide="info" style="width:14px;height:14px;"></i>
-            </span>
-        </div>
-        <div class="kpi-card-main">
-            <div class="kpi-card-value tabular"><?= number_format($pendingCount) ?></div>
-            <svg class="kpi-sparkline" viewBox="0 0 100 40" fill="none">
-                <defs>
-                    <linearGradient id="repAdmWarning" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stop-color="#F59E0B" stop-opacity="0.25"/>
-                        <stop offset="100%" stop-color="#F59E0B" stop-opacity="0.0"/>
-                    </linearGradient>
-                </defs>
-                <path d="M0,24 Q25,32 50,16 T100,8 L100,40 L0,40 Z" fill="url(#repAdmWarning)"/>
-                <path d="M0,24 Q25,32 50,16 T100,8" stroke="#F59E0B" stroke-width="2.5" stroke-linecap="round"/>
-            </svg>
-        </div>
-        <div class="kpi-card-footer">
-            <i data-lucide="clock" style="width:13px;height:13px;color:var(--color-warning);"></i>
-            <span>Action required by office</span>
-        </div>
-    </div>
-
-    <!-- Card 3: Approved Filings -->
-    <div class="kpi-card">
-        <div class="kpi-card-header">
-            <span>Approved Registrations</span>
-            <span class="info-icon" title="Filings granted official intellectual property registration">
-                <i data-lucide="info" style="width:14px;height:14px;"></i>
-            </span>
-        </div>
-        <div class="kpi-card-main">
-            <div class="kpi-card-value tabular"><?= number_format($approvedCount) ?></div>
-            <svg class="kpi-sparkline" viewBox="0 0 100 40" fill="none">
-                <defs>
-                    <linearGradient id="repAdmGreen" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stop-color="#10B981" stop-opacity="0.25"/>
-                        <stop offset="100%" stop-color="#10B981" stop-opacity="0.0"/>
-                    </linearGradient>
-                </defs>
-                <path d="M0,35 Q25,25 50,15 T100,4 L100,40 L0,40 Z" fill="url(#repAdmGreen)"/>
-                <path d="M0,35 Q25,25 50,15 T100,4" stroke="#10B981" stroke-width="2.5" stroke-linecap="round"/>
-            </svg>
-        </div>
-        <div class="kpi-card-footer">
-            <i data-lucide="check-check" style="width:13px;height:13px;color:var(--color-success);"></i>
-            <span><?= $approvalRate ?>% overall approval rate</span>
-        </div>
-    </div>
-
-    <!-- Card 4: Rejected Filings -->
-    <div class="kpi-card">
-        <div class="kpi-card-header">
-            <span>Rejected Applications</span>
-            <span class="info-icon" title="Applications not meeting university or IPO registration criteria">
-                <i data-lucide="info" style="width:14px;height:14px;"></i>
-            </span>
-        </div>
-        <div class="kpi-card-main">
-            <div class="kpi-card-value tabular"><?= number_format($rejectedCount) ?></div>
-            <svg class="kpi-sparkline" viewBox="0 0 100 40" fill="none">
-                <defs>
-                    <linearGradient id="repAdmRed" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stop-color="#EF4444" stop-opacity="0.25"/>
-                        <stop offset="100%" stop-color="#EF4444" stop-opacity="0.0"/>
-                    </linearGradient>
-                </defs>
-                <path d="M0,18 Q30,28 60,18 T100,26 L100,40 L0,40 Z" fill="url(#repAdmRed)"/>
-                <path d="M0,18 Q30,28 60,18 T100,26" stroke="#EF4444" stroke-width="2.5" stroke-linecap="round"/>
-            </svg>
-        </div>
-        <div class="kpi-card-footer">
-            <i data-lucide="x-circle" style="width:13px;height:13px;color:var(--color-danger);"></i>
-            <span>Closed filings</span>
-        </div>
-    </div>
-</div>
-
-<!-- =====================================================================
-     MULTI-CRITERIA FILTER BAR
-     ===================================================================== -->
-<div class="card" style="margin-bottom:20px;border-radius:var(--radius-lg);">
+<!-- 1. Multi-Criteria Scope Filter Bar -->
+<div class="card" style="margin-bottom:20px;">
     <div class="card-body" style="padding:18px 20px;">
-        <form method="GET" id="reportFilterForm" style="display:flex;flex-direction:column;gap:14px;">
-            <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(170px, 1fr));gap:12px;align-items:end;">
-                <!-- Status Filter -->
+        <form method="GET" id="reportFilterForm" data-no-loading style="display:flex;flex-direction:column;gap:12px;">
+            <div class="report-filter-grid">
+                <div class="form-group report-filter-search" style="margin-bottom:0;">
+                    <label class="form-label-eyebrow" for="repSearchInput">Wildcard Keyword Search</label>
+                    <div class="input-icon-wrap has-left-icon">
+                        <i data-lucide="search" class="input-icon-left"></i>
+                        <input type="text" name="q" id="repSearchInput" class="form-control" value="<?= clean($search) ?>" placeholder="Family name, title, 2026-001, college..." autocomplete="off">
+                    </div>
+                </div>
                 <div class="form-group" style="margin-bottom:0;">
-                    <label class="form-label-eyebrow">Status</label>
-                    <select name="status" class="form-control form-select">
+                    <label class="form-label-eyebrow" for="repStatusSelect">Status</label>
+                    <select name="status" id="repStatusSelect" class="form-control form-select rep-auto">
                         <option value="">All Statuses</option>
                         <?php foreach (['pending','under_review','evaluated','returned','approved','rejected'] as $s): ?>
                             <option value="<?= $s ?>" <?= $status === $s ? 'selected' : '' ?>><?= status_label($s) ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
-
-                <!-- Type Filter -->
                 <div class="form-group" style="margin-bottom:0;">
-                    <label class="form-label-eyebrow">IP Type</label>
-                    <select name="type_id" class="form-control form-select">
-                        <option value="0">All Types</option>
-                        <?php while ($t = mysqli_fetch_assoc($types_lookup)): ?>
-                            <option value="<?= $t['type_id'] ?>" <?= $typeId === (int)$t['type_id'] ? 'selected' : '' ?>><?= clean($t['type_name']) ?></option>
+                    <label class="form-label-eyebrow" for="repTypeSelect">IP Category</label>
+                    <select name="type_id" id="repTypeSelect" class="form-control form-select rep-auto">
+                        <option value="0">All Categories</option>
+                        <?php while ($typesLookup && ($t = mysqli_fetch_assoc($typesLookup))): ?>
+                            <option value="<?= (int) $t['type_id'] ?>" <?= $typeId === (int) $t['type_id'] ? 'selected' : '' ?>><?= clean($t['type_name']) ?></option>
                         <?php endwhile; ?>
                     </select>
                 </div>
-
-                <!-- Office / Department Filter -->
                 <div class="form-group" style="margin-bottom:0;">
-                    <label class="form-label-eyebrow">Office / Department</label>
-                    <select name="department_id" class="form-control form-select">
-                        <option value="0">All Offices &amp; Departments</option>
-                        <?php foreach ($groupedDepartments as $colName => $deptItems): ?>
-                            <optgroup label="<?= clean($colName) ?>">
-                                <?php foreach ($deptItems as $d): ?>
-                                    <option value="<?= $d['department_id'] ?>" <?= $deptId === (int)$d['department_id'] ? 'selected' : '' ?>>
-                                        <?= clean($d['department_name']) ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            </optgroup>
-                        <?php endforeach; ?>
+                    <label class="form-label-eyebrow" for="repUnitSelect">Office / College / Dept</label>
+                    <select name="unit" id="repUnitSelect" class="form-control form-select rep-auto">
+                        <option value="">All Units</option>
+                        <optgroup label="Colleges &amp; Offices">
+                            <?php foreach ($unitOptions['colleges'] as $cItem): $val = 'c:' . $cItem['college_id']; ?>
+                                <option value="<?= $val ?>" <?= $unitParam === $val ? 'selected' : '' ?>><?= clean($cItem['college_code'] . ' — ' . $cItem['college_name']) ?></option>
+                            <?php endforeach; ?>
+                        </optgroup>
+                        <?php if (!empty($unitOptions['departments'])): ?>
+                        <optgroup label="Academic Departments">
+                            <?php foreach ($unitOptions['departments'] as $dItem): $val = 'd:' . $dItem['department_id']; ?>
+                                <option value="<?= $val ?>" <?= $unitParam === $val ? 'selected' : '' ?>><?= clean($dItem['department_name'] . ' (' . $dItem['college_code'] . ')') ?></option>
+                            <?php endforeach; ?>
+                        </optgroup>
+                        <?php endif; ?>
                     </select>
                 </div>
-
-                <!-- Date From -->
                 <div class="form-group" style="margin-bottom:0;">
-                    <label class="form-label-eyebrow">Date From</label>
-                    <input type="date" name="date_from" class="form-control" value="<?= clean($dateFrom) ?>" style="font-size:12.5px;height:42px;">
+                    <label class="form-label-eyebrow" for="repDateFrom">Date From</label>
+                    <input type="date" id="repDateFrom" name="date_from" class="form-control rep-auto" value="<?= clean($dateFrom) ?>" style="font-size:12.5px;height:40px;">
                 </div>
-
-                <!-- Date To -->
                 <div class="form-group" style="margin-bottom:0;">
-                    <label class="form-label-eyebrow">Date To</label>
-                    <input type="date" name="date_to" class="form-control" value="<?= clean($dateTo) ?>" style="font-size:12.5px;height:42px;">
+                    <label class="form-label-eyebrow" for="repDateTo">Date To</label>
+                    <input type="date" id="repDateTo" name="date_to" class="form-control rep-auto" value="<?= clean($dateTo) ?>" style="font-size:12.5px;height:40px;">
                 </div>
             </div>
-
-            <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--color-border-subtle);padding-top:12px;">
-                <div style="font-size:12.5px;color:var(--color-text-muted);">
-                    Use quick presets above or customize date filters to narrow down report metrics.
-                </div>
-                <div style="display:flex;gap:8px;">
-                    <a href="<?= BASE_URL ?>admin/reports.php" class="btn btn-outline btn-sm">
-                        <i data-lucide="rotate-ccw" style="width:13px;height:13px;"></i>
-                        Reset Filters
-                    </a>
-                    <button type="submit" class="btn btn-primary btn-sm">
-                        <i data-lucide="filter" style="width:13px;height:13px;"></i>
-                        Apply Filters
-                    </button>
-                </div>
+            <?php if ($activeFilterCount > 0): ?>
+            <div class="active-filter-chips" style="border-top:1px solid var(--color-border-subtle);padding-top:10px;">
+                <span style="font-size:12px;font-weight:600;color:var(--color-text-muted);display:inline-flex;align-items:center;gap:6px;">
+                    <i data-lucide="sliders-horizontal" style="width:13px;height:13px;"></i>
+                    Scoped Filters <span class="filter-count-dot"><?= $activeFilterCount ?></span>
+                </span>
+                <span style="font-size:12px;color:var(--color-text-subtle);">All graphs &amp; exports below reflect the active scope.</span>
+                <a href="<?= BASE_URL ?>admin/reports.php" class="filter-clear-all" style="margin-left:auto;">Clear all</a>
             </div>
+            <?php endif; ?>
         </form>
     </div>
 </div>
 
-<!-- =====================================================================
-     MATCHING APPLICATIONS AUDIT TABLE
-     ===================================================================== -->
-<div class="card" style="border-radius:var(--radius-lg);">
-    <div class="card-header" style="display:flex;align-items:center;justify-content:space-between;padding:16px 20px;">
-        <div>
-            <h3 style="margin:0 0 2px;">Matching Applications in Scope</h3>
-            <span style="font-size:12.5px;color:var(--color-text-muted);">Displaying <?= mysqli_num_rows($applications) ?> record<?= mysqli_num_rows($applications) === 1 ? '' : 's' ?> matching active report criteria.</span>
+<!-- 2. KPI Summary Cards -->
+<div class="kpi-grid" style="margin-bottom:20px;">
+    <div class="kpi-card">
+        <div class="kpi-card-header"><span>Total Filings in Scope</span></div>
+        <div class="kpi-card-main">
+            <div class="kpi-card-value tabular"><?= number_format($totalCount) ?></div>
+            <?= render_kpi_sparkline($totalCount, 'primary', array_slice($monthlySubmitted, -6)) ?>
         </div>
-        <div style="display:flex;align-items:center;gap:8px;">
-            <a href="<?= BASE_URL ?>admin/export_csv.php?<?= $queryString ?>" class="btn btn-outline btn-sm" title="Export this table to CSV">
-                <i data-lucide="download" style="width:13px;height:13px;"></i>
-                Export CSV
-            </a>
-            <a href="<?= BASE_URL ?>admin/report_print.php?<?= $queryString ?>" class="btn btn-outline btn-sm" target="_blank" title="Print this view">
-                <i data-lucide="printer" style="width:13px;height:13px;"></i>
-                Print
-            </a>
+        <div class="kpi-card-footer"><span><?= $hasFilters ? 'Matching current filters' : 'All-time institutional archive' ?></span></div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-card-header"><span>Active in Pipeline</span></div>
+        <div class="kpi-card-main">
+            <div class="kpi-card-value tabular"><?= number_format($pendingCount) ?></div>
+            <?= render_kpi_sparkline($pendingCount, 'amber') ?>
+        </div>
+        <div class="kpi-card-footer"><span>Pending / review / recommended</span></div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-card-header"><span>Approved &amp; Registered</span></div>
+        <div class="kpi-card-main">
+            <div class="kpi-card-value tabular"><?= number_format($approvedCount) ?></div>
+            <?= render_kpi_sparkline($approvedCount, 'green') ?>
+        </div>
+        <div class="kpi-card-footer"><span><?= $approvalRate ?>% approval share</span></div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-card-header"><span>Disqualified / Rejected</span></div>
+        <div class="kpi-card-main">
+            <div class="kpi-card-value tabular"><?= number_format($rejectedCount) ?></div>
+            <?= render_kpi_sparkline($rejectedCount, 'accent') ?>
+        </div>
+        <div class="kpi-card-footer"><span>Terminated filings</span></div>
+    </div>
+</div>
+
+<!-- 3. Executive Charts Row 1: Filing & Approval Trend + By Status -->
+<div class="grid-2" style="margin-bottom:18px;">
+    <div class="card">
+        <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+            <div>
+                <h3 style="margin:0 0 2px;font-size:15px;font-weight:700;">Filing &amp; Approval Trend</h3>
+                <span style="font-size:12px;color:var(--color-text-muted);">Submitted disclosures vs. final approved records</span>
+            </div>
+            <select id="trendGranularity" class="form-control" style="width:auto;height:32px;font-size:12px;padding:0 10px;" aria-label="Trend granularity">
+                <option value="monthly" selected>Monthly (12 mo)</option>
+                <option value="quarterly">Quarterly (<?= $curYear ?>)</option>
+            </select>
+        </div>
+        <div class="card-body" style="padding:18px 20px;">
+            <?php if ($totalCount === 0): ?>
+                <div class="empty-state" style="padding:52px 16px;text-align:center;">
+                    <p style="margin:0;font-size:13px;color:var(--color-text-muted);">No filing records in the active scope to plot a trend.</p>
+                </div>
+            <?php else: ?>
+                <div style="position:relative;height:260px;width:100%;">
+                    <canvas id="adminTrendLineChart" aria-label="Line graph showing submitted versus approved IP applications over time"></canvas>
+                </div>
+            <?php endif; ?>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;">
+            <div>
+                <h3 style="margin:0 0 2px;font-size:15px;font-weight:700;">Applications by Status</h3>
+                <span style="font-size:12px;color:var(--color-text-muted);">Distribution across all 6 workflow stages</span>
+            </div>
+            <span class="badge badge-secondary tabular" style="font-size:11px;"><?= number_format($totalCount) ?> Total</span>
+        </div>
+        <div class="card-body" style="padding:18px 20px;">
+            <div style="position:relative;height:260px;width:100%;">
+                <canvas id="repStatusChart" aria-label="Bar chart showing application count across all 6 statuses"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 4. Executive Charts Row 2: By College / Office + By IP Category -->
+<div class="grid-2" style="margin-bottom:18px;">
+    <div class="card">
+        <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;">
+            <div>
+                <h3 style="margin:0 0 2px;font-size:15px;font-weight:700;">Applications by College / Office</h3>
+                <span style="font-size:12px;color:var(--color-text-muted);">Filing volume per academic unit &amp; university office</span>
+            </div>
+            <span class="badge badge-secondary" style="font-size:11px;"><?= $totalUnitsCount ?> Units</span>
+        </div>
+        <div class="card-body" style="padding:18px 20px;">
+            <div style="position:relative;height:260px;width:100%;">
+                <canvas id="repCollegeChart" aria-label="Horizontal bar chart of applications by college or office"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;">
+            <div>
+                <h3 style="margin:0 0 2px;font-size:15px;font-weight:700;">Applications by IP Category</h3>
+                <span style="font-size:12px;color:var(--color-text-muted);">Portfolio mix across statutory protection types</span>
+            </div>
+            <span class="badge badge-secondary" style="font-size:11px;">RA 8293</span>
+        </div>
+        <div class="card-body" style="padding:18px 20px;">
+            <div style="position:relative;height:260px;width:100%;">
+                <canvas id="repTypeChart" aria-label="Bar chart showing applications by intellectual property category"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 5. Top Filing Units (% Share Breakdown — moved from Dashboard) -->
+<?php if (!empty($collegeDist)): ?>
+<div class="card" style="margin-bottom:20px;">
+    <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;padding:14px 20px;">
+        <div>
+            <h3 style="margin:0 0 2px;font-size:15px;font-weight:700;">Top Filing Units</h3>
+            <span style="font-size:12px;color:var(--color-text-muted);">Real percentage share of filings within the active scope</span>
+        </div>
+        <span class="badge badge-secondary tabular" style="font-size:11px;"><?= count($collegeDist) ?> Active</span>
+    </div>
+    <div class="card-body" style="padding:16px 20px;display:grid;grid-template-columns:repeat(auto-fit, minmax(260px, 1fr));gap:16px 28px;">
+        <?php
+        $unitRank = 0;
+        foreach ($collegeDist as $codeKey => $cnt):
+            if ($unitRank >= 6) break;
+            $unitRank++;
+            $meta = $collegeMeta[$codeKey] ?? ['college_id' => 0, 'college_name' => $codeKey];
+            $share = $totalCount > 0 ? round(($cnt / $totalCount) * 100, 1) : 0;
+            $drillHref = $meta['college_id'] > 0
+                ? (BASE_URL . 'admin/applications.php?unit=c:' . $meta['college_id'])
+                : (BASE_URL . 'admin/applications.php');
+        ?>
+        <div>
+            <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px;">
+                <a href="<?= $drillHref ?>" style="font-size:13px;font-weight:600;color:var(--color-text);text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="<?= clean($meta['college_name']) ?>">
+                    <span style="font-family:var(--font-mono);color:var(--color-primary-600);font-weight:700;"><?= clean($codeKey) ?></span>
+                    &middot; <?= clean($meta['college_name']) ?>
+                </a>
+                <span class="tabular" style="font-family:var(--font-mono);font-size:12px;font-weight:600;color:var(--color-text-muted);white-space:nowrap;">
+                    <?= $cnt ?> (<?= $share ?>%)
+                </span>
+            </div>
+            <div style="height:6px;background:var(--color-surface-muted);border-radius:999px;overflow:hidden;">
+                <div style="height:100%;width:<?= min(100, max(4, $share)) ?>%;background:<?= $unitRank === 1 ? '#105430' : '#8FA99A' ?>;border-radius:999px;"></div>
+            </div>
+        </div>
+        <?php endforeach; ?>
+    </div>
+</div>
+<?php endif; ?>
+
+<!-- 6. Matching Applications Table (Data-Table Alternative & Export Source) -->
+<div class="card">
+    <div class="card-header" style="display:flex;align-items:center;justify-content:space-between;padding:16px 20px;flex-wrap:wrap;gap:10px;">
+        <div>
+            <h3 style="margin:0 0 2px;font-size:15px;">Matching Applications in Scope</h3>
+            <span style="font-size:12.5px;color:var(--color-text-muted);">Displaying <?= number_format($totalCount) ?> record<?= $totalCount === 1 ? '' : 's' ?>.</span>
+        </div>
+        <div style="display:flex;gap:8px;">
+            <a href="<?= BASE_URL ?>admin/export_csv.php?<?= $queryString ?>" class="btn btn-outline btn-sm">CSV</a>
+            <a href="<?= BASE_URL ?>admin/report_print.php?<?= $queryString ?>" class="btn btn-primary btn-sm" target="_blank">Print PDF</a>
         </div>
     </div>
     <div class="table-wrap">
-        <?php if (mysqli_num_rows($applications) === 0): ?>
+        <?php if (empty($rows)): ?>
             <div class="empty-state" style="padding:48px 24px;text-align:center;">
-                <i data-lucide="file-spreadsheet" style="width:40px;height:40px;color:var(--color-text-subtle);margin-bottom:12px;"></i>
-                <h4 style="margin:0 0 6px;font-size:16px;color:var(--color-text);">No applications found</h4>
-                <p style="margin:0;font-size:13px;color:var(--color-text-muted);">No intellectual property applications match your selected filters.</p>
-                <?php if ($status !== '' || $typeId > 0 || $deptId > 0 || $dateFrom !== '' || $dateTo !== ''): ?>
-                    <a href="<?= BASE_URL ?>admin/reports.php" class="btn btn-outline btn-sm" style="margin-top:14px;">Clear Active Filters</a>
-                <?php endif; ?>
+                <i data-lucide="file-spreadsheet" style="width:38px;height:38px;color:var(--color-text-subtle);margin-bottom:10px;"></i>
+                <h4 style="margin:0 0 6px;">No matching records</h4>
+                <p style="margin:0;font-size:13px;color:var(--color-text-muted);">Try broadening your keyword, college, status, or date filters.</p>
             </div>
         <?php else: ?>
-        <table class="data-table">
+        <table class="data-table" aria-label="Analytics applications summary">
             <thead>
                 <tr>
-                    <th style="width:140px;">Tracking Code</th>
-                    <th>Title &amp; Type</th>
-                    <th>Applicant</th>
-                    <th>Office / Department</th>
-                    <th style="width:130px;">Status</th>
-                    <th style="width:120px;">Submitted</th>
-                    <th style="text-align:right;width:90px;">Action</th>
+                    <th scope="col">Tracking Code</th>
+                    <th scope="col">Last Name / First M.I.</th>
+                    <th scope="col">Office / Department</th>
+                    <th scope="col">Role</th>
+                    <th scope="col">Category</th>
+                    <th scope="col">Evaluator</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Filed</th>
+                    <th scope="col" style="text-align:right;">Dossier</th>
                 </tr>
             </thead>
             <tbody>
-                <?php while ($a = mysqli_fetch_assoc($applications)): ?>
+                <?php foreach ($rows as $a): ?>
                 <tr>
-                    <td class="tracking" style="white-space:nowrap;">
-                        <?= clean($a['tracking_code']) ?>
+                    <td><a href="<?= BASE_URL ?>admin/application_view.php?id=<?= (int) $a['application_id'] ?>" class="tracking-chip" style="text-decoration:none;" title="<?= clean($a['title']) ?>"><?= clean($a['tracking_code']) ?></a></td>
+                    <td>
+                        <div style="font-family:var(--font-mono);font-size:12px;font-weight:700;color:var(--color-text);white-space:nowrap;"><?= clean(format_user_row_name($a)) ?></div>
+                        <div style="font-size:11px;color:var(--color-text-muted);"><?= clean($a['email']) ?></div>
                     </td>
                     <td>
-                        <div style="font-weight:600;color:var(--color-text);margin-bottom:3px;"><?= clean($a['title']) ?></div>
-                        <span class="badge badge-info" style="font-size:11px;padding:2px 8px;"><?= clean($a['type_name']) ?></span>
-                    </td>
-                    <td>
-                        <div style="font-weight:500;color:var(--color-text);"><?= clean($a['first_name'] . ' ' . $a['last_name']) ?></div>
-                    </td>
-                    <td>
-                        <div style="font-size:12.5px;font-weight:600;color:var(--color-text);">
-                            <?= clean($a['department_name'] ?: ($a['college_name'] ?? '—')) ?>
-                        </div>
+                        <div style="font-size:12.5px;font-weight:600;"><?= clean($a['department_name'] ?: ($a['college_code'] ?: '—')) ?></div>
                         <?php if ($a['department_name'] && $a['college_name']): ?>
-                            <div style="font-size:11px;color:var(--color-text-muted);"><?= clean($a['college_name']) ?></div>
+                            <div style="font-size:11px;color:var(--color-text-muted);"><?= clean($a['college_code']) ?></div>
+                        <?php elseif (!empty($a['college_name'])): ?>
+                            <div style="font-size:11px;color:var(--color-text-muted);max-width:170px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="<?= clean($a['college_name']) ?>"><?= clean($a['college_name']) ?></div>
                         <?php endif; ?>
                     </td>
+                    <td><span class="badge badge-secondary"><?= clean($a['applicant_type'] ?: 'Applicant') ?></span></td>
                     <td>
-                        <span class="badge <?= status_badge_class($a['status']) ?>" style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;padding:3px 10px;">
-                            <span style="width:6px;height:6px;border-radius:50%;background:currentColor;display:inline-block;"></span>
-                            <?= status_label($a['status']) ?>
-                        </span>
+                        <span class="badge badge-secondary" style="font-size:10.5px;"><?= clean(get_application_category_label($a)) ?></span>
+                        <div style="font-size:11px;color:var(--color-text-muted);max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:3px;" title="<?= clean($a['title']) ?>"><?= clean($a['title']) ?></div>
                     </td>
-                    <td class="tabular" style="font-size:12.5px;color:var(--color-text-muted);white-space:nowrap;">
-                        <?= format_date($a['submitted_at'], 'M d, Y') ?>
+                    <td style="font-family:var(--font-mono);font-size:11.5px;color:var(--color-text-muted);white-space:nowrap;">
+                        <?= !empty($a['eval_last_name']) ? clean(format_user_row_name($a, 'eval_')) : '<span style="font-family:var(--font-body);color:var(--color-text-subtle);">Unassigned</span>' ?>
                     </td>
+                    <td><span class="badge <?= status_badge_class($a['status']) ?>"><?= status_label($a['status']) ?></span></td>
+                    <td class="tabular" style="font-family:var(--font-mono);font-size:11.5px;color:var(--color-text-muted);white-space:nowrap;"><?= format_date($a['submitted_at'], 'M d, Y') ?></td>
                     <td style="text-align:right;white-space:nowrap;">
-                        <a class="btn btn-outline btn-sm" href="<?= BASE_URL ?>admin/application_view.php?id=<?= (int)$a['application_id'] ?>" title="View application details">
-                            <i data-lucide="eye" style="width:13px;height:13px;"></i>
-                            View
+                        <a class="btn btn-outline btn-sm" href="<?= BASE_URL ?>admin/application_view.php?id=<?= (int) $a['application_id'] ?>">
+                            <i data-lucide="eye" style="width:13px;height:13px;"></i> View
                         </a>
                     </td>
                 </tr>
-                <?php endwhile; ?>
+                <?php endforeach; ?>
             </tbody>
         </table>
         <?php endif; ?>
     </div>
 </div>
 
-<?php require_once __DIR__ . '/../includes/footer.php'; ?>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    var frm = document.getElementById('reportFilterForm');
+    var inp = document.getElementById('repSearchInput');
+    if (inp && frm) {
+        var timer;
+        inp.addEventListener('input', function() { clearTimeout(timer); timer = setTimeout(function() { frm.submit(); }, 320); });
+    }
+    document.querySelectorAll('.rep-auto').forEach(function(el) {
+        el.addEventListener('change', function() { frm?.submit(); });
+    });
 
+    const dataMonthly = {
+        labels: <?= json_encode($monthlyLabels) ?>,
+        submitted: <?= json_encode($monthlySubmitted) ?>,
+        approved: <?= json_encode($monthlyApproved) ?>
+    };
+    const dataQuarterly = {
+        labels: <?= json_encode($quarterlyLabels) ?>,
+        submitted: <?= json_encode($quarterlySubmitted) ?>,
+        approved: <?= json_encode($quarterlyApproved) ?>
+    };
+
+    function repTheme() {
+        const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+        return {
+            tick: dark ? '#989E9A' : '#5A605C',
+            grid: dark ? '#222724' : '#F0F0EE',
+            tipBg: dark ? '#181B19' : '#FFFFFF',
+            tipTitle: dark ? '#EFEFED' : '#161816',
+            tipBody: dark ? '#989E9A' : '#5A605C',
+            tipBorder: dark ? '#2E3430' : '#E7E8E5',
+            green: dark ? '#5BB983' : '#105430',
+            greenFill: dark ? 'rgba(91, 185, 131, 0.09)' : 'rgba(16, 84, 48, 0.07)',
+            orange: dark ? '#E88354' : '#D9622B',
+            sage: dark ? '#4A6E5A' : '#8FA99A',
+            hover: dark ? '#E88354' : '#B84718',
+            status: dark
+                ? ['#6E7571', '#7DA994', '#4B9B6E', '#E88354', '#5BB983', '#C97A71']
+                : ['#A3ABA6', '#648B76', '#2E6F50', '#D9622B', '#105430', '#9E534B']
+        };
+    }
+
+    function monoCols(vals, tc) {
+        const m = Math.max(0, ...vals);
+        return vals.map(function (v) { return (m > 0 && v === m) ? tc.green : tc.sage; });
+    }
+
+    function makeTip(tc) {
+        return {
+            backgroundColor: tc.tipBg,
+            titleColor: tc.tipTitle,
+            bodyColor: tc.tipBody,
+            borderColor: tc.tipBorder,
+            borderWidth: 1,
+            padding: 10,
+            cornerRadius: 8,
+            titleFont: { family: 'Public Sans', weight: '700', size: 12 },
+            bodyFont: { family: 'Public Sans', size: 12 }
+        };
+    }
+
+    const repCharts = [];
+    const tc0 = repTheme();
+
+    // 1. Trend Line Graph (Monthly / Quarterly)
+    const trendEl = document.getElementById('adminTrendLineChart');
+    if (trendEl) {
+        const trendChart = new Chart(trendEl, {
+            type: 'line',
+            data: {
+                labels: dataMonthly.labels,
+                datasets: [
+                    {
+                        label: 'Submitted',
+                        data: dataMonthly.submitted,
+                        borderColor: tc0.green,
+                        backgroundColor: tc0.greenFill,
+                        fill: true,
+                        tension: 0.34,
+                        borderWidth: 2,
+                        pointRadius: 2.5,
+                        pointHoverRadius: 5,
+                        pointBackgroundColor: tc0.green
+                    },
+                    {
+                        label: 'Approved',
+                        data: dataMonthly.approved,
+                        borderColor: tc0.orange,
+                        borderDash: [5, 4],
+                        fill: false,
+                        tension: 0.34,
+                        borderWidth: 2,
+                        pointRadius: 2.5,
+                        pointHoverRadius: 5,
+                        pointBackgroundColor: tc0.orange
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        position: 'top',
+                        align: 'end',
+                        labels: {
+                            color: tc0.tick,
+                            usePointStyle: true,
+                            pointStyle: 'circle',
+                            boxWidth: 6,
+                            boxHeight: 6,
+                            padding: 14,
+                            font: { family: 'Public Sans', size: 12 }
+                        }
+                    },
+                    tooltip: makeTip(tc0)
+                },
+                scales: {
+                    x: { grid: { display: false }, ticks: { color: tc0.tick, font: { family: 'Public Sans', size: 11 } } },
+                    y: { beginAtZero: true, grid: { color: tc0.grid }, ticks: { precision: 0, color: tc0.tick, font: { family: 'Public Sans', size: 11 } } }
+                }
+            }
+        });
+        repCharts.push({ inst: trendChart, kind: 'trend' });
+
+        const sel = document.getElementById('trendGranularity');
+        if (sel) {
+            sel.addEventListener('change', function () {
+                const src = this.value === 'quarterly' ? dataQuarterly : dataMonthly;
+                trendChart.data.labels = src.labels;
+                trendChart.data.datasets[0].data = src.submitted;
+                trendChart.data.datasets[1].data = src.approved;
+                trendChart.update();
+            });
+        }
+    }
+
+    // 2. Applications by Status Bar Graph
+    const stEl = document.getElementById('repStatusChart');
+    if (stEl) {
+        repCharts.push({
+            inst: new Chart(stEl, {
+                type: 'bar',
+                data: {
+                    labels: ['Pending', 'Under Review', 'Recommended', 'Needs Revision', 'Approved', 'Rejected'],
+                    datasets: [{ label: 'Applications', data: <?= json_encode(array_values($statusDist)) ?>, backgroundColor: tc0.status, borderRadius: 6, maxBarThickness: 34 }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: { legend: { display: false }, tooltip: makeTip(tc0) },
+                    scales: {
+                        x: { grid: { display: false }, ticks: { color: tc0.tick, font: { family: 'Public Sans', size: 11 } } },
+                        y: { beginAtZero: true, grid: { color: tc0.grid }, ticks: { precision: 0, color: tc0.tick, font: { family: 'Public Sans', size: 11 } } }
+                    }
+                }
+            }),
+            kind: 'status'
+        });
+    }
+
+    // 3. Applications by College Horizontal Bar Graph
+    const colEl = document.getElementById('repCollegeChart');
+    const colVals = <?= json_encode(array_values($collegeChartMap) ?: [0]) ?>;
+    if (colEl) {
+        repCharts.push({
+            inst: new Chart(colEl, {
+                type: 'bar',
+                data: {
+                    labels: <?= json_encode(array_keys($collegeChartMap) ?: ['None']) ?>,
+                    datasets: [{ label: 'Filings', data: colVals, backgroundColor: monoCols(colVals, tc0), hoverBackgroundColor: tc0.hover, borderRadius: 6, maxBarThickness: 20 }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: { legend: { display: false }, tooltip: makeTip(tc0) },
+                    scales: {
+                        x: { beginAtZero: true, grid: { color: tc0.grid }, ticks: { precision: 0, color: tc0.tick, font: { family: 'Public Sans', size: 11 } } },
+                        y: { grid: { display: false }, ticks: { color: tc0.tick, font: { family: 'IBM Plex Mono', size: 11, weight: '600' } } }
+                    }
+                }
+            }),
+            values: colVals,
+            kind: 'mono'
+        });
+    }
+
+    // 4. Applications by IP Type Bar Graph
+    const typeEl = document.getElementById('repTypeChart');
+    const typeVals = <?= json_encode(array_values($typeDist) ?: [0]) ?>;
+    if (typeEl) {
+        repCharts.push({
+            inst: new Chart(typeEl, {
+                type: 'bar',
+                data: {
+                    labels: <?= json_encode(array_keys($typeDist) ?: ['None']) ?>,
+                    datasets: [{ label: 'Filings', data: typeVals, backgroundColor: monoCols(typeVals, tc0), hoverBackgroundColor: tc0.hover, borderRadius: 6, maxBarThickness: 34 }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: { legend: { display: false }, tooltip: makeTip(tc0) },
+                    scales: {
+                        x: { grid: { display: false }, ticks: { color: tc0.tick, font: { family: 'Public Sans', size: 11 } } },
+                        y: { beginAtZero: true, grid: { color: tc0.grid }, ticks: { precision: 0, color: tc0.tick, font: { family: 'Public Sans', size: 11 } } }
+                    }
+                }
+            }),
+            values: typeVals,
+            kind: 'mono'
+        });
+    }
+
+    window.addEventListener('zppsu:themechange', function () {
+        const tc = repTheme();
+        repCharts.forEach(function (c) {
+            if (c.kind === 'trend') {
+                c.inst.data.datasets[0].borderColor = tc.green;
+                c.inst.data.datasets[0].backgroundColor = tc.greenFill;
+                c.inst.data.datasets[0].pointBackgroundColor = tc.green;
+                c.inst.data.datasets[1].borderColor = tc.orange;
+                c.inst.data.datasets[1].pointBackgroundColor = tc.orange;
+                if (c.inst.options.plugins?.legend?.labels) c.inst.options.plugins.legend.labels.color = tc.tick;
+            } else if (c.kind === 'status') {
+                c.inst.data.datasets[0].backgroundColor = tc.status;
+            } else {
+                c.inst.data.datasets[0].backgroundColor = monoCols(c.values, tc);
+                c.inst.data.datasets[0].hoverBackgroundColor = tc.hover;
+            }
+            if (c.inst.options.scales?.x?.ticks) c.inst.options.scales.x.ticks.color = tc.tick;
+            if (c.inst.options.scales?.y?.ticks) c.inst.options.scales.y.ticks.color = tc.tick;
+            if (c.inst.options.scales?.x?.grid?.color) c.inst.options.scales.x.grid.color = tc.grid;
+            if (c.inst.options.scales?.y?.grid?.color) c.inst.options.scales.y.grid.color = tc.grid;
+            c.inst.options.plugins.tooltip = makeTip(tc);
+            c.inst.update();
+        });
+    });
+});
+</script>
+
+<?php require_once __DIR__ . '/../includes/footer.php'; ?>

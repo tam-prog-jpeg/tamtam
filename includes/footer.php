@@ -9,9 +9,15 @@
  */
 $flash = get_flash();
 ?>
-        </div><!-- /.page-body -->
+        </main><!-- /.page-body -->
     </div><!-- /.main-content -->
 </div><!-- /.app-shell -->
+
+<?php
+if (empty($suppressSubmitModal) && normalize_role_name($_SESSION['role_name'] ?? '') === ROLE_APPLICANT && isset($conn)) {
+    require_once __DIR__ . '/submit_application_modal.php';
+}
+?>
 
 <?php if ($flash): ?>
 <script>

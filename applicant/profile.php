@@ -124,8 +124,13 @@ require_once __DIR__ . '/../includes/header.php';
             <h2 style="font-size:18px;margin:0 0 4px;font-weight:700;">Account Settings &amp; Security</h2>
             <div style="font-size:13px;color:var(--color-text-muted);">Manage your institutional account details, contact reachability, and portal security credentials.</div>
         </div>
-        <div class="action-controls-group">
-            <span class="badge badge-info" style="font-size:12px;padding:6px 12px;">
+        <div class="action-controls-group" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <?php if (!empty($me['is_verified'])): ?>
+                <span class="verified-pill"><i data-lucide="check-circle-2" style="width:13px;height:13px;"></i> Verified Account</span>
+            <?php else: ?>
+                <span class="unverified-pill"><i data-lucide="clock" style="width:13px;height:13px;"></i> Pending Verification</span>
+            <?php endif; ?>
+            <span class="badge badge-primary" style="font-size:12px;padding:6px 12px;">
                 <i data-lucide="badge-check" style="width:14px;height:14px;margin-right:4px;"></i>
                 <?= clean($me['applicant_type']) ?> Account
             </span>
@@ -189,47 +194,35 @@ require_once __DIR__ . '/../includes/header.php';
                     <?php csrf_field(); ?>
                     <input type="hidden" name="form" value="profile">
 
-                    <!-- First Name & Last Name (Protected Legal Identity) -->
-                    <div class="form-row">
-                        <div class="form-group">
+                    <!-- Standardized UPPERCASE Legal Identity (Family, First, M.I.) -->
+                    <div class="auth-name-grid" style="display:grid;grid-template-columns:1.15fr 1.15fr 0.6fr;gap:14px;margin-bottom:8px;">
+                        <div class="form-group" style="margin-bottom:0;">
                             <div class="form-label-row">
-                                <label for="first_name" class="form-label">First Name</label>
-                                <span class="optional-badge">
-                                    <i data-lucide="lock" style="width:10px;height:10px;margin-right:3px;vertical-align:-1px;"></i>
-                                    Legal Identity
-                                </span>
+                                <label for="last_name" class="form-label">Family Name</label>
+                                <span class="optional-badge"><i data-lucide="lock" style="width:10px;height:10px;margin-right:2px;"></i>Locked</span>
                             </div>
-                            <div class="input-icon-wrap has-left-icon">
-                                <i data-lucide="user" class="input-icon-left"></i>
-                                <input 
-                                    type="text" 
-                                    id="first_name" 
-                                    class="form-control" 
-                                    value="<?= clean($me['first_name']) ?>" 
-                                    readonly
-                                >
-                            </div>
+                            <input type="text" id="last_name" class="form-control uppercase-input" value="<?= clean($me['last_name']) ?>" readonly>
                         </div>
 
-                        <div class="form-group">
+                        <div class="form-group" style="margin-bottom:0;">
                             <div class="form-label-row">
-                                <label for="last_name" class="form-label">Last Name</label>
-                                <span class="optional-badge">
-                                    <i data-lucide="lock" style="width:10px;height:10px;margin-right:3px;vertical-align:-1px;"></i>
-                                    Legal Identity
-                                </span>
+                                <label for="first_name" class="form-label">First Name</label>
+                                <span class="optional-badge"><i data-lucide="lock" style="width:10px;height:10px;margin-right:2px;"></i>Locked</span>
                             </div>
-                            <div class="input-icon-wrap has-left-icon">
-                                <i data-lucide="user" class="input-icon-left"></i>
-                                <input 
-                                    type="text" 
-                                    id="last_name" 
-                                    class="form-control" 
-                                    value="<?= clean($me['last_name']) ?>" 
-                                    readonly
-                                >
-                            </div>
+                            <input type="text" id="first_name" class="form-control uppercase-input" value="<?= clean($me['first_name']) ?>" readonly>
                         </div>
+
+                        <div class="form-group" style="margin-bottom:0;">
+                            <div class="form-label-row">
+                                <label for="middle_initial" class="form-label">Middle Initial</label>
+                            </div>
+                            <input type="text" id="middle_initial" class="form-control uppercase-input" value="<?= clean($me['middle_initial'] ?? '') ?>" placeholder="—" readonly>
+                        </div>
+                    </div>
+                    <div class="name-index-preview" style="margin-bottom:18px;">
+                        <i data-lucide="badge-check" style="width:15px;height:15px;color:var(--color-primary-600);"></i>
+                        <span>Indexed Author Citation:</span>
+                        <strong><?= clean(format_user_row_name($me)) ?></strong>
                     </div>
 
                     <!-- Username & Institutional Email (Protected Credentials) -->
@@ -344,7 +337,7 @@ require_once __DIR__ . '/../includes/header.php';
         </div>
 
         <!-- Legal Integrity & Compliance Callout -->
-        <div style="background:var(--color-surface);border:1px solid var(--color-border);border-left:4px solid var(--color-primary-600);border-radius:var(--radius-lg);padding:18px 22px;margin-top:20px;box-shadow:var(--shadow-xs);">
+        <div style="background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-lg);padding:18px 22px;margin-top:20px;box-shadow:var(--shadow-xs);">
             <div style="display:flex;align-items:flex-start;gap:14px;">
                 <div style="color:var(--color-primary-600);flex-shrink:0;margin-top:2px;">
                     <i data-lucide="shield-alert" style="width:20px;height:20px;"></i>
@@ -450,7 +443,7 @@ require_once __DIR__ . '/../includes/header.php';
                     </div>
 
                     <div style="padding-top:16px;border-top:1px solid var(--color-border);margin-top:22px;">
-                        <button type="submit" class="btn btn-warning" style="height:40px;padding:0 22px;">
+                        <button type="submit" class="btn btn-accent" style="height:40px;padding:0 22px;">
                             <i data-lucide="key" style="width:15px;height:15px;"></i>
                             Update Password
                         </button>

@@ -13,9 +13,24 @@ Desktop.ini
 *.log
 error_log
 
+# Environment & secrets (never commit real SMTP / OTP credentials)
+.env
+.env.local
+.env.*.local
+
 # Database connection credentials (local config)
 database.php
 
 # Temporary / Scratch files
 scratch/
 *.tmp
+
+# Accidental local tilde directory
+~/
+
+# Runtime user-uploaded files (preserve .htaccess & folder placeholders)
+uploads/documents/*
+uploads/announcements/*
+!uploads/documents/.gitkeep
+!uploads/announcements/.gitkeep
+!uploads/.htaccess

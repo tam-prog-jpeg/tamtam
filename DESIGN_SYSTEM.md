@@ -1,278 +1,261 @@
-# ZPPSU-IPO Design System Specification
-**Project:** Web-Based Management System for ZPPSU-IPO with Application Monitoring  
-**Design Reference:** Deli-Prop SaaS Dashboard Interface  
-**Governing Agent Skills:** `frontend-design` & `ui-ux-kit` (Profile §B2 Dashboard/Admin/Data)  
-**Version:** 2.0 (Modern SaaS Overhaul)
+# ZPPSU-IPO Management Portal — Design System (`v4.5`)
+
+- **Surface Profile (Step 1):** Multi-surface institutional system:
+  - **Public Website (`v4.0`–`v4.2`):** Hybrid **Public Institutional Landing (`§B1`)** + **Editorial Gazette / Docs Archive (`§B6`)** (`index.php`, `about.php`, `services.php`, `announcements.php`, `announcement.php`, styled exclusively via `assets/css/public.css` + `assets/js/public.js`).
+  - **Authentication Portals (`v4.3`–`v4.4`):** Split institutional sign-in (`login.php`) & centered multi-step OTP registration (`register.php`, scoped in `assets/css/auth.css`).
+  - **Authenticated Portal (`v3.2`–`v4.5`):** Hybrid **Dashboard / Admin (`§B2`)** + **Content / Editorial Dossier (`§B6`)** in plain PHP + MySQL + Chart.js 4 + CSS custom properties.
+- **Design Concept (Step 2.7):** *An institutional patent file-wrapper paired with a warm frosted-terracotta navigation rail — action-first applications tables on every dashboard, dedicated executive analytics sheets, and `66ch` editorial reading dossiers with live scroll-spy orientation.*
+- **References Adapted (Step 2.6):**
+  - `maydin.co` reference UI — warm neutral paper canvas (`#F7F7F5`), pill breadcrumbs, recessed segmented status tabs, whisper-quiet dot status pills, and table-first workspace density.
+  - **GOV.UK Design System Summary Lists & Cards** — semantic `<dl>/<dt>/<dd>` metadata lists and grouped summary sheets for caseworker scannability.
+  - **IBM Carbon / Stripe / Linear Legal Dossier Patterns** — 2-column split reader (`minmax(0, 1fr) 268px`), sticky wayfinding rail with live `IntersectionObserver` scroll-spy, tabular monospace tracking IDs, and `66ch` golden prose reading measure (`15px`, `line-height: 1.72`).
 
 ---
 
-## 1. Design Vision & Foundations
+## 1. Color Proportion Rule (90 / 7 / 3)
 
-This Design System serves as the canonical source of truth for all frontend interfaces in the ZPPSU-IPO system. It eliminates arbitrary decoration and AI-slop in favor of a high-trust, calm, data-dense interface tailored for institutional administration and IP management.
-
-### The 60 / 30 / 10 Color Distribution
-- **60% Dominant Base:** Clean light canvas (`#F8F9FB`) and pure white cards/surfaces (`#FFFFFF`).
-- **30% Structure & Content:** Crisp borders (`#EAECF0`), dark primary typography (`#111827`), and muted structural labels (`#6B7280`).
-- **10% Intentional Accent:** Royal Cobalt Blue (`#2563EB`) for primary CTAs, active states, and leading chart lines, paired with Coral Red (`#EF4444`) and Emerald Green (`#10B981`) for data semantics.
-
----
-
-## 2. Color Palette & Tokens
-
-### Neutrals & Surfaces
-| Token Name | Hex Value | Usage |
-| :--- | :--- | :--- |
-| `--color-bg` | `#F8F9FB` | Global application canvas background |
-| `--color-surface` | `#FFFFFF` | Cards, modals, topbar, sidebar surface |
-| `--color-border` | `#EAECF0` | Dividers, card boundaries, table rules |
-| `--color-border-subtle` | `#F2F4F7` | Inner card dividers, grid lines |
-| `--color-text` | `#111827` | Headings, prominent metrics, body text |
-| `--color-text-muted` | `#6B7280` | Secondary labels, timestamps, table th |
-| `--color-text-subtle` | `#9CA3AF` | Inactive icons, placeholder text, axis ticks |
-
-### Brand & Functional Accents
-| Token Name | Hex Value | Background Tint | Meaning / Context |
+| Share | Role | Hex / Token | Usage |
 | :--- | :--- | :--- | :--- |
-| `--color-primary-600` | `#2563EB` | `#EFF6FF` (`primary-50`) | Primary buttons, active tabs, main chart series |
-| `--color-danger` | `#EF4444` | `#FEF2F2` (`danger-bg`) | Pending/attention badges, secondary chart line, unread pills |
-| `--color-success` | `#10B981` | `#ECFDF5` (`success-bg`) | Approved status, growth sparklines, positive percentages |
-| `--color-warning` | `#F59E0B` | `#FFFBEB` (`warning-bg`) | Revisions needed, warnings, temporary hold |
-| `--color-purple` | `#8B5CF6` | `#F5F3FF` (`purple-bg`) | User badges, tertiary gauge segments |
+| **~90%** | Warm Paper Canvas & Surfaces | `#F7F7F5` (`--color-bg`), `#FFFFFF` (`--color-surface`), `#F9F9F8` (`--color-surface-subtle`), `#EFEFED` (`--color-surface-muted`), `#E7E8E5` (`--color-border`) | Page canvas, cards, table headers, recessed segmented tracks, neutral pills |
+| **~7%** | Restrained ZPPSU Green | `#105430` (`--color-primary-600`), `#0A3820` (`--color-primary-900`), `#2E6F50` (`--color-primary-500`), `#F2F6F3` (`--color-primary-50`) | Primary CTA button (max 1 focal button per view), active nav icon, active segmented count pill, active pagination square, primary chart series |
+| **~3%** | Warm Terracotta Orange (Seal & Glass Rail Accent) | `#B84718` (`--color-accent-600`), `#D9622B` (`--color-accent-500`), `#FDF5F1` (`--color-accent-50`) | Transparent orange frosted glass sidebar tint, unread notification dot, active filter count badge, `Clear all` link, `Needs Revision` status dot, secondary trend line & chart hover |
+
+### Transparent Orange Frosted Glass Sidebar (Explicit Brief Override)
+- **Light Mode (Admin persistent rail):** `linear-gradient(180deg, rgba(217, 98, 43, 0.13) 0%, rgba(217, 98, 43, 0.07) 48%, rgba(255, 248, 243, 0.78) 100%)` with `backdrop-filter: blur(18px) saturate(145%)`, border `rgba(184, 71, 24, 0.18)`, specular inner highlight, frosted active pill `rgba(255, 255, 255, 0.88)`.
+- **Dark Mode (Admin persistent rail):** `linear-gradient(180deg, rgba(217, 98, 43, 0.18) 0%, rgba(184, 71, 24, 0.10) 48%, rgba(22, 20, 19, 0.88) 100%)` with `backdrop-filter: blur(18px) saturate(135%)`, border `rgba(232, 131, 84, 0.22)`, smoked active pill `rgba(255, 255, 255, 0.11)`.
+- **Tactile Orange Three-Bar Hamburger Menu (`v3.6`):** Unified `.sidebar-toggle.is-hamburger-trigger` in `includes/topbar.php` renders three bold, pill-rounded horizontal orange SVG bars paired with a visible `Menu` label (switches to `Close` and morphs into crossed `×` bars when open; hides text `≤ 560px` into a `44×44` icon button). Framed as an unmistakable clickable control (`border: 1.5px solid rgba(201, 88, 12, 0.44)`, `#FFFFFF` → `#FFF5EC` gradient surface, subtle bottom shadow, hover `-1px` lift, active press `scale(0.96)`). Bars `#C9580C` (`4.00:1`) / hover `#A84507` (`5.13:1`), label `#8F3B08` (`6.98:1` AA) light; dark `#F3923F` (`7.44:1`) / label `#F7B780` (`9.97:1` AAA).
+- **Topbar University Wordmark & Streamlined Sidebar (`v3.6`):** Replaced the topbar global pill search bar (`#globalTopbarSearch`) with the centered institutional wordmark (`.topbar-univ-banner`: circular seal + `ZAMBOANGA PENINSULA POLYTECHNIC STATE UNIVERSITY` / `Intellectual Property Office`, `#105430` light `8.39:1` AAA / `#EFEFED` dark `16.20:1` AAA; `/` keyboard shortcut now targets the active page's table search input). Removed duplicate `Notifications` links from `includes/sidebar.php` across all roles—notifications remain accessible via the topbar bell popover (`#notifBellBtn`).
+- **No Approval Rate Meter:** Removed from `includes/sidebar.php` footer across all 3 roles to keep navigation minimal and focused.
+
+### Dark Mode (`[data-theme="dark"]`)
+Cohesive warm dark graphite surfaces (no cold blue-slate or neon green tint):
+- Canvas: `#111312` | Card: `#181B19` | Subtle: `#1D211F` | Muted pill: `#222724` | Border: `#262B28`
+- Ink: `#EFEFED` (primary), `#989E9A` (muted), `#7B827D` (subtle)
+- Brand accents: `#5BB983` (sage green text/icon), `#1D7346` (solid green button), `#E88354` (muted terracotta)
+
+### Verified WCAG AA / AAA Contrast Matrix (Computed via sRGB Linearization)
+
+| Foreground | Background | Ratio | Status |
+| :--- | :--- | :--- | :--- |
+| `#161816` | `#FFFFFF` | **17.85:1** | AAA |
+| `#161816` | `#F7F7F5` | **16.64:1** | AAA |
+| `#5A605C` | `#FFFFFF` | **6.44:1** | AA |
+| `#FFFFFF` | `#105430` | **9.00:1** | AAA |
+| `#FFFFFF` | `#B84718` | **5.31:1** | AA |
+| `#161816` | Light orange glass top (`#F3E4DB`) | **14.39:1** | AAA |
+| `#4A3E38` (nav ink) | Light orange glass top (`#F3E4DB`) | **8.31:1** | AAA |
+| `#66544A` (nav section label) | Light orange glass top (`#F3E4DB`) | **5.77:1** | AA |
+| `#105430` (active icon) | Frosted white active pill | **8.80:1** | AAA |
+| `#933812` (attention pill) | Frosted white active pill | **7.29:1** | AAA |
+| `#F2EFEA` | Dark orange glass top (`#352117`) | **13.26:1** | AAA |
+| `#C7BCB5` (nav ink) | Dark orange glass top (`#352117`) | **8.17:1** | AAA |
+| `#B5A499` (nav section label) | Dark orange glass top (`#352117`) | **6.32:1** | AA |
+| `#66C48D` (active icon) | Dark orange glass top (`#352117`) | **7.13:1** | AAA |
+| `#EFEFED` | `#111312` (dark canvas) | **16.20:1** | AAA |
+| `#989E9A` | `#181B19` (dark card) | **6.36:1** | AA |
+| `#161816` (dossier title / heading) | `#ECEEEB` (light gray highlight) | **15.30:1** | AAA |
+| `#5A605C` (dossier muted label) | `#ECEEEB` (light gray highlight) | **5.52:1** | AA |
+| `#161816` (dossier `thead th`) | `#E6E8E4` (light table header) | **14.47:1** | AAA |
+| `#5A605C` (dossier `th` / `caption`) | `#E6E8E4` / `#E4E7E2` | **5.22:1 / 5.16:1** | AA |
+| `#F2F4F2` (dark dossier title) | `#232825` (dark gray highlight) | **13.55:1** | AAA |
+| `#989E9A` (dark dossier muted) | `#222724` (dark section bar) | **5.56:1** | AA |
+| `#F2F4F2` (dark `thead th`) | `#252A27` (dark table header) | **13.20:1** | AAA |
+| `#989E9A` (dark `th` muted) | `#252A27` (dark table header) | **5.35:1** | AA |
+| `#5BB983` (dark section chip) | `#181B19` (dark card) | **7.20:1** | AAA |
+| `#4A3E38` (light drawer nav ink) | Overlay glass `rgba(248,229,217,0.91)` over white / dark text | **8.60:1 / 7.06:1** | AAA |
+| `#66544A` (light drawer label) | Overlay glass `rgba(248,229,217,0.91)` over white | **5.98:1** | AA |
+| `#C7BCB5` (dark drawer nav ink) | Overlay glass `rgba(46,28,20,0.93)` over dark / light text | **8.84:1 / 7.26:1** | AAA |
+| `#105430` (wizard step pill) | `#E6EFE9` (soft sage pill) | **7.67:1** | AAA |
+| `#9E3A17` (wizard inline error) | `#FFFFFF` (modal body) | **6.84:1** | AA |
+| `#6B2A0F` (dismiss guard text) | `#FDF5F1` (warm tint bar) | **9.94:1** | AAA |
+| `#66C48D` (dark wizard pill) | `#1B2A22` (dark sage pill) | **7.03:1** | AAA |
+| `#F09973` (dark wizard error) | `#181B19` (dark modal body) | **7.86:1** | AAA |
 
 ---
 
-## 3. Typography Hierarchy
+## 2. Official Brand Logo
 
-| Role | Font Family | Size | Weight | Line Height | Tracking |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Page Title** | Plus Jakarta Sans | `22px` | 700 | `1.2` | `-0.02em` |
-| **Section Header (h3)** | Plus Jakarta Sans | `16px` | 700 | `1.3` | `-0.01em` |
-| **KPI Metric Value** | Plus Jakarta Sans | `30px` | 700 | `1.0` | `-0.03em` |
-| **Subheader / Eyebrow** | Inter | `11px` | 600 | `1.0` | `+0.06em` (Uppercase) |
-| **Body Standard** | Inter | `13.5px`–`14px` | 400 / 500 | `1.5` | `0` |
-| **Table Headings** | Inter | `11.5px` | 600 | `1.0` | `+0.04em` (Uppercase) |
-| **Numerals / Codes** | IBM Plex Mono | `12.5px` | 600 | `1.0` | `0` (Tabular) |
+- **Asset:** `assets/images/zppsu_ipo_logo.png` (`256×256` RGBA circular seal with anti-aliased transparent corners).
+- **Placements:** Favicon on every page, sidebar (`36×36`), sticky public navbar (`38×38`), landing hero docket (`40×40`) & footer (`26×26`), `login.php` & `register.php` (`68×68`), `applicant/certificate.php` (`92×92`), `admin/report_print.php` (`50×50`), and `database/emergency_reset_admin.php` (`48×48`).
 
 ---
 
-## 4. Spacing, Radii & Elevation
+## 3. Information Architecture: Dashboards vs. Analytics
 
-### Border Radii
-- **Input Fields & Small Buttons:** `var(--radius-sm)` (`8px`)
-- **Action Buttons & Inner Pills:** `var(--radius-md)` (`12px`)
-- **Dashboard Cards & Containers:** `var(--radius-lg)` (`16px`)
-- **Status Badges & Category Pills:** `var(--radius-full)` (`9999px`)
-
-### Shadows
-- **Card Default:** `0 1px 3px 0 rgba(16, 24, 40, 0.04), 0 1px 2px -1px rgba(16, 24, 40, 0.02)`
-- **Hover Lift:** `0 4px 12px -2px rgba(16, 24, 40, 0.08)`
-- **Floating Menus & Dropdowns:** `0 10px 15px -3px rgba(16, 24, 40, 0.08)`
-
----
-
-## 5. Component Patterns
-
-### 1. Sidebar Navigation
-- **Surface:** Pure white `#FFFFFF` with `#EAECF0` right border.
-- **Brand Block:** Stylized emblem in dark badge (`#0F172A`) + "ZPPSU-IPO" title + collapse toggle icon.
-- **Group Labels:** "Menu" and "Others" in uppercase subtle gray.
-- **Nav Links:** 18px Lucide outline icons (`stroke-width: 1.8`).
-- **Active State:** Soft gray pill (`#F3F4F6`), dark text `#111827`, font-weight 600.
-- **Badges:** Vibrant red pill badge for unread count (`nav-pill-badge`).
-- **Footer:** Dark mode switch row with iOS-style slider + quick sign-out link.
-
-### 2. Top Navigation Bar
-- **Surface:** Pure white `#FFFFFF`, height `68px`, border bottom `#EAECF0`.
-- **Title:** Left-aligned bold heading (`22px`).
-- **Action Controls:**
-  - Settings quick link (Lucide `settings`).
-  - Notification bell with unread red dot (Lucide `bell`).
-  - Vertical divider (`#EAECF0`).
-  - User Capsule: Circular avatar + full name + email/role + Lucide `chevron-down`.
-  - Dropdown: Floating card with user details, profile link, notifications, and logout.
-
-### 3. Filter & Control Row
-- **Category Tabs:** Segmented container (`#FFFFFF`, border `#EAECF0`) with pill buttons (`All IP Types`, `Patent`, `Utility Model`, `Industrial Design`, `Trademark`, `Copyright`).
-- **Search Pill:** Integrated search input with Lucide `search` icon and status filter select (`All`, `Pending`, `Approved`).
-- **Date Selector:** Calendar icon + selected range + granularity dropdown (`Year`, `30 Days`, `7 Days`).
-- **Export Trigger:** Outline button with Lucide `download` icon.
-- **Primary CTA:** Vibrant blue `#2563EB` button with Lucide `plus` icon.
-
-### 4. Top KPI Metric Cards
-- 4-card horizontal responsive grid.
-- Metric number in 30px bold tabular font.
-- Embedded SVG sparklines with smooth cubic beziers and soft gradient underfills (Emerald Green for submissions/approved, Coral Red for pending review).
-- Timeframe stamp: `Data per [Date]`.
-
-### 5. Charts & Visualizations
-- **Application Analytics (Line Chart):**
-  - Smooth tension (`0.38`), dual series (Blue Submissions `#2563EB`, Red Approvals `#EF4444`).
-  - Subtle vertical gradient underfill fading to transparent.
-  - Floating white tooltip card with rounded corners and border.
-- **Application Status (Semi-Circular Gauge):**
-  - Radial SVG arc track with colored segments (Approved Blue, Pending Red, Other Gray).
-  - Center metric: Approval Rate `%`, subtext "+16% from last period".
-  - Color-coded legend dots and cycle throughput footnote.
-
-### 6. Data Tables & Lists
-- Table header: `#F9FAFB` background, uppercase muted font, border bottom.
-- Row hover: Subtle `#F8FAFD` tint.
-- Monospaced tracking codes: `IPO-YYYY-XXXXXX` in brand blue.
-- Status badges: Soft background pill with color-matched border and text.
-
-### 7. Visual Project Cards & View Switcher (Deli-Prop Bottom Widget)
-- **Dual Mode View Switcher (`.view-switch-tabs`):** Pill-segmented toggle with interactive buttons (`[ ▦ Cards ]` and `[ ☰ Table ]`).
-- **Syncing:** Switching view state maintains live search queries, category filters, and pagination without reloading the page.
-- **Card Anatomy (`.project-card`):**
-  - High-resolution preview image with category badge overlay (`.project-card-thumb-wrap`).
-  - Institutional title with hover color transition.
-  - Applicant identifier and timestamp.
-  - Status capsule pill with color-matched semantic dot.
-  - Interactive details action button with Lucide chevron icon.
-
-### 8. Sub-Header Action Bar (`.sub-header-bar`)
-- Located between breadcrumb / page header and the KPI grid on all dashboard interfaces.
-- Left block: Descriptive role title and high-clarity scope explanation.
-- Right block (`.action-controls-group`): Quick navigation CTAs, filtered queue shortcuts, and export triggers.
-
-### 9. Professional Admin Input & Form Architecture
-Governed by UI-UX Kit (§B2 Dashboard/Admin & §B3 App/Product UI standards):
-- **Typography & Proportions:**
-  - Base input height `42px`, padding `9.5px 13px`, font-size `13.5px`, border-radius `var(--radius-md)` (`12px`).
-  - Active focus ring: `3px` glowing aura (`0 0 0 3px rgba(37, 99, 235, 0.14)`) with high-contrast cobalt border (`#2563EB`).
-  - Dark mode focus ring: High-visibility electric blue (`#3B82F6` with `rgba(59, 130, 246, 0.22)` glow).
-- **Icon Adornment (`.input-icon-wrap`):**
-  - Left prefix icon (`.input-icon-left`) optically centered at `top: 50%; transform: translateY(-50%)`, 16px size.
-  - Interactive tint: Transitions dynamically to brand blue (`#2563EB`) on container `:focus-within`.
-  - Right interactive actions: Password reveal toggle (`.password-toggle-btn`) with Lucide `eye`/`eye-off` and clearable inputs (`.input-clear-btn`).
-- **Connected Addon Groups (`.input-group`):**
-  - Seamlessly fused prefix/suffix text badges (`.input-group-text`) and action buttons (`.input-group-btn`) eliminating double borders.
-  - Used for units (e.g. `MB per file`, `@` username handle).
-- **Custom Vector Selects (`.form-select`):**
-  - Clean inline SVG chevron icon (`stroke: #6B7280`, `#9CA3AF` in dark mode) replacing unsightly native browser dropdown arrows.
-- **Modern Accessible Switches (`.form-switch`):**
-  - Reusable toggle with smooth spring animation, 44×24px track, 20px circular thumb (`transform: translateX(20px)`), and full `:focus-visible` ring.
-  - Color variants: `.form-switch-warning` (amber), `.form-switch-danger` (coral), `.form-switch-success` (emerald).
-- **Interactive File Dropzone (`.file-dropzone`):**
-  - Drag-and-drop zone with dashed border, active dragover state, preview pill with file name, human-readable file size (KB/MB), and instant remove action.
-- **Micro-Interactions & Assistive Feedback:**
-  - **Live Character Counters (`.field-counter`):** Monospaced counter (`X / Y`) transitioning to amber at 85% and red at limit.
-  - **Password Strength Meter (`.password-strength-wrap`):** 4-segment colored gauge with real-time heuristic assessment (Weak, Fair, Good, Strong).
-  - **Live Match Validator:** Automatic comparison between target and confirm fields with instant green check / red warning indicators.
-  - **Anti-Double-Submit UX (`.btn-loading`):** Built-in CSS spinner locking the button and preserving layout geometry.
-
----
-
-## 6. Dark Mode Architecture (`data-theme="dark"`)
-
-ZPPSU-IPO implements a zero-FOUC, high-contrast dark theme calibrated for prolonged operational sessions:
-
-### Theme Tokens Mapping
-| Token Name | Light Mode Value | Dark Mode Value (`[data-theme="dark"]`) |
+| Role | Main `dashboard.php` (Table-First, 0 Charts) | Dedicated Analytics & Graphs |
 | :--- | :--- | :--- |
-| `--color-bg` | `#F8F9FB` | `#0B0F17` (Deep slate background) |
-| `--color-surface` | `#FFFFFF` | `#131B2E` (Navy-slate card elevation) |
-| `--color-surface-subtle` | `#F8FAFC` | `#1A243B` (Table headers, inputs) |
-| `--color-border` | `#EAECF0` | `#22304E` (High-contrast separation) |
-| `--color-border-subtle` | `#F2F4F7` | `#1E2B45` (Inner dividers) |
-| `--color-text` | `#111827` | `#F8FAFC` (Crisp readable headings) |
-| `--color-text-muted` | `#6B7280` | `#94A3B8` (Legible secondary labels) |
-| `--color-text-subtle` | `#9CA3AF` | `#64748B` (Muted hints, borders) |
-| `--color-primary-600` | `#2563EB` | `#3B82F6` (High-visibility blue) |
-| `--color-primary-50` | `#EFF6FF` | `rgba(59, 130, 246, 0.15)` |
+| **Staff / Administrator** | KPI status counters + Awaiting Final Sign-Off spotlight (when `> 0`) + live searchable & status-tabbed Applications table (`perPage = 10`) | `admin/reports.php` (**Analytics & Reports**): all 4 Chart.js graphs (*Filing & Approval Trend*, *By Status*, *By College / Office*, *By IP Category*) + *Top Filing Units* (`%` share) + CSV/PDF export |
+| **Technical Evaluator** | KPI counters + filterable Assigned Applications docket with status tabs & live search | `evaluator/reports.php` (**Analytics & Reports**): *My Examination Outcomes* doughnut + *Assigned Applications by Category* bar + CSV export & audit trail |
+| **Applicant** | KPI counters + full-width status-tabbed *My IP Applications* table above a 3-column *Latest Announcements* grid | `applicant/dashboard.php?tab=analytics`: *My Application Status Overview* doughnut + *My Portfolio by IP Category* bar |
 
-### Persistence & Anti-FOUC Implementation
-1. **Script Placement:** An inline synchronous script is injected in `<head>` before any stylesheet or body rendering:
-   ```html
-   <script>
-       (function(){
-           var saved = localStorage.getItem('theme');
-           if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
-               document.documentElement.setAttribute('data-theme', 'dark');
-           }
-       })();
-   </script>
-   ```
-2. **Toggle Control:** An accessible checkbox switch in the sidebar dispatches instant theme updates to both `document.documentElement` and `localStorage`.
-3. **Chart Adaptation:** Dynamically updates Chart.js gridline alphas and tooltip canvas borders when theme transitions occur.
+### Standardized 9-Column Application Table Format (`v3.2`)
+All primary application listing tables across Admin, Evaluator, and Applicant (`admin/dashboard.php`, `admin/applications.php`, `admin/approved_applications.php`, `admin/reports.php`, `evaluator/dashboard.php`, `evaluator/evaluations.php`, `applicant/dashboard.php`, `applicant/my_applications.php`) follow one canonical column order:
+
+`Tracking Code` | `Last Name / First M.I.` | `Office / Department` | `Role` | `Category` | `Evaluator` | `Status` | `Filed` | `Dossier`
+
+- **`Role`:** Displays the applicant's affiliation (`ap.applicant_type`: `Student` / `Faculty` / `Staff`) in a neutral `.badge-secondary` tag.
+- **`Category`:** Displays the IP category `.badge-secondary` chip plus a compact truncated 1-line muted invention title sub-line (`max-width: 180px`, full `title` tooltip) so multiple filings by the same applicant stay distinguishable without adding extra columns.
+- **`Dossier`:** Primary `View` action (with `Delete` preserved beside `View` on `admin/applications.php`).
+- **Print variant (`admin/report_print.php`):** Uses the first 8 columns, omitting the interactive `Dossier` action column.
 
 ---
 
-## 7. Admin Module Modernization Coverage
+## 4. Typography (Unified System-Wide in `v4.5`)
 
-All primary interfaces in the `admin/` module comply strictly with the Deli-Prop SaaS standard:
-- **`admin/dashboard.php`**: Sub-header bar, 4 KPI cards with sparklines, Spline Chart + SVG Semi-circular Gauge, Dual-mode visual project cards vs. tabular list switcher, synchronized filters.
-- **`admin/applications.php`**: Sub-header bar with Export CSV & Clear All triggers, 4 KPI cards with sparklines, status category filter tabs, search pill, and rich applications table.
-- **`admin/application_view.php`**: Navigation sub-header with tracking code pill, 2-column dossier grid, invention specifications callout, attached documents table with modal preview, assignment card, status update flow, and audit timeline.
-- **`admin/applicants.php`**: Sub-header bar, 4 KPI cards with sparklines, applicant type category tabs, college filter pill, and user profile data table.
-- **`admin/applicant_view.php`**: Sub-header bar, 2-column layout with applicant profile dossier and submissions history table.
-- **`admin/users.php`**: Sub-header bar with `+ New Account` action, 4 KPI cards with sparklines, role category tabs, search pill, user table with avatars, and all modals cleanly extracted outside table markup.
-- **`admin/documents.php`**: Sub-header bar, 4 KPI cards with sparklines, format category tabs, search pill, and document registry table with preview/download actions.
-- **`admin/audit_logs.php`**: Sub-header bar with Clear All modal, 3 KPI cards with sparklines, date range search pill, and security log table with monospaced IP addresses.
-- **`admin/notifications.php`**: Sub-header bar with Mark All as Read, 3 KPI cards with sparklines, read/unread filter tabs, and interactive notification stream cards.
-- **`admin/reports.php`**: Sub-header bar with Print / CSV triggers, 4 KPI cards with sparklines, multi-criteria filter grid, and printable summary report.
-- **`admin/announcements.php`**: Sub-header bar, 3 KPI cards with sparklines, announcement cards table, and clean modal dialogs outside the table DOM.
-- **`admin/settings.php`**: Sub-header bar, categorized multi-card layout (Office identity, quotas, iOS maintenance switch, allowed file format pill tags).
-- **`admin/backup.php`**: Sub-header bar, 3 KPI storage sparklines, dual SQL and ZIP archive action cards, and restoration guidelines.
-- **`admin/profile.php`**: User profile card with schema resilience and secure credential update.
+Shared across the public website (`public_head.php`), authentication portals (`login.php`, `register.php`), and all authenticated Admin, Applicant, and Evaluator views (`header.php`, `style.css`, `theme.css`, print reports, Chart.js graphs, and transactional emails):
+
+- **Formal Institutional Headings (`--font-serif`):** `Merriweather` (`700`; `900` on public hero, `letter-spacing: -0.012em`, `line-height: 1.28`) — page `<h1>` titles (excluding monospace tracking codes), dossier titles & numbered section headings (`.dossier-section-title`), modal titles (`.modal-head h3`), wizard step titles (`.wiz-head h2`), `admin/report_print.php` `<h1>`, and 403 notice heading.
+- **UI Headings & Body Prose (`--font-heading` / `--font-body`):** `Public Sans` (`400–700`, USWDS neutral government sans-serif) — navigation, compact card headings, buttons, badges, dense tables, KPI numerals, forms, Chart.js labels/tooltips, email templates, and `applicant/certificate.php` UI body (preserving `Cinzel` & `Playfair Display` on the formal certificate document itself). Dossier reading narratives are set at `15px` (`line-height: 1.72`, `max-width: 66ch`).
+- **Monospace (`--font-mono`):** `IBM Plex Mono` (`400–700`) — tracking codes (`YYYY-NNN`), uppercase author citations (`FAMILY NAME, FIRST NAME M.I.`), uppercase table headers (`10.5px`), tabular KPI numerals (`font-variant-numeric: tabular-nums`), timestamps, and statutory references.
 
 ---
 
-## 8. Authentication Surface Specification (`login.php` & `register.php`)
+## 5. Editorial Application Dossier Primitives (`assets/css/theme.css`)
 
-Governed by `ui-ux-kit` Anti-AI-Slop and Institutional Gateway Standards:
-- **Clean Centered Architecture (Single-Column Focus)**:
-  - Eliminates clunky 50/50 marketing splits on sign-in pages. Constituents visiting the login portal arrive with high intent to sign in, not to read marketing brochures.
-  - Centered institutional card (`max-width: 440px` for login, `760px` for register) with calm multi-layered elevation depth, not thick decorative borders.
-  - Discreet top utility bar with "ZPPSU IPO Homepage" return link and dark/light theme switch.
-- **University Heraldry & Identity**:
-  - Official university seal emblem (`shield-check`) + `Zamboanga Peninsula Polytechnic State University` uppercase tracker.
-  - Direct, confident typography in Plus Jakarta Sans and Inter.
-- **Form Controls & Inputs**:
-  - Native, high-legibility input fields (42px height, 13.5px font-size) with clean `:focus-visible` ring.
-  - Password reveal button (`eye` / `eye-off`) with clean interactive hover state.
-  - "Remember this device" checkbox and institutional password assistance trigger.
-- **Compliance & Legal Footer**:
-  - Official university footer citing compliance with Republic Act No. 8293 (IP Code) and RA 10173 (Data Privacy Act of 2012).
-  - Direct technical helpdesk contact (`ipo@zppsu.edu.ph`).
+Used uniformly across `admin/application_view.php`, `evaluator/evaluation_view.php`, `applicant/application_view.php`, and `admin/applicant_view.php`:
+
+- **`.dossier-header-card` + `.dossier-facts-strip`:** Highlighted `h1.dossier-title` pill-block (`#ECEEEB` light / `#232825` dark, `11px` radius, `1px solid #D8DBD6`, `padding: 11px 16px`), 1-click `.copy-code-btn` (`[data-copy-text]` in `assets/js/main.js`), quiet status dot badge, contextual primary CTA (`Final Sign-Off` / `Enter Evaluation` / `View Certificate`), Print button, and 4-column semantic `<dl>` quick facts.
+- **`.dossier-layout`:** 2-column CSS Grid (`minmax(0, 1fr) 268px`, collapses cleanly to `1fr` at `≤ 1120px` with horizontal `.dossier-mobile-toc` jump pills).
+- **`.dossier-sheet` & `.dossier-section-head`:** Every numbered document section title sits inside a rounded warm-gray highlighted header bar (`#ECEEEB` light / `#222724` dark, `12px` radius, `padding: 12px 16px`) with a crisp white `#FFFFFF` / green `#105430` `.dossier-section-num` chip (`01`–`07`). Interactive staff/evaluator desks carry a crisp `3px` top accent (`.is-action` green `#105430`, `.is-signoff` terracotta `#B84718`).
+- **`.dossier-table-box` (`v3.2`):** Rounded gray section frame (`#F0F1EE` light / `#1D211F` dark, `border: 1px solid #D6D9D4`, `14px` radius, `6px` inset padding) wrapping dossier data tables, bibliographic matrices, documents lists, and disclosure narrative tables with `#E6E8E4` (`#252A27` dark) `thead th`.
+- **`.disclosure-table` (§4.4):** Preserved high-contrast bordered bibliographic matrix for Admin & Evaluator wrapped in `.dossier-table-box` (`#ECEEEB` / `#E4E7E2` bold uppercase headers, dark `#232825` / `#252A27`, `12px` radius, clean uniform `1px` border — zero decorative top stripe).
+- **`.dossier-narrative-table` (`v3.2`):** Tabular narrative display inside `.dossier-table-box` powered by upgraded `parse_disclosure_sections()`. Each parsed section renders as a highlighted gray header row (`tr.narr-head-row th`, `#E6E8E4`, bold Title Case heading + `.dossier-prose-idx` chip) paired with a crisp white reading cell (`tr.narr-body-row td`, `max-width: 66ch`, `15px`, `line-height: 1.72`).
+- **`.dossier-summary-box` + `.dossier-summary-list` (`v3.2`):** Rounded gray bordered `<dl>/<dt>/<dd>` table frame (`dt` `#ECEEEB` with right divider, `dd` crisp white; stacks cleanly `< 780px`) used for Applicant Filing Summary, locked evaluator metadata, and Applicant Profile.
+- **`.dossier-finding-head` / `.dossier-finding-body` (`v3.2`):** Rounded `#ECEEEB` top title bar paired with a clean body container inside Examiner Findings (`.dossier-prose-block`).
+- **`.dossier-citation-box`:** Bordered inset panel for RA 8293 legal references & prior-art citations (zero side-stripe).
+- **`.dossier-timeline`:** Clean `<ol>` vertical `1px` hairline timeline with status-colored circular nodes and `66ch` remarks.
+- **`.dossier-rail` + `.dossier-toc` + `.dossier-rail-title`:** Sticky right wayfinding rail with highlighted gray `.dossier-rail-title` (`#ECEEEB`, `8px` radius, `padding: 6px 10px`), `IntersectionObserver` scroll-spy (`[data-dossier-toc]` in `assets/js/main.js`), and compact `<dl class="dossier-dl-compact">` File Summary.
+- **`@media print`:** Hides sidebar, scrim, modal wizard overlay, topbar, sticky rail, mobile jump bar, and `.no-print` buttons so dossiers print cleanly edge-to-edge.
+
+### Multi-Step Submit Application Modal Wizard & Landing Page (`v3.3` → `v3.5`)
+Adapted from **Stripe / Linear / GOV.UK / IBM Carbon** wizard patterns; rendered once inside `includes/footer.php` for Applicant sessions and launched via `[data-open-submit-modal]`:
+- **Dedicated Informational Landing Page (`v3.5` — `applicant/submit_application.php`):** Clicking **Submit Application** in the sidebar navigates directly to `applicant/submit_application.php` (`data-auto-open="0"` unless `?start=1` or server validation errors occur). Includes intro header + live personal filing stats, 5-step **How It Works**, live `application_types` requirements & reminders, prominent **Start Application** CTA opening `#submitAppModal`, and **Application Tracking** link to `applicant/my_applications.php`.
+- **Stable Dimensions:** `max-width: 780px`, `height: min(88vh, 720px)` flex column — header and footer stay pinned while only `.wiz-body` scrolls, eliminating vertical button jumping.
+- **Concrete Progress Tracker:** Explicit monospace `STEP X OF 4` pill, thin `3px` hairline `#105430` (`#5BB983` dark) progress track (no rainbow gradients/glow), 4-step horizontal `<ol class="wiz-stepper">` (`Completed` green checkmark & clickable backtrack, `Current` `aria-current="step"`, `Upcoming` muted/disabled), dynamic `document.title`, and `aria-live="polite"` announcements.
+- **4 Logical Steps:**
+  1. *Category & Title (`v3.5` dropdown)* — labeled `<select name="type_id" id="wiz_type_id">` (`Application Category *`, placeholder `"Select an application category"`) populated directly from live DB `application_types` (`1..6`, preserving exact IDs) paired with a live `#wizCatPreview` strip (`.wiz-cat-preview`, `#F2F6F3` light / `#1B2720` dark), formal title with `0 / 255` counter, optional UPPERCASE co-author repeater.
+  2. *Technical Disclosure* — dynamic category questionnaire inside `.wiz-section-bar` (`#ECEEEB` / `#222724`) + optional supplemental notes.
+  3. *PDF Files* — drag-and-drop strict `.pdf` dropzone (`DataTransfer` queue with per-file remove & non-destructive rejection feedback) + rounded gray dynamic category deliverable checklist (`.wiz-checklist-box`).
+  4. *Review & Submit* — GOV.UK-style *Check your answers* tables (`.dossier-summary-box` / `<dl>`) with inline `Edit` step jumps, originality attestation checkbox, and 3-stage pipeline summary.
+- **Inline Validation, Step 4 Submit Visibility & Draft Safety (`v3.6`):** `.btn[hidden]` (`display: none !important`) plus explicit `display` toggling in `goToStep()` guarantee **Submit Application** (`#wizSubmitBtn`) is hidden on Steps 1–3 and visible **only on Step 4** (also shown as the primary bottom CTA `#bottomSubmitAppBtn` on `applicant/submit_application.php`). Enforces client + server-side validation across **all 4 steps** (Step 1 category/custom `≥3`/title `5–255`/complete co-author rows; Step 2 required inputs, textarea `≥10` chars, conditional Patent prior-disclosure venue & Copyright 4-digit year + published venue; Step 3 at least 1 valid `.pdf` file `>0` bytes and `≤ maxMb` MB; Step 4 attestation checkbox), bulleted `#wizStepAlertList`, blur checks, and sequential intermediate-step guards on stepper jumps. Autosaves draft state to per-user `sessionStorage` with inline `.wiz-dismiss-bar` (`Keep Editing` | `Save & Close` | `Discard`).
+
+### Standardized Enterprise Modal System (`v3.5` → `v3.7` — Carbon / Primer / Polaris / WAI-ARIA APG)
+Unified across all Staff & Evaluator dialogs (`assets/css/theme.css` + `assets/js/main.js` Sections 9–10):
+- **Size Tiers:** `.modal-box.modal-sm` (`456px` destructive/confirm/reset), `.modal-box.modal-md` (`540px` accounts & evaluation confirmation), `.modal-box.modal-lg` (`660px` rich broadcast forms). Below `600px`, morphs cleanly to a responsive mobile bottom-sheet with `44px` minimum touch targets.
+- **Anatomy:** Flex-column layout (`role="document"` on `.modal-box`) pinning `.modal-head` (`#F7F7F5` / `#141715` w/ `.modal-icon-tile`, `.is-warning`, `.is-danger`, `.modal-eyebrow`, `<h3>`, `.modal-subtitle`, Lucide `x` `.modal-close`) and `.modal-foot` (with whisper-quiet `.modal-kbd-hint` `Esc` keycap + `.modal-foot-actions`) while only `.modal-body` scrolls (`overscroll-behavior: contain` + pure-CSS scroll-edge depth shadows in light mode). Structured `.modal-section` / `.modal-section-label`, `.modal-name-grid` (standardized `FAMILY, FIRST M.I.`), `.modal-callout` (`.is-danger`), `.modal-img-preview`, and `.modal-field-err`.
+- **Roles, Attributes & Behavior (`v3.7`):**
+  - Standard creation/edit modals use `role="dialog"`; all destructive purge/clear-all/confirm modals use **`role="alertdialog"`** with explicit `aria-modal="true"`, `aria-labelledby`, and **`aria-describedby`**. All `[data-modal-target]` triggers declare **`aria-haspopup="dialog"`**.
+  - **Safe Destructive Initial Focus:** Non-input `alertdialog` modals (`#clearAllNotifModal`, destructive `#appGlobalConfirmModal`) automatically focus **Cancel** first—never the destructive action button.
+  - **Reset-on-Close:** Typed `DELETE` confirmation gates (`data-reset-on-close`, `spellcheck="false"`, `autocapitalize="characters"`) automatically clear and re-lock their submit button whenever dismissed.
+  - **Stack, Validation & Feedback:** `window.openAppModal` / `window.closeAppModal` stack, `Tab`/`Shift+Tab` focus trap, `Esc` & backdrop dismiss, opener focus restoration, inline `.modal-dirty-bar` guard on `form[data-guard-dirty]`, password-match submit block (`[data-match-target]`), live announcement image preview & format/5MB check (`[data-img-preview]`), and deferred loading states (`data-loading-text`) respecting `e.defaultPrevented`.
+- **Confirmation Modals (Zero Native `confirm()`):** `evaluator/evaluation_view.php` uses `#confirmEvalModal` (`textContent` summary); all `[data-confirm]` buttons **and `<form data-confirm>`** submissions route through `#appGlobalConfirmModal` (`.modal-sm`, tone-matched Lucide icon, `data-confirm-title`/`data-confirm-ok`/`data-confirm-loading`/`data-confirm-tone`).
+
+### Admin Shell, Table & Form Accessibility Standards (`v3.7` — Vercel `web-design-guidelines` + `quality-floor.md`)
+- **Landmarks & Skip Link:** Visible-on-`:focus-visible` `.skip-link` (`#FFFFFF` on `#105430`, `9.00:1` AAA) jumping to `<main class="page-body" id="main-content" tabindex="-1">`; strictly **1 `<h1>` per admin page** (14/14).
+- **Accessible Topbar Menu Button:** `#userMenuToggle` uses a real `<button type="button" aria-haspopup="menu" aria-expanded aria-controls="userMenuDropdown">` with `role="menu"` / `role="menuitem"`, roving `ArrowUp`/`ArrowDown`/`Home`/`End` focus, `Esc` dismiss restoring focus, and viewport collision clamping (`clampPopoverToViewport`) for both popovers.
+- **Tables & Pagination:** Sticky `thead th`, `scope="col"` on every column header and `scope="row"` on row headers, `aria-label` on all `.data-table` grids, `font-variant-numeric: tabular-nums` on numeric counters/KPIs/pagination/timestamps, and semantic `<nav class="pagination" aria-label="Pagination">` with `aria-current="page"`.
+- **Form Attributes:** 100% programmatic `<label for="...">` associations, explicit `autocomplete` (`family-name`, `given-name`, `additional-name`, `email`, `tel`, `current-password`, `new-password`, `off`), `spellcheck="false"` & `autocapitalize="none"` on identifiers/emails/passwords, `inputmode="email"`/`"tel"`, `role="switch"` on maintenance toggle, `aria-describedby` linking inputs to hints/counters/errors, `aria-hidden="true"` on decorative icons/SVGs, and `@media (forced-colors: active)` Windows High Contrast support.
+- **Adversarial Review Note (`ui-ux-kit` §4.5):**
+  - *Verdict:* Passes institutional patent file-wrapper concept test (`90/7/3` palette, frosted terracotta rail, `YYYY-NNN` monospace tracking, warm-gray dossier tables, zero rainbow KPIs or side/top accent stripes).
+  - *Known trade-offs:* Preserves existing Lucide icon family across 54 PHP files (documented single-family choice) and dense `13–14px` admin table rows (§B2 density rule). `admin/users.php` renders per-row edit/reset modals (~196 KB at 10 users/page); refactoring to 2 shared dynamic modals is the top future DOM-weight optimization if page size increases.
+
+### Unified Staff & Evaluator Dashboards (`v3.5`)
+Applied consistently to `admin/dashboard.php`, `evaluator/dashboard.php`, and `evaluator/evaluations.php` while preserving strict Evaluator RBAC isolation:
+- **Components:** `.dash-hero` (`<h1>`, eyebrow, live subtitle, primary CTA), neutral clickable KPI cards with `.is-active` states, real-data segmented pipeline/workload distribution bar (`.dash-pipeline-card` / `.dash-pipeline-bar` — zero Chart.js `<canvas>` on main dashboards), `.dash-spotlight` priority callouts, `.dash-toolbar` with category filter + SQL-whitelisted sort dropdown + clickable sortable `<th>` headers (`aria-sort`), 320ms debounced live search, `.dash-table-card.is-loading` top indicator, and `.dash-empty`.
+- **Sidebar Grouping:** Admin (`Overview`, `Directory & Files`, `Administration`); Evaluator (`Examination`, `Insights & Account` — zero `admin/` links); Applicant (`Applicant Portal`, `Account`), subtle active indicator dot (`.sidebar-nav a.active::after`).
+
+### Verified `v3.5` WCAG Contrast Pairs (sRGB Linearization)
+
+| Element / Token | Light (Ratio) | Dark (Ratio) | Threshold |
+| :--- | :--- | :--- | :--- |
+| Orange Hamburger Bars (rest / hover) | `#D96816` (`3.53:1`) / `#BA530E` (`4.85:1`) on `#FFFFFF` | `#F3923F` (`7.44:1`) / `#FFAD66` (`9.44:1`) on `#181B19` | `≥ 3.0:1` (1.4.11) |
+| Modal Icon Tile (Primary / Warning / Danger) | `7.67:1` / `4.94:1` / `8.03:1` | `7.03:1` / `7.39:1` / `8.48:1` | `≥ 4.5:1` (AA) |
+| Modal Eyebrow | `#5A605C` on `#F7F7F5` (`6.00:1`) | `#989E9A` on `#141715` (`6.61:1`) | `≥ 4.5:1` (AA) |
+| Modal Dirty Guard Bar | `#6B2A0F` on `#FDF5F1` (`9.94:1`) | `#F4C4AD` on `#2A1D17` (`10.37:1`) | `≥ 4.5:1` (AA) |
+| Category Preview Strip (Title / Body) | `8.25:1` / `9.43:1` on `#F2F6F3` | `7.25:1` / `10.00:1` on `#1B2720` | `≥ 4.5:1` (AA) |
+| Danger Callout | `#611B14` on `#FBF2F1` (`11.39:1`) | `#F4C3BD` on `#2B1918` (`10.67:1`) | `≥ 4.5:1` (AA) |
+| Skip-to-Content Link (`v3.7`) | `#FFFFFF` on `#105430` (`9.00:1`) | `#FFFFFF` on `#105430` (`9.00:1`) | `≥ 4.5:1` (AAA) |
+| Modal Field Error (`v3.7`) | `#8A261D` on `#FFFFFF` (`8.84:1`) | `#F2A59D` on `#181B19` (`8.80:1`) | `≥ 4.5:1` (AAA) |
+| Modal Image Preview (`v3.7`) | `#314539` on `#F4F6F4` (`9.47:1`) | `#C3D4C9` on `#1B2720` (`10.00:1`) | `≥ 4.5:1` (AAA) |
+| Modal `Esc` Keycap Hint (`v3.7`) | `#5A605C` on `#F7F7F5` (`6.00:1`) | `#989E9A` on `#141715` (`6.61:1`) | `≥ 4.5:1` (AA) |
+
+### Multi-Step Registration, Split-Screen Login & Transactional Email Templates (`v3.4` → `v4.4`)
+- **Side-by-Side Split Login Portal (`v4.3` — `login.php` + scoped `.auth-split-*` in `assets/css/auth.css`):** Explicit brief layout pairing a distraction-free single-column authentication panel (**left**, `minmax(430px, 45%)`, max form measure `400px`) with the full-height authentic ZPPSU ICT Building photo (**right**, `55%`, sticky `100svh`, near-`1:1` proportion on `1280×720`–`1920×1080` viewports, quiet bottom caption scrim, zero floating widget clutter). Adapts **Login.gov / USWDS** & **GOV.UK One Login** patterns: `Merriweather` heading + `Public Sans` UI/body + `IBM Plex Mono` micro-labels, crisp `4px` `1px`-bordered inputs (`44px`), accessible `Show`/`Hide` password unmasking button (`aria-pressed`), real `<button>` trigger for WAI-ARIA `#helpModal` (`role="dialog"`, focus restore, `Esc` close), clearly separated `Create an applicant account` secondary action with verification-approval honesty note, skip link, logical DOM stacking `≤ 920px`, full light & dark mode WCAG contrast parity (`4.82:1`–`17.58:1` across 16 verified pairs, incl. `.auth-warning` `9.86:1` light / `10.35:1` dark), leaving `register.php` (`body.auth-body`) untouched.
+- **3-Step Centered Institutional Registration (`v4.4` — `register.php` + scoped `body.auth-body.auth-reg-gov` in `assets/css/auth.css`):** Email-First 6-digit OTP sequence aligned with **GOV.UK One Login / USWDS / IPOPHL eCorr** inside a crisp centered single-column institutional card (`max-width: 740px`, `6px` radius, `1px solid #D8DDD6`, zero thick accent stripes). Matches the public portal & login page with `Merriweather` headings, `Public Sans` UI/body (`16px`), `IBM Plex Mono` step pill/OTP digits/indexed name preview, official circular seal + maroon wordmark (`500:140`), `stroke-width: 1.5` Lucide icons, `4px` `44px`-tall inputs, spam-folder & cross-device OTP tip, `Faculty` & `Staff` default dropdown (`Student` included via `?type=Student`), USWDS `Show`/`Hide` password unmasking (`aria-pressed`), live strength checklist (`aria-live="polite"`), `Check your details` `<dl>` summary, honest post-submit **Pending Approval** notice box (`9.86:1` light / `10.35:1` dark), skip link, and `10/10` AAA contrast pairs (`7.61:1`–`12.13:1`).
+- **Branded Transactional Emails (`includes/email_templates.php`):** Table-based inline-CSS HTML + plain-text emails matching the `90/7/3` palette (`#F7F7F5` paper wrapper, `#FFFFFF` `600px` card, `5px` `#105430` green / `#B84718` terracotta / `#8A261D` rejection top rule, `#ECEEEB` dossier-style `<td class="kv-label">` summary tables, solid `#105430` CTA buttons with raw-URL fallback, `@media (max-width:620px)` responsive stacking).
 
 ---
 
-## 9. Multi-Role Surface Coverage (`applicant/`, `staff/`, `evaluator/`, `manager/`)
+## 6. Anti-Slop Chart.js Palette
 
-Every dashboard, inner queue, dossier view, notification center, and settings page across all 5 user types now adheres to the unified Deli-Prop SaaS standard:
+All charts adapt dynamically via `zppsu:themechange` and refine point-style legends to `boxWidth: 6, boxHeight: 6, padding: 14`.
 
-### 1. Applicant Portal (`applicant/`)
-- **`applicant/dashboard.php`**: Sub-header bar with greeting, 4 KPI cards with sparklines (Total Filings, In Processing, Approved, Disqualified), recent filings table with Lucide outline buttons, and university announcements.
-- **`applicant/my_applications.php`**: Sub-header bar, 4 KPI cards with sparklines, status category segmented filter pills (`All`, `Pending`, `Under Review`, `Returned`, `Approved`, `Rejected`) with count badges, inline search, and pagination.
-- **`applicant/submit_application.php`**: Sub-header bar, 2-column filing layout with technical disclosure inputs, filing pipeline stage indicators, and submission requirements checklist.
-- **`applicant/application_view.php`**: Sub-header bar with back button, tracking code pill, and status badge; 2-column dossier with technical summary, document preview/download buttons, file dropzone, revision editor, status audit trail timeline, and printable certificate trigger.
-- **`applicant/certificate.php`**: Printable Certificate of Approval with institutional typography, gold foil seal, top toolbar with Lucide icons, and print optimization.
-- **`applicant/notifications.php`**: Sub-header bar with Mark All as Read, 3 KPI cards (Total, Unread, Archived), filter tabs (`All`, `Unread`, `Read`), and interactive notification stream cards.
-- **`applicant/profile.php`**: Sub-header bar, 2-column layout for personal information and academic affiliation with dynamic college/department linkage and secure password change.
+| Chart Type | Light Mode | Dark Mode |
+| :--- | :--- | :--- |
+| **Line Trend — Submitted** | `#105430` (fill `rgba(16,84,48,0.07)`) | `#5BB983` (fill `rgba(91,185,131,0.09)`) |
+| **Line Trend — Approved** | `#D9622B` dashed `[5,4]` (no fill) | `#E88354` dashed `[5,4]` (no fill) |
+| **Monochrome Bar (College, IP Type)** | Top bar `#105430`, others `#8FA99A`, hover `#B84718` | Top bar `#5BB983`, others `#4A6E5A`, hover `#E88354` |
+| **Status Bar / Doughnut Scale** | Pending `#A3ABA6`, Under Review `#648B76`, Recommended `#2E6F50`, Revision `#D9622B`, Approved `#105430`, Rejected `#9E534B` | Pending `#6E7571`, Under Review `#7DA994`, Recommended `#4B9B6E`, Revision `#E88354`, Approved `#5BB983`, Rejected `#C97A71` |
+| **Axes & Gridlines** | Ticks `#5A605C`, Grid `#F0F0EE`, Ring `#FFFFFF` | Ticks `#989E9A`, Grid `#222724`, Ring `#181B19` |
 
-### 2. Staff Portal (`staff/`)
-- **`staff/dashboard.php`**: Sub-header bar, 4 KPI cards with sparklines (Awaiting Verification, Assigned to Me, Forwarded, Returned), and verification queue table.
-- **`staff/verify.php`**: Sub-header bar, 4 KPI cards with sparklines (Awaiting Screening, Under Technical Review, Returned for Revision, Disqualified), status category segmented tabs (`All`, `Pending`, `Under Review`, `Returned`, `Rejected`), inline search, and clean review actions.
-- **`staff/application_view.php`**: Sub-header bar with back button, tracking badge, and status badge; 2-column dossier with technical abstract, attached documents with preview/download, assignment card to certified evaluator, return/reject action card with remarks, and status audit timeline.
-- **`staff/applicants.php`**: Sub-header bar with registered count badge, search bar, and applicant directory table with classification pills and submission counts.
-- **`staff/documents.php`**: Sub-header bar, 4 KPI cards with sparklines (Total Documents, PDF Disclosures, Word Documents, Visual Diagrams), file format filter tabs (`All`, `PDF`, `DOCX`, `PNG`, `JPG`), inline search, and preview/download table.
-- **`staff/notifications.php`**: Sub-header bar, 3 KPI cards, segmented filter tabs (`All`, `Unread`, `Read`), and notification list.
-- **`staff/profile.php`**: Sub-header bar, 2-column card layout for personal details, recovery email, and security password update.
+---
 
-### 3. Evaluator Portal (`evaluator/`)
-- **`evaluator/dashboard.php`**: Sub-header bar, 4 KPI cards with sparklines (Awaiting Evaluation, Recommended Approval, Rejected, Returned), and evaluation queue table.
-- **`evaluator/evaluations.php`**: Sub-header bar, 4 KPI cards with sparklines (Awaiting Evaluation, Recommended for Approval, Returned for Revision, Total Assigned Dossiers), segmented status tabs, inline search, and data table.
-- **`evaluator/evaluation_view.php`**: Sub-header bar with back button and tracking badge; 2-column layout with technical disclosure, attachments table with modal preview, formal substantive evaluation form card (Recommend Approval / Return / Reject), and recorded technical findings timeline.
-- **`evaluator/reports.php`**: Sub-header bar with analytics triggers, 4 KPI cards with sparklines, period filter bar, substantive approval distribution chart, and evaluation log table.
-- **`evaluator/notifications.php`**: Sub-header bar, 3 KPI cards, segmented filter tabs (`All`, `Unread`, `Read`), and assignment notifications stream.
-- **`evaluator/profile.php`**: Sub-header bar with Certified Examiner badge, 2-column card layout for contact details and password update.
+## 7. Shared Hard Bans & Guardrails
 
-### 4. Manager Portal (`manager/`)
-- **`manager/dashboard.php`**: Sub-header bar, 4 KPI cards with sparklines (Awaiting Final Approval, Approved Filings, Rejected Applications, Total IP Filings), and executive queue table.
-- **`manager/reports.php`**: Sub-header bar with Export CSV and Print PDF actions, 4 KPI cards with sparklines (Total Filings, In Screening/Review, Awaiting Executive Sign-Off, Approved/Registered), multi-criteria filter form, monthly velocity bar chart, and matching applications table with view links.
-- **`manager/application_view.php`**: Sub-header bar with back button and tracking badge; 2-column dossier with technical abstract, Examiner Findings & Endorsement quote card, attachments table, Executive Decision & Sign-Off card (`Final Approve` / `Final Reject`), and governance audit trail.
-- **`manager/notifications.php`**: Sub-header bar, 3 KPI cards, segmented filter tabs (`All`, `Unread`, `Read`), and decision requests notification stream.
-- **`manager/profile.php`**: Sub-header bar with Executive Authority badge, 2-column card layout for credentials and password update.
+1. No thick decorative `border-top` (`≥ 2px`) or `border-left` (`≥ 3px`) colored stripe accents on cards, heroes, tables, toasts, or notices (use clean uniform `1px` borders).
+2. No rainbow multi-color bar charts or rainbow KPI numerals.
+3. No approval rate meter inside the sidebar footer.
+4. No emojis in UI chrome (single Lucide outline icon family via `data-lucide`).
+5. No literal `(required)` text (use `<span class="required-mark">*</span>`).
+6. No fabricated telemetry — all counts, charts, and percentages come from live MySQL queries.
+7. Keyboard-only `:focus-visible` outlines, `prefers-reduced-motion` support, and responsive single-column mobile grids.
+8. **CWV Targets (targeted via levers, unmeasured locally):** `LCP < 2.5s`, `CLS < 0.1`, `INP < 200ms` via deferred/zero extra CSS requests, explicit logo `width`/`height`, lazy analytics data loading on Applicant tab, and zero unused trend SQL on main dashboards.
 
+---
 
+## 8. Public Institutional Website System (`v4.0` — `assets/css/public.css` & `assets/js/public.js`)
+
+- **Design Concept:** *An official Philippine state-university IP registry & public gazette* — combining a slim GOVPH-style Republic utility bar, crisp white single-row institutional header with the official maroon ZPPSU wordmark and circular IPO seal, a full-bleed photographic dynamic Hero Announcement Carousel bound directly to `announcements WHERE is_active = 1`, an IPOPHL-style 4-column e-Services quick-access strip, a separate static ZPPSU ICT Building campus banner with live MySQL registry metrics, structured IP Services directory & detail pages, an editorial News & Announcements archive with pagination/filtering/detail pages, University Leadership visual quote section, numbered 5-step process & native `<details>` FAQs, and a deep forest-charcoal institutional sitemap footer.
+- **References Adapted:**
+  - **IPOPHL (`ipophil.gov.ph`):** GOVPH accessibility/utility strip, multi-page About section structure (`Overview`, `Mission & Vision`, `Goals`, `Core Functions`, `Leadership`, `Governance`, `Units Served`, `Policies`), e-Services quick-access strip, statutory RA 8293 services directory with individual detail pages, categorized News/Advisories archive, and comprehensive institutional sitemap footer.
+  - **WIPO Universal Design System (ULF) / UP.edu.ph / USWDS (`v4.2` Editorial Hero Hub):** 70/30 container-aligned newsprint stage (`#ECEEE8` band, `minmax(0, 1fr) 330px`, zero ultra-wide dark voids) pairing a featured announcement carousel (flush `392×392` `1:1` two-pane white `Merriweather` editorial card for square/portrait photos; true full-bleed dark-scrim stage with solid `#FFFFFF` CTA button for wide `ratio ≥ 1.35` uploads; integrated `#F7F8F5` bottom control bar with Prev/Next/Pause/`01 / N`/dots) beside a fixed, height-matched (`442px`) synchronized **Official Notices** interactive bulletin board.
+- **Institutional Corner Radii:** Sharp, restrained government proportions (`--pub-r-sm: 4px`, `--pub-r-md: 6px`, `--pub-r-lg: 8px`) — zero oversized startup bubbles, zero glassmorphic cards, zero gradient text, zero floating blobs, zero thick `border-top`/`border-left` (`≥ 3px`) accent stripes.
+- **Typography Scale (`v4.1` Official Government Pairing — USWDS / GOVPH standard):** **`Merriweather`** (`700, 900`, Georgia fallback) for hero/subpage `<h1>`, section `<h2>`, lead announcement headline, Mission/Vision titles, and formal leadership quotes; **`Public Sans`** (`400–700`, neutral government sans-serif created by USWDS) for navbar, buttons, tables, forms, cards, and `16px` (`line-height: 1.65`) body prose; **`IBM Plex Mono`** (`500, 600`) for dates, tracking codes (`YYYY-NNN`), statutory references (`RA 8293`), and tabular registry metrics. All loaded with `display=swap`.
+- **Icons & Notice Plaques (`v4.1`):** Restrained monochrome Lucide outline icons set to **`stroke-width: 1.5`** inside flat `30×30px` `1px solid var(--pub-border)` `.pub-icon-flat` markers (zero splashy colored icon tiles or playful glyphs — uses `scroll-text`, `file-cog`, `ruler`, `stamp`, `book-text`, `folder`, `file-text`, `search`, `library`, `newspaper`, `landmark`, `eye`, `list-checks`). Notices without an uploaded image use an archival paper Official Gazette plaque (`#EFEFE9`) rather than a dark-green gradient slab.
+- **Section Order (`index.php` — 8 Sections):** `1.` Dynamic Hero Announcement Carousel (ratio-aware: `ratio >= 1.35` full-bleed `.is-wide-bleed`, `ratio < 1.35` or `1:1` campus fallback framed `.is-framed-slide`) → `2.` e-Services Quick-Access Bar & Live Registry Metrics → **`3.` Mission, Vision (`#mission-vision`), Institutional Overview (`1:1` ICT Building) & University Leadership (`3:2` Dr. Cabral quote)** → `4.` IP Filing Services → `5.` News & Announcements → `6.` Application Process & Eligibility → `7.` Guidelines & FAQs → `8.` Contact & Portal Access.
+
+### Authentic Supplied Image Assets (`assets/images/`)
+
+| File | Dimensions | Placement |
+| :--- | :--- | :--- |
+| `zppsu_ipo_logo.png` | `256×256` RGBA | Favicon, header seal (`44×44`), typographic official notice plaques (when an announcement has no uploaded image), footer crest (`54×54`) |
+| `zppsu_wordmark.png` | `500×140` PNG | Primary sticky header (`150×42`, `aspect-ratio: 500/140`) and Section 3 campus overview masthead (`268×75`, exact ratio) |
+| `zppsu_campus_ict.jpg` | `1024×1024` JPG | Uncropped `1:1` architectural frame in `index.php` Section 3 (`max-width: 420px`), `about.php#overview` 2-column grid (`1:1`), and right-side uncropped frame inside `.is-framed-slide` hero slides lacking an uploaded `image_path` |
+| `zppsu_president_cabral.jpg` | `1024×682` JPG | Uncropped `3:2` University President **Dr. Nelson P. Cabral** mission quote graphic in `index.php#about` and `about.php#leadership` with full accessible transcript |
+| `uploads/announcements/*` | Variable (≤5 MB) | Rendered verbatim via `announcement_image_url()` (path-traversal & `is_file()` validated) on hero carousel slides, news lead/thumbnails, archive cards, and full-frame `announcement.php` detail views |
+
+*(Legacy `hero.jpg`, `project_sample_1.jpg`, and `project_sample_2.jpg` remain untouched on disk but are intentionally excluded from public pages because they depict generic placeholder institutions.)*
+
+### Verified `v4.0` Public WCAG 2.1 Contrast Matrix (sRGB Linearization)
+
+| Foreground / Background Pair | Ratio | Status |
+| :--- | :--- | :--- |
+| `#161A17` (body ink) on `#FFFFFF` / `#F6F6F3` | **17.58:1 / 16.24:1** | AAA |
+| `#4B534D` (muted ink) on `#FFFFFF` / `#F6F6F3` | **7.94:1 / 7.34:1** | AAA |
+| `#565F59` (subtle ink) on `#FFFFFF` / `#EFF1EC` | **6.61:1 / 5.81:1** | AA |
+| `#FFFFFF` on `#105430` (primary button & skip link) | **9.00:1** | AAA |
+| `#E7EFEA` / `#DCE9E1` on `#0A3820` (GOVPH bar & subhero) | **11.21:1 / 10.49:1** | AAA |
+| `#105430` on `#EBF3EE` (green tint action chip) | **7.97:1** | AAA |
+| `#FFFFFF` on `#B84718` (hero category badge) | **5.31:1** | AA |
+| `#8F3510` on `#FFFFFF` / `#FDF4EF` (eyebrow & tag pill) | **7.82:1 / 7.21:1** | AAA |
+| `#EDF0EC` / `#B8C4BC` on `#101A14` (footer text) | **15.49:1 / 9.88:1** | AAA |
+| `#B8C4BC` on `#0B120E` (footer legal bar) | **10.53:1** | AAA |
+| `#FFFFFF` on `#19211C` (wide hero dark scrim base) | **16.46:1** | AAA |
+| `#0A3820` on `#FFFFFF` (wide hero primary light button) | **13.13:1** | AAA |
+| `#0A3820` on `#EBF3EE` (active Official Notices bulletin row) | **11.62:1** | AAA |
+| `#161A17` / `#4B534D` on `#EFEFE9` (archival notice plaque) | **15.23:1 / 6.88:1** | AAA / AA |
+
+### Adversarial Review Verdict (`v4.0` — `ui-ux-kit` §4.5)
+- **Concept & Hero Check:** Full-bleed photographic announcement carousel (`clamp(450px, calc(100svh - 106px), 600px)`) — not a templated 50/50 text/image split. Fits inside `100svh` at `700px` (`594 + 106 = 700px`) and `800px` (`600 + 106 = 706px`), strictly 1 `<h1>` even across multi-slide carousels, `3` section eyebrows (`≤ ceil(9/3)`), zero sparkle icons, zero dead `href="#"` links, ≥6 distinct layout families across `index.php`.
+- **Weakness Caught & Fixed:** Wrapped the Pause/Play Lucide icons inside stable `<span data-icon-pause>` / `<span data-icon-play hidden>` containers so toggling remains immune to Lucide `<i → svg>` replacement differences across CDN versions.
+- **Visual Verification Caveat:** Live headless Chrome rendering is unavailable in this environment (`DevToolsActivePort ENOENT`); responsive layout, `100svh` hero framing, and edge-clamped dropdown behavior are built to target and verified statically/via `php-cgi.exe`, not screenshot-confirmed.

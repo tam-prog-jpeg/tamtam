@@ -2,55 +2,35 @@
 /**
  * includes/topbar.php
  * -----------------------------------------------------------------
- * Modern white topbar matching the Deli-Prop dashboard reference:
- *  - Page title
- *  - Global search
- *  - Quick settings & notification bell with indicator dot
- *  - User profile capsule with avatar, name, and role dropdown
+ * Role-aware Topbar (3 consolidated roles) with tactile orange
+ * hamburger menu trigger, official ZPPSU institutional wordmark,
+ * Notification Bell popover, and standardized UPPERCASE name
+ * capsule (FAMILY NAME, FIRST NAME M.I.).
  * -----------------------------------------------------------------
  */
+$role = normalize_role_name($_SESSION['role_name'] ?? '');
 $unread = isset($_SESSION['user_id']) ? count_unread_notifications($conn, $_SESSION['user_id']) : 0;
-$initials = strtoupper(substr($_SESSION['first_name'] ?? 'A', 0, 1) . substr($_SESSION['last_name'] ?? 'D', 0, 1));
+$initials = person_initials($_SESSION['first_name'] ?? '', $_SESSION['last_name'] ?? '');
+$displayName = format_person_name(
+    $_SESSION['last_name'] ?? '',
+    $_SESSION['first_name'] ?? '',
+    $_SESSION['middle_initial'] ?? ''
+);
 
-// Per-role notification targets
 $notifLinkMap = [
-    'Administrator' => 'admin/notifications.php',
-    'Applicant'     => 'applicant/notifications.php',
-    'Staff'         => 'staff/notifications.php',
-    'Evaluator'     => 'evaluator/notifications.php',
-    'Manager'       => 'manager/notifications.php',
+    ROLE_ADMIN     => 'admin/notifications.php',
+    ROLE_EVALUATOR => 'evaluator/notifications.php',
+    ROLE_APPLICANT => 'applicant/notifications.php',
 ];
-$notifLink = $notifLinkMap[$_SESSION['role_name'] ?? ''] ?? '#';
+$notifLink = $notifLinkMap[$role] ?? '#';
 
-// Per-role profile targets
 $profileLinkMap = [
-    'Administrator' => 'admin/profile.php',
-    'Applicant'     => 'applicant/profile.php',
-    'Staff'         => 'staff/profile.php',
-    'Evaluator'     => 'evaluator/profile.php',
-    'Manager'       => 'manager/profile.php',
+    ROLE_ADMIN     => 'admin/profile.php',
+    ROLE_EVALUATOR => 'evaluator/profile.php',
+    ROLE_APPLICANT => 'applicant/profile.php',
 ];
-$profileLink = $profileLinkMap[$_SESSION['role_name'] ?? ''] ?? null;
+$profileLink = $profileLinkMap[$role] ?? null;
 
-// Search target per role
-$searchTargetMap = [
-    'Administrator' => 'admin/applications.php',
-    'Applicant'     => 'applicant/my_applications.php',
-    'Staff'         => 'staff/verify.php',
-    'Evaluator'     => 'evaluator/evaluations.php',
-    'Manager'       => 'manager/reports.php',
-];
-$searchTarget = $searchTargetMap[$_SESSION['role_name'] ?? ''] ?? null;
-$searchPlaceholderMap = [
-    'Administrator' => 'Search applications, tracking #...',
-    'Applicant'     => 'Search my applications...',
-    'Staff'         => 'Search applications...',
-    'Evaluator'     => 'Search evaluations...',
-    'Manager'       => 'Search applications...',
-];
-$searchPlaceholder = $searchPlaceholderMap[$_SESSION['role_name'] ?? ''] ?? 'Search...';
-
-// Current user email lookup & recent notifications
 $userEmail = '';
 $recentNotifs = [];
 if (isset($_SESSION['user_id']) && isset($conn)) {
@@ -74,31 +54,65 @@ if (isset($_SESSION['user_id']) && isset($conn)) {
     }
 }
 ?>
+<?php $isDrawerRole = in_array($role, [ROLE_APPLICANT, ROLE_EVALUATOR], true); ?>
 <header class="topbar">
-    <div style="display:flex;align-items:center;gap:16px;">
-        <button class="sidebar-toggle" id="sidebarToggle" aria-label="Toggle Navigation">
-            <i data-lucide="menu" style="width:22px;height:22px;"></i>
+    <div class="topbar-left">
+        <button
+            type="button"
+            class="sidebar-toggle is-hamburger-trigger<?= $isDrawerRole ? ' is-drawer-always' : '' ?>"
+            id="sidebarToggle"
+            aria-expanded="false"
+            aria-controls="sidebar"
+            aria-label="Open navigation menu"
+            title="Open navigation menu"
+        >
+            <svg class="hamburger-icon" width="20" height="17" viewBox="0 0 28 24" fill="none" aria-hidden="true">
+                <rect class="hb-bar hb-top" x="1.5" y="1.8" width="25" height="5.0" rx="2.5" fill="currentColor"/>
+                <rect class="hb-bar hb-mid" x="1.5" y="9.5" width="25" height="5.0" rx="2.5" fill="currentColor"/>
+                <rect class="hb-bar hb-bot" x="1.5" y="17.2" width="25" height="5.0" rx="2.5" fill="currentColor"/>
+            </svg>
+            <span class="hamburger-label" aria-hidden="true">Menu</span>
         </button>
-        <div class="page-title"><?= clean($pageTitle ?? 'Dashboard') ?></div>
+        <div class="topbar-breadcrumb-pill" aria-label="Breadcrumb">
+            <a href="<?= BASE_URL . role_home($role) ?>" class="topbar-crumb-root">ZPPSU-IPO</a>
+            <span class="topbar-crumb-sep" aria-hidden="true">/</span>
+            <span class="topbar-crumb-current"><?= clean($pageTitle ?? 'Dashboard') ?></span>
+        </div>
+    </div>
+
+    <!-- Official Institutional University Wordmark -->
+    <div class="topbar-univ-banner" aria-label="Zamboanga Peninsula Polytechnic State University — Intellectual Property Office">
+        <img
+            src="<?= BASE_URL ?>assets/images/zppsu_ipo_logo.png"
+            alt=""
+            class="topbar-univ-seal"
+            width="28"
+            height="28"
+            aria-hidden="true"
+        >
+        <div class="topbar-univ-text">
+            <span class="topbar-univ-name">ZAMBOANGA PENINSULA POLYTECHNIC STATE UNIVERSITY</span>
+            <span class="topbar-univ-short" aria-hidden="true">ZPPSU</span>
+            <span class="topbar-univ-sub">Intellectual Property Office</span>
+        </div>
     </div>
 
     <div class="topbar-actions">
-        <!-- Interactive Notification Bell & Dropdown Popover -->
+        <!-- Notification Bell & Popover -->
         <div class="topbar-notif-wrap" id="notifWrapper" style="position:relative;">
-            <button type="button" class="topbar-icon-btn" id="notifBellBtn" title="Notifications" aria-label="Notifications" aria-expanded="false">
-                <i data-lucide="bell" style="width:18px;height:18px;"></i>
+            <button type="button" class="topbar-icon-btn" id="notifBellBtn" title="Notifications" aria-label="Notifications<?= $unread > 0 ? ' (' . (int)$unread . ' unread)' : '' ?>" aria-haspopup="true" aria-expanded="false" aria-controls="notifDropdown">
+                <i data-lucide="bell" aria-hidden="true" style="width:18px;height:18px;"></i>
                 <?php if ($unread > 0): ?>
-                    <span class="badge-dot"></span>
+                    <span class="badge-dot" aria-hidden="true"></span>
                 <?php endif; ?>
             </button>
 
-            <!-- Dropdown Popover -->
-            <div id="notifDropdown" class="notif-dropdown">
+            <div id="notifDropdown" class="notif-dropdown" role="region" aria-label="Recent notifications">
                 <div class="notif-dropdown-head">
                     <div style="display:flex;align-items:center;gap:8px;">
                         <span style="font-weight:700;font-size:14px;color:var(--color-text);">Notifications</span>
                         <?php if ($unread > 0): ?>
-                            <span class="nav-pill-badge" style="background:var(--color-primary-600);color:#FFFFFF;"><?= $unread ?></span>
+                            <span class="notif-count-pill"><?= $unread ?></span>
                         <?php endif; ?>
                     </div>
                     <?php if ($unread > 0): ?>
@@ -115,14 +129,14 @@ if (isset($_SESSION['user_id']) && isset($conn)) {
                         </div>
                     <?php else: ?>
                         <?php foreach ($recentNotifs as $n): ?>
-                            <a href="<?= BASE_URL . $notifLink ?>?mark=<?= (int)$n['notification_id'] ?>" class="notif-drop-item <?= $n['is_read'] ? 'read' : 'unread' ?>">
+                            <a href="<?= BASE_URL . $notifLink ?>?mark=<?= (int) $n['notification_id'] ?>" class="notif-drop-item <?= $n['is_read'] ? 'read' : 'unread' ?>">
                                 <div class="notif-drop-icon">
                                     <i data-lucide="<?= $n['is_read'] ? 'bell' : 'bell-ring' ?>" style="width:15px;height:15px;"></i>
                                 </div>
                                 <div class="notif-drop-content">
                                     <div class="notif-drop-title"><?= clean($n['title']) ?></div>
                                     <div class="notif-drop-msg"><?= clean($n['message']) ?></div>
-                                    <div class="notif-drop-time"><?= date('M j, Y • g:i A', strtotime($n['created_at'])) ?></div>
+                                    <div class="notif-drop-time"><?= date('M j, Y · g:i A', strtotime($n['created_at'])) ?></div>
                                 </div>
                                 <?php if (!$n['is_read']): ?>
                                     <span class="notif-drop-dot"></span>
@@ -140,64 +154,73 @@ if (isset($_SESSION['user_id']) && isset($conn)) {
 
         <div class="topbar-divider"></div>
 
-        <!-- Profile Capsule -->
-        <div class="topbar-user" id="userMenuToggle" style="position:relative;">
-            <div class="avatar"><?= clean($initials) ?></div>
-            <div class="who">
-                <span class="name"><?= clean(($_SESSION['first_name'] ?? '') . ' ' . ($_SESSION['last_name'] ?? '')) ?></span>
-                <span class="role"><?= clean($userEmail ?: ($_SESSION['role_name'] ?? '')) ?></span>
-            </div>
-            <span class="chevron">
-                <i data-lucide="chevron-down" style="width:16px;height:16px;"></i>
-            </span>
+        <!-- Profile Capsule (accessible menu button) -->
+        <div class="topbar-user-wrap" style="position:relative;">
+            <button
+                type="button"
+                class="topbar-user"
+                id="userMenuToggle"
+                aria-haspopup="menu"
+                aria-expanded="false"
+                aria-controls="userMenuDropdown"
+                aria-label="Account menu for <?= clean($displayName) ?>"
+            >
+                <span class="avatar" aria-hidden="true"><?= clean($initials) ?></span>
+                <span class="who">
+                    <span class="name" style="font-size:12.5px;letter-spacing:0.01em;"><?= clean($displayName) ?></span>
+                    <span class="role"><?= clean($userEmail ?: $role) ?></span>
+                </span>
+                <span class="chevron" aria-hidden="true">
+                    <i data-lucide="chevron-down" aria-hidden="true" style="width:16px;height:16px;"></i>
+                </span>
+            </button>
 
-            <!-- User Menu Dropdown -->
-            <div id="userMenuDropdown" class="account-menu">
+            <div id="userMenuDropdown" class="account-menu" role="menu" aria-labelledby="userMenuToggle">
                 <div class="account-menu-header">
-                    <div class="avatar-lg"><?= clean($initials) ?></div>
+                    <div class="avatar-lg" aria-hidden="true"><?= clean($initials) ?></div>
                     <div class="account-menu-name-block">
-                        <div class="account-menu-name"><?= clean(($_SESSION['first_name'] ?? '') . ' ' . ($_SESSION['last_name'] ?? '')) ?></div>
+                        <div class="account-menu-name" style="font-size:13px;"><?= clean($displayName) ?></div>
                         <div class="account-menu-email"><?= clean($userEmail) ?></div>
-                        <span class="badge badge-info" style="margin-top:6px;"><?= clean($_SESSION['role_name'] ?? '') ?></span>
+                        <span class="badge badge-primary" style="margin-top:6px;"><?= clean($role) ?></span>
                     </div>
                 </div>
 
-                <div class="account-menu-list">
+                <div class="account-menu-list" role="none">
                     <?php if ($profileLink): ?>
-                    <a href="<?= BASE_URL . $profileLink ?>" class="account-menu-item">
+                    <a href="<?= BASE_URL . $profileLink ?>" class="account-menu-item" role="menuitem">
                         <span class="left">
-                            <i data-lucide="user" style="width:16px;height:16px;color:var(--color-text-muted);"></i>
+                            <i data-lucide="user" aria-hidden="true" style="width:16px;height:16px;color:var(--color-text-muted);"></i>
                             My Profile
                         </span>
-                        <span class="chevron"><i data-lucide="chevron-right" style="width:14px;height:14px;"></i></span>
+                        <span class="chevron" aria-hidden="true"><i data-lucide="chevron-right" aria-hidden="true" style="width:14px;height:14px;"></i></span>
                     </a>
 
-                    <a href="<?= BASE_URL . $profileLink ?>?tab=security" class="account-menu-item">
+                    <a href="<?= BASE_URL . $profileLink ?>?tab=security" class="account-menu-item" role="menuitem">
                         <span class="left">
-                            <i data-lucide="key-round" style="width:16px;height:16px;color:var(--color-text-muted);"></i>
+                            <i data-lucide="key-round" aria-hidden="true" style="width:16px;height:16px;color:var(--color-text-muted);"></i>
                             Security &amp; Password
                         </span>
-                        <span class="chevron"><i data-lucide="chevron-right" style="width:14px;height:14px;"></i></span>
+                        <span class="chevron" aria-hidden="true"><i data-lucide="chevron-right" aria-hidden="true" style="width:14px;height:14px;"></i></span>
                     </a>
                     <?php endif; ?>
 
-                    <?php if ($_SESSION['role_name'] === 'Administrator'): ?>
-                    <a href="<?= BASE_URL ?>admin/settings.php" class="account-menu-item">
+                    <?php if ($role === ROLE_ADMIN): ?>
+                    <a href="<?= BASE_URL ?>admin/settings.php" class="account-menu-item" role="menuitem">
                         <span class="left">
-                            <i data-lucide="settings" style="width:16px;height:16px;color:var(--color-text-muted);"></i>
+                            <i data-lucide="settings" aria-hidden="true" style="width:16px;height:16px;color:var(--color-text-muted);"></i>
                             System Settings
                         </span>
-                        <span class="chevron"><i data-lucide="chevron-right" style="width:14px;height:14px;"></i></span>
+                        <span class="chevron" aria-hidden="true"><i data-lucide="chevron-right" aria-hidden="true" style="width:14px;height:14px;"></i></span>
                     </a>
                     <?php endif; ?>
                 </div>
 
-                <div class="account-menu-divider"></div>
+                <div class="account-menu-divider" role="separator"></div>
 
-                <div class="account-menu-list">
-                    <a href="<?= BASE_URL ?>logout.php" class="account-menu-item danger">
+                <div class="account-menu-list" role="none">
+                    <a href="<?= BASE_URL ?>logout.php" class="account-menu-item danger" role="menuitem">
                         <span class="left">
-                            <i data-lucide="log-out" style="width:16px;height:16px;"></i>
+                            <i data-lucide="log-out" aria-hidden="true" style="width:16px;height:16px;"></i>
                             Sign Out
                         </span>
                     </a>

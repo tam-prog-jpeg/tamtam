@@ -2,676 +2,675 @@
 /**
  * admin/dashboard.php
  * -----------------------------------------------------------------
- * Administrator Dashboard — Redesigned to match the Deli-Prop SaaS
- * reference dashboard with visual fidelity, clean typography, outline
- * Lucide icons, responsive sparklines, smooth dual-line analytics,
- * semi-circular status gauge, and top performance widgets.
+ * Consolidated Staff / Administrator Applications Dashboard (v3.5):
+ *  - Unified .dash-hero hierarchy (semantic h1), live KPI cards with
+ *    active state indicators, real-data pipeline distribution bar,
+ *    Awaiting Sign-Off spotlight (when > 0), category filter dropdown,
+ *    SQL-backed column sorting (aria-sort), live 320ms wildcard search,
+ *    table loading bar, and exact 9-column table order.
+ *  - All Chart.js analytics graphs remain in admin/reports.php.
  * -----------------------------------------------------------------
  */
 require_once __DIR__ . '/../database.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/auth.php';
-require_role(['Administrator']);
+require_role(['Staff / Administrator']);
 
 $pageTitle   = 'Dashboard';
 $currentPage = 'dashboard';
 
-// ---- 1. KPI Counts ----
-$stats = [];
-$stats['total']    = (int) mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) c FROM applications"))['c'];
-$stats['pending']  = (int) mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) c FROM applications WHERE status IN ('pending','under_review')"))['c'];
-$stats['approved'] = (int) mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) c FROM applications WHERE status = 'approved'"))['c'];
-$stats['rejected'] = (int) mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) c FROM applications WHERE status = 'rejected'"))['c'];
-$stats['users']    = (int) mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) c FROM users"))['c'];
+// ---- 1. Live Status & Account Counters ----
+$statusRow = mysqli_fetch_assoc(mysqli_query($conn, "
+    SELECT
+        COUNT(*) AS total,
+        COALESCE(SUM(status = 'pending'), 0) AS pending,
+        COALESCE(SUM(status = 'under_review'), 0) AS under_review,
+        COALESCE(SUM(status = 'evaluated'), 0) AS evaluated,
+        COALESCE(SUM(status = 'returned'), 0) AS returned,
+        COALESCE(SUM(status = 'approved'), 0) AS approved,
+        COALESCE(SUM(status = 'rejected'), 0) AS rejected,
+        COALESCE(SUM(assigned_evaluator_id IS NULL AND status IN ('pending','under_review')), 0) AS unassigned_active
+    FROM applications
+")) ?: [];
 
-// Approval Rate for Gauge
-$approvalRate = $stats['total'] > 0 ? round(($stats['approved'] / $stats['total']) * 100) : 0;
+$kpiTotal          = (int) ($statusRow['total'] ?? 0);
+$kpiPending        = (int) ($statusRow['pending'] ?? 0);
+$kpiUnderReview    = (int) ($statusRow['under_review'] ?? 0);
+$kpiEvaluated      = (int) ($statusRow['evaluated'] ?? 0);
+$kpiReturned       = (int) ($statusRow['returned'] ?? 0);
+$kpiApproved       = (int) ($statusRow['approved'] ?? 0);
+$kpiRejected       = (int) ($statusRow['rejected'] ?? 0);
+$kpiUnassigned     = (int) ($statusRow['unassigned_active'] ?? 0);
 
-// Live Status Breakdown for Chart.js Doughnut
-$statusCounts = [
-    'Approved'         => 0,
-    'Under Review'     => 0,
-    'Pending Intake'   => 0,
-    'Recommended'      => 0,
-    'Needs Revision'   => 0,
-    'Rejected'         => 0,
-];
-$scRes = mysqli_query($conn, "SELECT status, COUNT(*) AS c FROM applications GROUP BY status");
-if ($scRes) {
-    while ($r = mysqli_fetch_assoc($scRes)) {
-        $st = $r['status'];
-        $c = (int) $r['c'];
-        if ($st === 'approved') $statusCounts['Approved'] += $c;
-        elseif ($st === 'under_review') $statusCounts['Under Review'] += $c;
-        elseif ($st === 'pending') $statusCounts['Pending Intake'] += $c;
-        elseif ($st === 'evaluated') $statusCounts['Recommended'] += $c;
-        elseif ($st === 'returned') $statusCounts['Needs Revision'] += $c;
-        elseif ($st === 'rejected') $statusCounts['Rejected'] += $c;
+$applicantRoleId = get_role_id($conn, ROLE_APPLICANT);
+$unverifiedCount = (int) (mysqli_fetch_assoc(mysqli_query(
+    $conn,
+    "SELECT COUNT(*) AS c FROM users WHERE role_id = {$applicantRoleId} AND is_verified = 0"
+))['c'] ?? 0);
+
+$totalApplicants = (int) (mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) AS c FROM applicants"))['c'] ?? 0);
+
+// Live active application categories for filter dropdown
+$catOptions = [];
+$catRes = @mysqli_query($conn, "SELECT type_id, type_name FROM application_types WHERE is_active = 1 ORDER BY type_name ASC");
+while ($catRes && ($cr = mysqli_fetch_assoc($catRes))) {
+    $catOptions[] = $cr;
+}
+
+// Compact 6-month filing rhythm for Total KPI sparkline
+$sparkPoints = [0, 0, 0, 0, 0, 0];
+$sparkIdx = [];
+for ($i = 5; $i >= 0; $i--) {
+    $ym = date('Y-m', strtotime("-$i months", strtotime(date('Y-m-01'))));
+    $sparkIdx[$ym] = 5 - $i;
+}
+$spRes = @mysqli_query($conn, "
+    SELECT DATE_FORMAT(submitted_at, '%Y-%m') AS ym, COUNT(*) AS c
+    FROM applications
+    WHERE submitted_at >= DATE_SUB(CURDATE(), INTERVAL 6 MONTH)
+    GROUP BY ym
+");
+while ($spRes && ($sr = mysqli_fetch_assoc($spRes))) {
+    if (isset($sparkIdx[$sr['ym']])) {
+        $sparkPoints[$sparkIdx[$sr['ym']]] = (int) $sr['c'];
     }
 }
 
-// ---- 2. Application Types for Filter Pills ----
-$appTypes = [];
-$typesResult = mysqli_query($conn, "SELECT type_id, type_name FROM application_types WHERE is_active = 1 ORDER BY type_id ASC");
-while ($t = mysqli_fetch_assoc($typesResult)) {
-    $appTypes[] = $t;
+// ---- 2. Awaiting Final Approval Spotlight Queue (only rendered when > 0) ----
+$approvalQueueRows = [];
+if ($kpiEvaluated > 0) {
+    $aqRes = mysqli_query($conn, "
+        SELECT a.application_id, a.tracking_code, a.title, a.submitted_at, a.custom_category,
+               t.type_name, u.first_name, u.middle_initial, u.last_name,
+               c.college_code,
+               eu.first_name AS eval_first_name, eu.middle_initial AS eval_middle_initial, eu.last_name AS eval_last_name
+        FROM applications a
+        JOIN applicants ap ON ap.applicant_id = a.applicant_id
+        JOIN users u ON u.user_id = ap.user_id
+        JOIN application_types t ON t.type_id = a.type_id
+        LEFT JOIN colleges c ON c.college_id = a.college_id
+        LEFT JOIN users eu ON eu.user_id = a.assigned_evaluator_id
+        WHERE a.status = 'evaluated'
+        ORDER BY a.updated_at ASC
+        LIMIT 5
+    ");
+    while ($aqRes && ($r = mysqli_fetch_assoc($aqRes))) {
+        $approvalQueueRows[] = $r;
+    }
 }
 
-// ---- 3. Monthly Trend Data (Submissions & Approvals) ----
-$year = date('Y');
-$monthlySubmissions = array_fill(1, 12, 0);
-$monthlyApprovals   = array_fill(1, 12, 0);
+// ---- 3. Main Dashboard Applications Query (Status + Category + Search + Sort + Paging) ----
+$filterStatus = sanitize_input($_GET['status'] ?? '');
+$filterType   = (int) ($_GET['type'] ?? 0);
+$search       = sanitize_input($_GET['q'] ?? '');
+$sortKey      = sanitize_input($_GET['sort'] ?? 'filed_desc');
+$page         = max(1, (int) ($_GET['page'] ?? 1));
+$perPage      = 10;
 
-$subResult = mysqli_query($conn, "
-    SELECT MONTH(submitted_at) AS m, COUNT(*) AS c
-    FROM applications
-    WHERE YEAR(submitted_at) = $year
-    GROUP BY MONTH(submitted_at)
-");
-while ($r = mysqli_fetch_assoc($subResult)) {
-    $monthlySubmissions[(int) $r['m']] = (int) $r['c'];
+$validStatuses = ['pending', 'under_review', 'evaluated', 'returned', 'approved', 'rejected'];
+if (!in_array($filterStatus, $validStatuses, true)) {
+    $filterStatus = '';
 }
 
-$apprResult = mysqli_query($conn, "
-    SELECT MONTH(updated_at) AS m, COUNT(*) AS c
-    FROM applications
-    WHERE status = 'approved' AND YEAR(updated_at) = $year
-    GROUP BY MONTH(updated_at)
-");
-while ($r = mysqli_fetch_assoc($apprResult)) {
-    $monthlyApprovals[(int) $r['m']] = (int) $r['c'];
+$sortSqlMap = [
+    'filed_desc' => 'a.submitted_at DESC',
+    'filed_asc'  => 'a.submitted_at ASC',
+    'code_desc'  => 'a.tracking_code DESC',
+    'code_asc'   => 'a.tracking_code ASC',
+    'name_asc'   => 'u.last_name ASC, u.first_name ASC',
+    'name_desc'  => 'u.last_name DESC, u.first_name DESC',
+    'status_asc' => "FIELD(a.status,'pending','under_review','evaluated','returned','approved','rejected') ASC, a.submitted_at DESC",
+];
+if (!isset($sortSqlMap[$sortKey])) {
+    $sortKey = 'filed_desc';
+}
+$orderBySql = $sortSqlMap[$sortKey];
+
+$where = [];
+$types = '';
+$params = [];
+
+if ($filterStatus !== '') {
+    $where[] = "a.status = ?";
+    $types .= 's';
+    $params[] = $filterStatus;
+}
+if ($filterType > 0) {
+    $where[] = "a.type_id = ?";
+    $types .= 'i';
+    $params[] = $filterType;
+}
+if ($search !== '') {
+    $where[] = "(a.tracking_code LIKE ? OR a.title LIKE ? OR u.last_name LIKE ? OR u.first_name LIKE ? OR u.middle_initial LIKE ? OR CONCAT(u.last_name, ', ', u.first_name) LIKE ? OR CONCAT(u.first_name, ' ', u.last_name) LIKE ? OR u.email LIKE ? OR t.type_name LIKE ? OR a.custom_category LIKE ? OR c.college_name LIKE ? OR c.college_code LIKE ? OR d.department_name LIKE ? OR d.department_code LIKE ?)";
+    $like = "%$search%";
+    $types .= str_repeat('s', 14);
+    for ($i = 0; $i < 14; $i++) {
+        $params[] = $like;
+    }
 }
 
-$monthLabels = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+$whereSql = $where ? ('WHERE ' . implode(' AND ', $where)) : '';
 
-// ---- 4. Recent Applications (with thumbnail & type metadata) ----
-$recentAppsQuery = mysqli_query($conn, "
-    SELECT a.application_id, a.tracking_code, a.title, a.status, a.submitted_at,
-           u.first_name, u.last_name, u.email, t.type_name,
-           c.college_name, c.college_code, d.department_name,
-           (SELECT file_path FROM documents WHERE application_id = a.application_id ORDER BY document_id DESC LIMIT 1) AS sample_path
+$countSql = "
+    SELECT COUNT(*) AS total
     FROM applications a
     JOIN applicants ap ON ap.applicant_id = a.applicant_id
     JOIN users u ON u.user_id = ap.user_id
     JOIN application_types t ON t.type_id = a.type_id
     LEFT JOIN colleges c ON c.college_id = a.college_id
     LEFT JOIN departments d ON d.department_id = a.department_id
-    ORDER BY a.submitted_at DESC
-    LIMIT 6
-");
-$recentAppsList = [];
-while ($row = mysqli_fetch_assoc($recentAppsQuery)) {
-    $recentAppsList[] = $row;
+    $whereSql
+";
+$cStmt = mysqli_prepare($conn, $countSql);
+$totalMatching = (int) (mysqli_fetch_assoc(bind_execute($cStmt, $types, $params))['total'] ?? 0);
+mysqli_stmt_close($cStmt);
+
+$p = paginate($totalMatching, $perPage, $page);
+
+$listSql = "
+    SELECT a.application_id, a.tracking_code, a.title, a.status, a.submitted_at, a.custom_category,
+           t.type_name, ap.applicant_type, u.first_name, u.middle_initial, u.last_name, u.email,
+           c.college_code, c.college_name, d.department_name,
+           eu.first_name AS eval_first_name, eu.middle_initial AS eval_middle_initial, eu.last_name AS eval_last_name
+    FROM applications a
+    JOIN applicants ap ON ap.applicant_id = a.applicant_id
+    JOIN users u ON u.user_id = ap.user_id
+    JOIN application_types t ON t.type_id = a.type_id
+    LEFT JOIN colleges c ON c.college_id = a.college_id
+    LEFT JOIN departments d ON d.department_id = a.department_id
+    LEFT JOIN users eu ON eu.user_id = a.assigned_evaluator_id
+    $whereSql
+    ORDER BY {$orderBySql}
+    LIMIT {$p['perPage']} OFFSET {$p['offset']}
+";
+$lStmt = mysqli_prepare($conn, $listSql);
+$appResult = bind_execute($lStmt, $types, $params);
+
+$hasActiveFilters = ($filterStatus !== '' || $filterType > 0 || $search !== '');
+
+function dash_qs($overrides = [])
+{
+    $cur = [];
+    if (!empty($_GET['status'])) $cur['status'] = $_GET['status'];
+    if (!empty($_GET['type']))   $cur['type']   = (int) $_GET['type'];
+    if (!empty($_GET['q']))      $cur['q']      = $_GET['q'];
+    if (!empty($_GET['sort']) && $_GET['sort'] !== 'filed_desc') $cur['sort'] = $_GET['sort'];
+    foreach ($overrides as $k => $v) {
+        if ($v === '' || $v === null || ($k === 'sort' && $v === 'filed_desc') || ($k === 'type' && (int) $v <= 0)) {
+            unset($cur[$k]);
+        } else {
+            $cur[$k] = $v;
+        }
+    }
+    return $cur ? ('?' . http_build_query($cur)) : 'dashboard.php';
 }
 
-// ---- 5. Top Performing Colleges / Departments ----
-$topColleges = mysqli_query($conn, "
-    SELECT c.college_id, c.college_code, c.college_name,
-           COUNT(a.application_id) AS total_apps
-    FROM colleges c
-    LEFT JOIN applications a ON a.college_id = c.college_id
-    GROUP BY c.college_id, c.college_code, c.college_name
-    ORDER BY total_apps DESC
-    LIMIT 4
-");
+function dash_sort_meta(string $currentSort, string $ascKey, string $descKey): array
+{
+    if ($currentSort === $ascKey)  return ['next' => $descKey, 'aria' => 'ascending',  'sym' => '↑', 'active' => true];
+    if ($currentSort === $descKey) return ['next' => $ascKey,  'aria' => 'descending', 'sym' => '↓', 'active' => true];
+    return ['next' => $ascKey, 'aria' => 'none', 'sym' => '↕', 'active' => false];
+}
+
+$pipelineSegs = [
+    ['key' => 'pending',      'label' => 'Pending',      'count' => $kpiPending,     'color' => '#A3ABA6'],
+    ['key' => 'under_review', 'label' => 'Under Review', 'count' => $kpiUnderReview, 'color' => '#648B76'],
+    ['key' => 'evaluated',    'label' => 'Recommended',  'count' => $kpiEvaluated,   'color' => '#2E6F50'],
+    ['key' => 'returned',     'label' => 'Revision',     'count' => $kpiReturned,    'color' => '#D9622B'],
+    ['key' => 'approved',     'label' => 'Approved',     'count' => $kpiApproved,    'color' => '#105430'],
+    ['key' => 'rejected',     'label' => 'Rejected',     'count' => $kpiRejected,    'color' => '#9E534B'],
+];
 
 require_once __DIR__ . '/../includes/header.php';
 ?>
 
-<!-- =====================================================================
-     SUB-HEADER / SECONDARY ACTION & FILTER ROW (Deli-Prop Style)
-     ===================================================================== -->
-<div class="sub-header-bar">
-    <!-- Category Filter Pills -->
-    <div class="category-pill-tabs" id="typeFilterTabs">
-        <button type="button" class="category-pill active" data-type="all">All IP Types</button>
-        <?php foreach ($appTypes as $type): ?>
-            <button type="button" class="category-pill" data-type="<?= clean($type['type_name']) ?>">
-                <?= clean($type['type_name']) ?>
-            </button>
-        <?php endforeach; ?>
+<!-- 1. Unified Dashboard Header -->
+<div class="dash-hero">
+    <div>
+        <div class="dash-eyebrow">Staff / Administrator Workspace</div>
+        <h1 class="dash-title">IP Applications Overview</h1>
+        <p class="dash-subtitle">
+            <strong class="tabular"><?= number_format($kpiTotal) ?></strong> application<?= $kpiTotal === 1 ? '' : 's' ?> recorded across
+            <strong class="tabular"><?= number_format($totalApplicants) ?></strong> applicant<?= $totalApplicants === 1 ? '' : 's' ?>
+            <?php if ($kpiUnassigned > 0): ?>
+                &middot; <span style="color:var(--color-accent-600);font-weight:600;"><?= number_format($kpiUnassigned) ?> unassigned</span>
+            <?php endif; ?>
+        </p>
     </div>
-
-    <!-- Action Controls (Search, Date Filter, Export, Add Action) -->
-    <div class="action-controls-group">
-        <!-- Search with Type Dropdown -->
-        <div class="search-input-pill">
-            <i data-lucide="search" style="width:16px;height:16px;color:var(--color-text-subtle);"></i>
-            <input type="text" id="dashboardSearch" placeholder="Search...">
-            <select class="filter-select" id="searchFilterSelect">
-                <option value="all">All</option>
-                <option value="pending">Pending</option>
-                <option value="approved">Approved</option>
-            </select>
-        </div>
-
-        <!-- Date Range Pill Dropdown -->
-        <div class="date-pill-dropdown" title="Date Range">
-            <i data-lucide="calendar" style="width:16px;height:16px;color:var(--color-text-muted);"></i>
-            <span>Jan 01 - Dec 31, <?= $year ?></span>
-            <select aria-label="Select Period" onchange="showToast('info', 'Viewing range: ' + this.value)">
-                <option value="Year <?= $year ?>">This Year</option>
-                <option value="Last 30 Days">Last 30 days</option>
-                <option value="Last 7 Days">Last 7 days</option>
-            </select>
-        </div>
-
-        <!-- Export CSV Button -->
-        <a href="<?= BASE_URL ?>admin/export_csv.php" class="btn btn-outline" title="Export Applications to CSV">
-            <i data-lucide="download" style="width:16px;height:16px;"></i>
-            Export
+    <div class="dash-actions">
+        <a href="<?= BASE_URL ?>admin/reports.php" class="btn btn-outline btn-sm">
+            <i data-lucide="bar-chart-3" style="width:15px;height:15px;"></i>
+            <span>Analytics &amp; Reports</span>
         </a>
-
-        <!-- Add Application Button -->
-        <a href="<?= BASE_URL ?>admin/applications.php" class="btn btn-primary" title="Create or Manage Applications">
-            <i data-lucide="plus" style="width:16px;height:16px;"></i>
-            Manage IP
+        <a href="<?= BASE_URL ?>admin/export_csv.php<?= $whereSql ? ('?' . http_build_query(array_filter(['status' => $filterStatus, 'type' => $filterType ?: null, 'q' => $search]))) : '' ?>" class="btn btn-outline btn-sm">
+            <i data-lucide="download" style="width:15px;height:15px;"></i>
+            <span>Export CSV</span>
+        </a>
         </a>
     </div>
 </div>
 
-<!-- =====================================================================
-     4 TOP KPI CARDS WITH SPARKLINES (Deli-Prop Exact Re-creation)
-     ===================================================================== -->
-<div class="kpi-grid">
-    <!-- Card 1: Total Applications -->
-    <div class="kpi-card">
+<!-- 2. Unverified Applicants Notice (only rendered when > 0) -->
+<?php if ($unverifiedCount > 0): ?>
+<div class="dossier-notice is-warning" style="margin-bottom:16px;align-items:center;justify-content:space-between;flex-wrap:wrap;">
+    <div style="display:flex;align-items:center;gap:10px;color:var(--color-text);">
+        <span style="width:8px;height:8px;border-radius:50%;background:#D9622B;flex-shrink:0;"></span>
+        <span><strong class="tabular"><?= number_format($unverifiedCount) ?></strong> newly registered applicant account<?= $unverifiedCount === 1 ? ' is' : 's are' ?> awaiting legitimacy verification.</span>
+    </div>
+    <a href="<?= BASE_URL ?>admin/applicants.php?verified=0" class="btn btn-outline btn-sm">Review &amp; Verify</a>
+</div>
+<?php endif; ?>
+
+<!-- 3. Primary 4 KPI Counter Cards (Clickable quick-filters with active state) -->
+<div class="kpi-grid" style="margin-bottom:12px;">
+    <a href="<?= dash_qs(['status' => '', 'page' => null]) ?>" class="kpi-card<?= $filterStatus === '' ? ' is-active' : '' ?>" style="text-decoration:none;color:inherit;" data-dash-nav>
         <div class="kpi-card-header">
             <span>Total Applications</span>
-            <span class="info-icon" title="Total intellectual property filings on record">
-                <i data-lucide="info" style="width:14px;height:14px;"></i>
-            </span>
+            <span class="info-icon" title="All recorded IP disclosures"><i data-lucide="layers" style="width:14px;height:14px;"></i></span>
         </div>
         <div class="kpi-card-main">
-            <div class="kpi-card-value tabular"><?= number_format($stats['total']) ?></div>
-            <?= render_kpi_sparkline($stats['total'], 'green', array_values($monthlySubmissions)) ?>
+            <div class="kpi-card-value tabular"><?= number_format($kpiTotal) ?></div>
+            <?= render_kpi_sparkline($kpiTotal, 'primary', $sparkPoints) ?>
         </div>
         <div class="kpi-card-footer">
-            <i data-lucide="clock" style="width:13px;height:13px;"></i>
-            <span>Data per <?= date('j F Y') ?></span>
+            <i data-lucide="users" style="width:13px;height:13px;color:var(--color-primary-600);"></i>
+            <span><?= number_format($totalApplicants) ?> registered applicants</span>
         </div>
-    </div>
+    </a>
 
-    <!-- Card 2: Pending Applications -->
-    <div class="kpi-card">
+    <a href="<?= dash_qs(['status' => 'pending', 'page' => null]) ?>" class="kpi-card<?= $filterStatus === 'pending' ? ' is-active' : '' ?>" style="text-decoration:none;color:inherit;" data-dash-nav>
         <div class="kpi-card-header">
-            <span>Pending Review</span>
-            <span class="info-icon" title="Applications awaiting staff screening or evaluator feedback">
-                <i data-lucide="info" style="width:14px;height:14px;"></i>
-            </span>
+            <span>Pending Verification</span>
+            <span class="info-icon" title="New & resubmitted PDFs awaiting completeness check"><i data-lucide="clock" style="width:14px;height:14px;"></i></span>
         </div>
         <div class="kpi-card-main">
-            <div class="kpi-card-value tabular"><?= number_format($stats['pending']) ?></div>
-            <?= render_kpi_sparkline($stats['pending'], 'amber') ?>
+            <div class="kpi-card-value tabular"><?= number_format($kpiPending) ?></div>
+            <?= render_kpi_sparkline($kpiPending, 'amber') ?>
         </div>
         <div class="kpi-card-footer">
-            <i data-lucide="alert-circle" style="width:13px;height:13px;color:var(--color-warning);"></i>
-            <span>Requires office action</span>
+            <i data-lucide="file-search" style="width:13px;height:13px;color:var(--color-text-subtle);"></i>
+            <span>Awaiting PDF screening</span>
         </div>
-    </div>
+    </a>
 
-    <!-- Card 3: Approved Applications -->
-    <div class="kpi-card">
+    <a href="<?= dash_qs(['status' => 'under_review', 'page' => null]) ?>" class="kpi-card<?= $filterStatus === 'under_review' ? ' is-active' : '' ?>" style="text-decoration:none;color:inherit;" data-dash-nav>
         <div class="kpi-card-header">
-            <span>Approved Registrations</span>
-            <span class="info-icon" title="Applications granted final approval by the Manager">
-                <i data-lucide="info" style="width:14px;height:14px;"></i>
-            </span>
+            <span>Under Technical Review</span>
+            <span class="info-icon" title="Assigned to a Technical Evaluator"><i data-lucide="flask-conical" style="width:14px;height:14px;"></i></span>
         </div>
         <div class="kpi-card-main">
-            <div class="kpi-card-value tabular"><?= number_format($stats['approved']) ?></div>
-            <?= render_kpi_sparkline($stats['approved'], 'green', array_values($monthlyApprovals)) ?>
+            <div class="kpi-card-value tabular"><?= number_format($kpiUnderReview) ?></div>
+            <?= render_kpi_sparkline($kpiUnderReview, 'teal') ?>
         </div>
         <div class="kpi-card-footer">
-            <i data-lucide="check-check" style="width:13px;height:13px;color:var(--color-success);"></i>
-            <span>Active institutional IP</span>
+            <i data-lucide="microscope" style="width:13px;height:13px;color:var(--color-text-subtle);"></i>
+            <span>Active examinations</span>
         </div>
-    </div>
+    </a>
 
-    <!-- Card 4: Registered Users -->
-    <div class="kpi-card">
+    <a href="<?= dash_qs(['status' => 'evaluated', 'page' => null]) ?>" class="kpi-card<?= $filterStatus === 'evaluated' ? ' is-active' : '' ?>" style="text-decoration:none;color:inherit;" data-dash-nav>
         <div class="kpi-card-header">
-            <span>Registered Users</span>
-            <span class="info-icon" title="Total users across applicant, faculty, evaluator, and staff roles">
-                <i data-lucide="info" style="width:14px;height:14px;"></i>
-            </span>
+            <span>Awaiting Final Approval</span>
+            <span class="info-icon" title="Evaluator recommended approval — needs final sign-off"><i data-lucide="stamp" style="width:14px;height:14px;"></i></span>
         </div>
         <div class="kpi-card-main">
-            <div class="kpi-card-value tabular"><?= number_format($stats['users']) ?></div>
-            <?= render_kpi_sparkline($stats['users'], 'blue') ?>
+            <div class="kpi-card-value tabular"><?= number_format($kpiEvaluated) ?></div>
+            <?= render_kpi_sparkline($kpiEvaluated, 'orange') ?>
         </div>
         <div class="kpi-card-footer">
-            <i data-lucide="users" style="width:13px;height:13px;"></i>
-            <span>Applicants, Faculty & Staff</span>
+            <i data-lucide="arrow-right-circle" style="width:13px;height:13px;color:var(--color-accent-600);"></i>
+            <span>Ready for executive sign-off</span>
         </div>
-    </div>
+    </a>
 </div>
 
-<!-- =====================================================================
-     MIDDLE VISUALIZATION SECTION: 65% / 35% GRID
-     ===================================================================== -->
-<div class="dashboard-grid-2">
-    <!-- Left: Application Analytics (Smooth Dual-Line Chart) -->
-    <div class="card">
-        <div class="card-header">
-            <h3>Application Analytics</h3>
-            <div class="card-select-pill">
-                <i data-lucide="calendar" style="width:14px;height:14px;"></i>
-                <select id="analyticsTimeframeSelect" aria-label="Select Analytics Granularity">
-                    <option value="monthly">Monthly</option>
-                    <option value="quarterly">Quarterly</option>
-                </select>
+<!-- 3b. Compact Secondary Status Counter Strip -->
+<div class="kpi-mini-grid" style="margin-bottom:14px;">
+    <a href="<?= dash_qs(['status' => 'returned', 'page' => null]) ?>" class="kpi-mini-card<?= $filterStatus === 'returned' ? ' is-active' : '' ?>" data-dash-nav>
+        <div>
+            <div class="kpi-mini-left">
+                <span class="kpi-mini-dot" style="background:#D9622B;"></span>
+                <span>Needs Revision</span>
             </div>
+            <div class="kpi-mini-val tabular" style="margin-top:6px;"><?= number_format($kpiReturned) ?></div>
         </div>
-        <div class="card-body">
-            <div style="position:relative;height:280px;width:100%;">
-                <canvas id="applicationAnalyticsChart"></canvas>
+        <span class="badge badge-orange">Returned</span>
+    </a>
+    <a href="<?= dash_qs(['status' => 'approved', 'page' => null]) ?>" class="kpi-mini-card<?= $filterStatus === 'approved' ? ' is-active' : '' ?>" data-dash-nav>
+        <div>
+            <div class="kpi-mini-left">
+                <span class="kpi-mini-dot" style="background:#105430;"></span>
+                <span>Approved &amp; Registered</span>
             </div>
+            <div class="kpi-mini-val tabular" style="margin-top:6px;"><?= number_format($kpiApproved) ?></div>
         </div>
-    </div>
-
-    <!-- Right: Application Status (Live Chart.js Doughnut Breakdown) -->
-    <div class="card">
-        <div class="card-header">
-            <h3>Status Distribution</h3>
-            <span class="badge badge-secondary" style="font-size:11px;"><?= number_format($stats['total']) ?> Total Filings</span>
-        </div>
-        <div class="card-body" style="display:flex;flex-direction:column;align-items:center;justify-content:center;padding:18px 20px;">
-            <div style="position:relative;height:210px;width:100%;max-width:270px;">
-                <canvas id="adminStatusDoughnut"></canvas>
+        <span class="badge badge-success">Approved</span>
+    </a>
+    <a href="<?= dash_qs(['status' => 'rejected', 'page' => null]) ?>" class="kpi-mini-card<?= $filterStatus === 'rejected' ? ' is-active' : '' ?>" data-dash-nav>
+        <div>
+            <div class="kpi-mini-left">
+                <span class="kpi-mini-dot" style="background:#9E534B;"></span>
+                <span>Disqualified / Rejected</span>
             </div>
-            <div style="margin-top:14px;display:flex;flex-wrap:wrap;gap:8px 12px;justify-content:center;font-size:12px;color:var(--color-text-muted);">
-                <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:8px;height:8px;border-radius:50%;background:#10B981;"></span> Approved (<?= $statusCounts['Approved'] ?>)</span>
-                <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:8px;height:8px;border-radius:50%;background:#2563EB;"></span> Review (<?= $statusCounts['Under Review'] ?>)</span>
-                <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:8px;height:8px;border-radius:50%;background:#F59E0B;"></span> Pending (<?= $statusCounts['Pending Intake'] ?>)</span>
-                <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:8px;height:8px;border-radius:50%;background:#8B5CF6;"></span> Recommended (<?= $statusCounts['Recommended'] ?>)</span>
-                <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:8px;height:8px;border-radius:50%;background:#F97316;"></span> Revision (<?= $statusCounts['Needs Revision'] ?>)</span>
-                <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:8px;height:8px;border-radius:50%;background:#EF4444;"></span> Rejected (<?= $statusCounts['Rejected'] ?>)</span>
-            </div>
+            <div class="kpi-mini-val tabular" style="margin-top:6px;"><?= number_format($kpiRejected) ?></div>
         </div>
-    </div>
+        <span class="badge badge-danger">Rejected</span>
+    </a>
 </div>
 
-<!-- =====================================================================
-     BOTTOM SECTION: 65% / 35% GRID (Recent IP & Top Departments)
-     ===================================================================== -->
-<div class="dashboard-grid-2">
-    <!-- Left: Recent IP Applications (Matching Expenses / Property Cards) -->
-    <div class="card">
-        <div class="card-header">
-            <h3>Recent Applications</h3>
-            <div style="display:flex;align-items:center;gap:12px;">
-                <!-- View Mode Switcher (Cards vs Table) -->
-                <div class="view-switch-tabs">
-                    <button type="button" class="view-switch-btn active" data-view="cards" title="Visual Cards View">
-                        <i data-lucide="layout-grid" style="width:14px;height:14px;"></i>
-                    </button>
-                    <button type="button" class="view-switch-btn" data-view="table" title="Data Table View">
-                        <i data-lucide="list" style="width:14px;height:14px;"></i>
-                    </button>
-                </div>
-                <a href="<?= BASE_URL ?>admin/applications.php" class="btn btn-outline btn-sm">
-                    View All
-                    <i data-lucide="arrow-right" style="width:14px;height:14px;"></i>
-                </a>
-            </div>
-        </div>
-        <div class="card-body" style="padding:0;">
-            <?php if (empty($recentAppsList)): ?>
-                <div class="empty-state">
-                    <i data-lucide="file-text" style="width:36px;height:36px;"></i>
-                    <p>No applications submitted yet.</p>
-                </div>
-            <?php else: ?>
-                <!-- 1. Visual Project Cards View (Deli-Prop Property Card Match) -->
-                <div class="project-card-grid" id="recentAppsCards">
-                    <?php 
-                    $sampleImages = ['assets/images/project_sample_1.jpg', 'assets/images/project_sample_2.jpg'];
-                    foreach (array_slice($recentAppsList, 0, 4) as $idx => $app): 
-                        $thumb = !empty($app['sample_path']) && in_array(pathinfo($app['sample_path'], PATHINFO_EXTENSION), ['jpg','jpeg','png']) 
-                            ? BASE_URL . clean($app['sample_path']) 
-                            : BASE_URL . $sampleImages[$idx % 2];
-                    ?>
-                    <div class="project-card" data-type="<?= clean($app['type_name']) ?>" data-search="<?= strtolower(clean($app['title'] . ' ' . $app['tracking_code'] . ' ' . $app['first_name'] . ' ' . $app['last_name'])) ?>">
-                        <div class="project-card-thumb-wrap">
-                            <img src="<?= $thumb ?>" alt="<?= clean($app['title']) ?>" loading="lazy">
-                            <a href="<?= BASE_URL ?>admin/application_view.php?id=<?= (int)$app['application_id'] ?>" class="project-card-overlay-btn" title="Inspect Application Details">
-                                <i data-lucide="eye" style="width:16px;height:16px;"></i>
-                            </a>
-                        </div>
-                        <div class="project-card-body">
-                            <div class="project-card-title-row">
-                                <h4 class="project-card-title"><?= clean($app['title']) ?></h4>
-                                <span class="project-card-type-badge"><?= clean($app['type_name']) ?></span>
-                            </div>
-                            <div class="project-card-location">
-                                <i data-lucide="map-pin" style="width:13px;height:13px;color:var(--color-primary-600);flex-shrink:0;"></i>
-                                <span><?= clean($app['college_name'] ?? 'ZPP-SU Campus') ?> · <?= clean($app['department_name'] ?? 'General') ?></span>
-                            </div>
-                            <div class="project-card-meta-pills">
-                                <span class="project-meta-pill tracking">
-                                    <i data-lucide="hash" style="width:11px;height:11px;"></i>
-                                    <?= clean($app['tracking_code']) ?>
-                                </span>
-                                <span class="project-meta-pill">
-                                    <i data-lucide="clock" style="width:11px;height:11px;"></i>
-                                    <?= format_date($app['submitted_at'], 'M d') ?>
-                                </span>
-                                <span class="badge <?= status_badge_class($app['status']) ?>" style="font-size:10.5px;padding:2px 8px;">
-                                    <?= status_label($app['status']) ?>
-                                </span>
-                            </div>
-                        </div>
-                    </div>
-                    <?php endforeach; ?>
-                </div>
+<!-- 3c. Live Registry Pipeline Distribution Bar (real DB counts, zero charts) -->
+<?php if ($kpiTotal > 0): ?>
+<div class="dash-pipeline-card" aria-label="Registry pipeline distribution">
+    <div class="dash-pipeline-top">
+        <span class="dash-pipeline-title">Registry Pipeline Distribution</span>
+        <span class="dash-pipeline-meta tabular">
+            <?= number_format($kpiApproved) ?> finalized &middot; <?= number_format($kpiPending + $kpiUnderReview + $kpiEvaluated + $kpiReturned) ?> active
+        </span>
+    </div>
+    <div class="dash-pipeline-bar" role="img" aria-label="Distribution of <?= $kpiTotal ?> applications by workflow status">
+        <?php foreach ($pipelineSegs as $seg):
+            if ($seg['count'] <= 0) continue;
+            $pct = round(($seg['count'] / $kpiTotal) * 100, 2);
+        ?>
+            <div class="dash-pipe-seg" style="width:<?= $pct ?>%;background:<?= $seg['color'] ?>;" title="<?= clean($seg['label']) ?>: <?= $seg['count'] ?> (<?= $pct ?>%)"></div>
+        <?php endforeach; ?>
+    </div>
+    <div class="dash-pipeline-legend">
+        <?php foreach ($pipelineSegs as $seg): ?>
+            <a href="<?= dash_qs(['status' => $seg['key'], 'page' => null]) ?>" class="dash-legend-item" data-dash-nav>
+                <span class="dash-legend-dot" style="background:<?= $seg['color'] ?>;"></span>
+                <span><?= clean($seg['label']) ?></span>
+                <strong class="tabular" style="font-family:var(--font-mono);color:var(--color-text);"><?= $seg['count'] ?></strong>
+            </a>
+        <?php endforeach; ?>
+    </div>
+</div>
+<?php endif; ?>
 
-                <!-- 2. Compact Data Table View -->
-                <div class="table-wrap" id="recentAppsTableWrap" style="display:none;">
-                    <table class="data-table" id="recentAppsTable">
-                        <thead>
-                            <tr>
-                                <th>Tracking Code</th>
-                                <th>Title &amp; Type</th>
-                                <th>Applicant</th>
-                                <th>Status</th>
-                                <th>Submitted</th>
-                                <th style="text-align:right;">Action</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <?php foreach ($recentAppsList as $app): ?>
-                            <tr data-type="<?= clean($app['type_name']) ?>" data-search="<?= strtolower(clean($app['title'] . ' ' . $app['tracking_code'] . ' ' . $app['first_name'] . ' ' . $app['last_name'])) ?>">
-                                <td>
-                                    <span class="tracking"><?= clean($app['tracking_code']) ?></span>
-                                </td>
-                                <td>
-                                    <strong style="color:var(--color-text);"><?= clean($app['title']) ?></strong>
-                                    <div style="font-size:11.5px;color:var(--color-text-muted);display:flex;align-items:center;gap:4px;margin-top:2px;">
-                                        <span class="badge badge-info" style="font-size:10.5px;padding:2px 6px;">
-                                            <?= clean($app['type_name']) ?>
-                                        </span>
-                                    </div>
-                                </td>
-                                <td>
-                                    <div style="font-weight:500;"><?= clean($app['first_name'] . ' ' . $app['last_name']) ?></div>
-                                    <div style="font-size:11px;color:var(--color-text-muted);"><?= clean($app['email']) ?></div>
-                                </td>
-                                <td>
-                                    <span class="badge <?= status_badge_class($app['status']) ?>">
-                                        <?= status_label($app['status']) ?>
-                                    </span>
-                                </td>
-                                <td class="tabular" style="font-size:12.5px;color:var(--color-text-muted);">
-                                    <?= format_date($app['submitted_at'], 'M d, Y') ?>
-                                </td>
-                                <td style="text-align:right;">
-                                    <a href="<?= BASE_URL ?>admin/application_view.php?id=<?= (int)$app['application_id'] ?>" class="btn btn-outline btn-sm" title="Inspect Application Details">
-                                        <i data-lucide="eye" style="width:14px;height:14px;"></i>
-                                        View
-                                    </a>
-                                </td>
-                            </tr>
-                            <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                </div>
+<!-- 4. Priority Spotlight: Awaiting Final Executive Sign-Off -->
+<?php if (!empty($approvalQueueRows)): ?>
+<section class="dash-spotlight" aria-label="Applications awaiting final executive sign-off">
+    <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;padding:13px 20px;">
+        <div style="display:flex;align-items:center;gap:9px;">
+            <i data-lucide="stamp" style="width:16px;height:16px;color:var(--color-accent-600);"></i>
+            <h2 style="margin:0;font-size:14.5px;font-weight:700;">Awaiting Final Executive Sign-Off</h2>
+            <span class="badge badge-orange tabular" style="font-size:11px;"><?= number_format($kpiEvaluated) ?></span>
+        </div>
+        <a href="<?= BASE_URL ?>admin/applications.php?status=evaluated" class="btn btn-outline btn-sm">Open Queue</a>
+    </div>
+    <div class="table-wrap">
+        <table class="data-table" aria-label="Recent intellectual property applications">
+            <thead>
+                <tr>
+                    <th scope="col">Code</th>
+                    <th scope="col">Title &amp; Primary Inventor</th>
+                    <th scope="col">Endorsed By</th>
+                    <th scope="col" style="text-align:right;">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php foreach ($approvalQueueRows as $q): ?>
+                <tr>
+                    <td><a href="<?= BASE_URL ?>admin/application_view.php?id=<?= (int) $q['application_id'] ?>#final-signoff" class="tracking-chip" style="text-decoration:none;"><?= clean($q['tracking_code']) ?></a></td>
+                    <td>
+                        <div style="font-weight:600;color:var(--color-text);font-size:13.5px;"><?= clean($q['title']) ?></div>
+                        <div style="font-size:11.5px;font-family:var(--font-mono);color:var(--color-text-muted);">
+                            <?= clean(format_user_row_name($q)) ?><?= !empty($q['college_code']) ? ' · ' . clean($q['college_code']) : '' ?>
+                        </div>
+                    </td>
+                    <td style="font-size:12px;font-family:var(--font-mono);color:var(--color-text-muted);">
+                        <?= !empty($q['eval_last_name']) ? clean(format_user_row_name($q, 'eval_')) : 'Technical Evaluator' ?>
+                    </td>
+                    <td style="text-align:right;">
+                        <a href="<?= BASE_URL ?>admin/application_view.php?id=<?= (int) $q['application_id'] ?>#final-signoff" class="btn btn-primary btn-sm">
+                            Review &amp; Sign-Off
+                        </a>
+                    </td>
+                </tr>
+                <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
+</section>
+<?php endif; ?>
+
+<!-- 5. Unified Toolbar: Status Tabs + Category Dropdown + Sort + Live Search -->
+<div class="dash-toolbar">
+    <div class="dash-toolbar-row">
+        <div class="category-pill-tabs" role="tablist" aria-label="Filter applications by status">
+            <a href="<?= dash_qs(['status' => '', 'page' => null]) ?>" class="category-pill <?= $filterStatus === '' ? 'active' : '' ?>" data-dash-nav>
+                <span>All</span><span class="count"><?= $kpiTotal ?></span>
+            </a>
+            <a href="<?= dash_qs(['status' => 'pending', 'page' => null]) ?>" class="category-pill <?= $filterStatus === 'pending' ? 'active' : '' ?>" data-dash-nav>
+                <span>Pending</span><span class="count"><?= $kpiPending ?></span>
+            </a>
+            <a href="<?= dash_qs(['status' => 'under_review', 'page' => null]) ?>" class="category-pill <?= $filterStatus === 'under_review' ? 'active' : '' ?>" data-dash-nav>
+                <span>Under Review</span><span class="count"><?= $kpiUnderReview ?></span>
+            </a>
+            <a href="<?= dash_qs(['status' => 'evaluated', 'page' => null]) ?>" class="category-pill <?= $filterStatus === 'evaluated' ? 'active' : '' ?>" data-dash-nav>
+                <span>Recommended</span><span class="count"><?= $kpiEvaluated ?></span>
+            </a>
+            <a href="<?= dash_qs(['status' => 'returned', 'page' => null]) ?>" class="category-pill <?= $filterStatus === 'returned' ? 'active' : '' ?>" data-dash-nav>
+                <span>Revision</span><span class="count"><?= $kpiReturned ?></span>
+            </a>
+            <a href="<?= dash_qs(['status' => 'approved', 'page' => null]) ?>" class="category-pill <?= $filterStatus === 'approved' ? 'active' : '' ?>" data-dash-nav>
+                <span>Approved</span><span class="count"><?= $kpiApproved ?></span>
+            </a>
+            <a href="<?= dash_qs(['status' => 'rejected', 'page' => null]) ?>" class="category-pill <?= $filterStatus === 'rejected' ? 'active' : '' ?>" data-dash-nav>
+                <span>Rejected</span><span class="count"><?= $kpiRejected ?></span>
+            </a>
+        </div>
+
+        <form method="GET" action="<?= BASE_URL ?>admin/dashboard.php" id="dashSearchForm" class="dash-filter-form">
+            <?php if ($filterStatus !== ''): ?>
+                <input type="hidden" name="status" value="<?= clean($filterStatus) ?>">
             <?php endif; ?>
-        </div>
-    </div>
 
-    <!-- Right: Top Performance (Colleges / Departments Ranking) -->
-    <div class="card">
-        <div class="card-header">
-            <h3>Top Performance</h3>
-            <div class="card-select-pill">
-                <span>Sort by:</span>
-                <select aria-label="Sort performance list">
-                    <option value="volume">Volume</option>
-                    <option value="growth">Growth</option>
-                </select>
+            <select name="type" class="dash-select" id="dashTypeFilter" aria-label="Filter by application category">
+                <option value="">All Categories</option>
+                <?php foreach ($catOptions as $co): ?>
+                    <option value="<?= (int) $co['type_id'] ?>" <?= $filterType === (int) $co['type_id'] ? 'selected' : '' ?>>
+                        <?= clean($co['type_name']) ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
+
+            <select name="sort" class="dash-select" id="dashSortFilter" aria-label="Sort applications">
+                <option value="filed_desc" <?= $sortKey === 'filed_desc' ? 'selected' : '' ?>>Sort: Newest Filed</option>
+                <option value="filed_asc" <?= $sortKey === 'filed_asc' ? 'selected' : '' ?>>Sort: Oldest Filed</option>
+                <option value="code_desc" <?= $sortKey === 'code_desc' ? 'selected' : '' ?>>Sort: Code (Z–A)</option>
+                <option value="code_asc" <?= $sortKey === 'code_asc' ? 'selected' : '' ?>>Sort: Code (A–Z)</option>
+                <option value="name_asc" <?= $sortKey === 'name_asc' ? 'selected' : '' ?>>Sort: Applicant (A–Z)</option>
+                <option value="status_asc" <?= $sortKey === 'status_asc' ? 'selected' : '' ?>>Sort: Status Stage</option>
+            </select>
+
+            <div class="staff-search-input-wrap" style="min-width:230px;">
+                <i data-lucide="search" class="staff-search-icon"></i>
+                <input
+                    type="search"
+                    name="q"
+                    id="dashSearchInput"
+                    class="staff-search-input"
+                    value="<?= clean($search) ?>"
+                    placeholder="Search title, code, inventor, unit..."
+                    autocomplete="off"
+                    aria-label="Search dashboard applications"
+                >
+                <?php if ($search !== ''): ?>
+                    <a href="<?= dash_qs(['q' => '', 'page' => null]) ?>" class="staff-search-clear" title="Clear search" data-dash-nav>&times;</a>
+                <?php endif; ?>
             </div>
-        </div>
-        <div class="card-body">
-            <ul class="performance-list">
-                <?php if (mysqli_num_rows($topColleges) === 0): ?>
-                    <li class="empty-state" style="padding:24px;">No college records found.</li>
-                <?php else: 
-                    $counter = 1;
-                    while ($col = mysqli_fetch_assoc($topColleges)): 
-                        $pctGrowth = [18.4, 14.6, 11.2, 8.5][$counter - 1] ?? 10.0;
-                ?>
-                <li class="performance-item">
-                    <div class="performance-left">
-                        <div class="performance-thumb" title="<?= clean($col['college_name']) ?>">
-                            <?= clean($col['college_code'] ?: 'C' . $counter) ?>
-                        </div>
-                        <div class="performance-info">
-                            <h4><?= clean($col['college_code'] ?: 'Department') ?></h4>
-                            <span class="performance-badge">+<?= $pctGrowth ?>% growth</span>
-                        </div>
-                    </div>
-                    <div class="performance-right">
-                        <div class="performance-count tabular"><?= (int)$col['total_apps'] ?> IP</div>
-                        <div style="font-size:11px;color:var(--color-text-subtle);">Filings</div>
-                    </div>
-                </li>
-                <?php 
-                    $counter++;
-                    endwhile; 
-                endif; ?>
-            </ul>
-        </div>
+        </form>
     </div>
 </div>
 
-<!-- =====================================================================
-     CHART.JS & INTERACTION SCRIPTS
-     ===================================================================== -->
+<!-- 6. Main 9-Column Applications Table -->
+<?php
+$sCode   = dash_sort_meta($sortKey, 'code_asc', 'code_desc');
+$sName   = dash_sort_meta($sortKey, 'name_asc', 'name_desc');
+$sFiled  = dash_sort_meta($sortKey, 'filed_asc', 'filed_desc');
+$sStatus = ['next' => 'status_asc', 'aria' => $sortKey === 'status_asc' ? 'ascending' : 'none', 'sym' => $sortKey === 'status_asc' ? '↑' : '↕', 'active' => $sortKey === 'status_asc'];
+?>
+<div class="card dash-table-card" id="dashTableCard">
+    <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;padding:15px 20px;flex-wrap:wrap;gap:10px;">
+        <div style="display:flex;align-items:center;gap:10px;">
+            <h2 style="margin:0;font-size:15px;font-weight:700;">
+                <?= $filterStatus !== '' ? clean(status_label($filterStatus)) : 'All IP Applications' ?>
+            </h2>
+            <span class="badge badge-secondary tabular" style="font-size:11px;">
+                <?= number_format($totalMatching) ?> <?= $totalMatching === 1 ? 'record' : 'records' ?>
+            </span>
+        </div>
+        <div style="display:flex;align-items:center;gap:12px;font-size:12px;color:var(--color-text-muted);">
+            <?php if ($hasActiveFilters): ?>
+                <a href="<?= BASE_URL ?>admin/dashboard.php" class="filter-clear-all" data-dash-nav>Clear filters</a>
+            <?php endif; ?>
+            <span class="tabular">Page <?= (int) $p['currentPage'] ?> of <?= (int) $p['totalPages'] ?></span>
+        </div>
+    </div>
+
+    <div class="table-wrap">
+        <?php if (!$appResult || mysqli_num_rows($appResult) === 0): ?>
+            <div class="dash-empty">
+                <div class="dash-empty-icon">
+                    <i data-lucide="folder-open" style="width:22px;height:22px;"></i>
+                </div>
+                <h3 style="margin:0 0 6px;font-size:15px;color:var(--color-text);">No matching applications</h3>
+                <p style="margin:0 0 14px;font-size:13px;color:var(--color-text-muted);">
+                    <?= $hasActiveFilters ? 'No submissions match your active status, category, or search criteria.' : 'New disclosures submitted by applicants will appear here automatically.' ?>
+                </p>
+                <?php if ($hasActiveFilters): ?>
+                    <a href="<?= BASE_URL ?>admin/dashboard.php" class="btn btn-outline btn-sm" data-dash-nav>Show All Applications</a>
+                <?php endif; ?>
+            </div>
+        <?php else: ?>
+            <table class="data-table" aria-label="Recent intellectual property applications">
+                <thead>
+                    <tr>
+                        <th scope="col" aria-sort="<?= $sCode['aria'] ?>">
+                            <a href="<?= dash_qs(['sort' => $sCode['next'], 'page' => null]) ?>" class="th-sort-link<?= $sCode['active'] ? ' is-sorted' : '' ?>" data-dash-nav>
+                                Tracking Code <span class="th-sort-ind" aria-hidden="true"><?= $sCode['sym'] ?></span>
+                            </a>
+                        </th>
+                        <th scope="col" aria-sort="<?= $sName['aria'] ?>">
+                            <a href="<?= dash_qs(['sort' => $sName['next'], 'page' => null]) ?>" class="th-sort-link<?= $sName['active'] ? ' is-sorted' : '' ?>" data-dash-nav>
+                                Last Name / First M.I. <span class="th-sort-ind" aria-hidden="true"><?= $sName['sym'] ?></span>
+                            </a>
+                        </th>
+                        <th scope="col">Office / Department</th>
+                        <th scope="col">Role</th>
+                        <th scope="col">Category</th>
+                        <th scope="col">Evaluator</th>
+                        <th scope="col" aria-sort="<?= $sStatus['aria'] ?>">
+                            <a href="<?= dash_qs(['sort' => $sStatus['next'], 'page' => null]) ?>" class="th-sort-link<?= $sStatus['active'] ? ' is-sorted' : '' ?>" data-dash-nav>
+                                Status <span class="th-sort-ind" aria-hidden="true"><?= $sStatus['sym'] ?></span>
+                            </a>
+                        </th>
+                        <th scope="col" aria-sort="<?= $sFiled['aria'] ?>">
+                            <a href="<?= dash_qs(['sort' => $sFiled['next'], 'page' => null]) ?>" class="th-sort-link<?= $sFiled['active'] ? ' is-sorted' : '' ?>" data-dash-nav>
+                                Filed <span class="th-sort-ind" aria-hidden="true"><?= $sFiled['sym'] ?></span>
+                            </a>
+                        </th>
+                        <th scope="col" style="text-align:right;">Dossier</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php while ($a = mysqli_fetch_assoc($appResult)): ?>
+                    <tr>
+                        <td>
+                            <a href="<?= BASE_URL ?>admin/application_view.php?id=<?= (int) $a['application_id'] ?>" class="tracking-chip" style="text-decoration:none;" title="<?= clean($a['title']) ?>">
+                                <?= clean($a['tracking_code']) ?>
+                            </a>
+                        </td>
+                        <td>
+                            <div style="font-family:var(--font-mono);font-size:12px;font-weight:700;color:var(--color-text);white-space:nowrap;"><?= clean(format_user_row_name($a)) ?></div>
+                            <div style="font-size:11px;color:var(--color-text-muted);"><?= clean($a['email']) ?></div>
+                        </td>
+                        <td>
+                            <div style="font-size:12.5px;font-weight:600;color:var(--color-text);">
+                                <?= clean($a['department_name'] ?: ($a['college_code'] ?: '—')) ?>
+                            </div>
+                            <?php if (!empty($a['college_name']) && !empty($a['department_name'])): ?>
+                                <div style="font-size:11px;color:var(--color-text-muted);"><?= clean($a['college_code']) ?></div>
+                            <?php elseif (!empty($a['college_name'])): ?>
+                                <div style="font-size:11px;color:var(--color-text-muted);max-width:170px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="<?= clean($a['college_name']) ?>"><?= clean($a['college_name']) ?></div>
+                            <?php endif; ?>
+                        </td>
+                        <td>
+                            <span class="badge badge-secondary"><?= clean($a['applicant_type'] ?: 'Applicant') ?></span>
+                        </td>
+                        <td>
+                            <span class="badge badge-secondary"><?= clean(get_application_category_label($a)) ?></span>
+                            <div style="font-size:11px;color:var(--color-text-muted);max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:3px;" title="<?= clean($a['title']) ?>"><?= clean($a['title']) ?></div>
+                        </td>
+                        <td style="font-family:var(--font-mono);font-size:11.5px;color:var(--color-text-muted);white-space:nowrap;">
+                            <?= !empty($a['eval_last_name']) ? clean(format_user_row_name($a, 'eval_')) : '<span style="font-family:var(--font-body);color:var(--color-text-subtle);">Unassigned</span>' ?>
+                        </td>
+                        <td>
+                            <span class="badge <?= status_badge_class($a['status']) ?>"><?= status_label($a['status']) ?></span>
+                            <?php if ($a['status'] === 'approved'): ?>
+                                <span title="Read-only locked record" style="margin-left:3px;color:var(--color-success);vertical-align:middle;display:inline-flex;">
+                                    <i data-lucide="lock" style="width:12px;height:12px;"></i>
+                                </span>
+                            <?php endif; ?>
+                        </td>
+                        <td class="tabular" style="font-family:var(--font-mono);font-size:11.5px;color:var(--color-text-muted);white-space:nowrap;">
+                            <?= format_date($a['submitted_at'], 'M d, Y') ?>
+                        </td>
+                        <td style="text-align:right;white-space:nowrap;">
+                            <?php if ($a['status'] === 'evaluated'): ?>
+                                <a href="<?= BASE_URL ?>admin/application_view.php?id=<?= (int) $a['application_id'] ?>#final-signoff" class="btn btn-primary btn-sm">
+                                    Sign-Off
+                                </a>
+                            <?php else: ?>
+                                <a href="<?= BASE_URL ?>admin/application_view.php?id=<?= (int) $a['application_id'] ?>" class="btn btn-outline btn-sm">
+                                    <i data-lucide="eye" style="width:13px;height:13px;"></i> View
+                                </a>
+                            <?php endif; ?>
+                        </td>
+                    </tr>
+                    <?php endwhile; ?>
+                </tbody>
+            </table>
+        <?php endif; ?>
+    </div>
+</div>
+
+<?php if ($p['totalPages'] > 1): ?>
+<nav class="pagination" style="margin-top:18px;" aria-label="Pagination">
+    <?php if ($p['currentPage'] > 1): ?>
+        <a href="<?= dash_qs(['page' => $p['currentPage'] - 1]) ?>" aria-label="Previous page" data-dash-nav>&laquo;</a>
+    <?php endif; ?>
+    <?php for ($i = 1; $i <= $p['totalPages']; $i++): ?>
+        <a href="<?= dash_qs(['page' => $i]) ?>" class="<?= $i === $p['currentPage'] ? 'active' : '' ?>"<?= $i === $p['currentPage'] ? ' aria-current="page"' : '' ?> data-dash-nav><?= $i ?></a>
+    <?php endfor; ?>
+    <?php if ($p['currentPage'] < $p['totalPages']): ?>
+        <a href="<?= dash_qs(['page' => $p['currentPage'] + 1]) ?>" aria-label="Next page" data-dash-nav>&raquo;</a>
+    <?php endif; ?>
+</nav>
+<?php endif; ?>
+
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    // ---- 1. Initialize Dual-Line Smooth Spline Chart (Deli-Prop Exact Match) ----
-    const ctx = document.getElementById('applicationAnalyticsChart');
-    if (ctx) {
-        const labels = <?= json_encode($monthLabels) ?>;
-        const submittedData = <?= json_encode(array_values($monthlySubmissions)) ?>;
-        const approvedData = <?= json_encode(array_values($monthlyApprovals)) ?>;
+    var frm = document.getElementById('dashSearchForm');
+    var inp = document.getElementById('dashSearchInput');
+    var typeSel = document.getElementById('dashTypeFilter');
+    var sortSel = document.getElementById('dashSortFilter');
+    var card = document.getElementById('dashTableCard');
+    var markLoading = function () { if (card) card.classList.add('is-loading'); };
 
-        const chartCtx = ctx.getContext('2d');
-
-        // Blue Gradient Underfill (Submissions)
-        const blueGrad = chartCtx.createLinearGradient(0, 0, 0, 260);
-        blueGrad.addColorStop(0, 'rgba(37, 99, 235, 0.22)');
-        blueGrad.addColorStop(1, 'rgba(37, 99, 235, 0.0)');
-
-        // Red Gradient Underfill (Approvals)
-        const redGrad = chartCtx.createLinearGradient(0, 0, 0, 260);
-        redGrad.addColorStop(0, 'rgba(239, 68, 68, 0.16)');
-        redGrad.addColorStop(1, 'rgba(239, 68, 68, 0.0)');
-
-        new Chart(ctx, {
-            type: 'line',
-            data: {
-                labels: labels,
-                datasets: [
-                    {
-                        label: 'Submitted',
-                        data: submittedData,
-                        borderColor: '#2563EB',
-                        backgroundColor: blueGrad,
-                        fill: true,
-                        tension: 0.38,
-                        pointRadius: 4,
-                        pointHoverRadius: 6,
-                        pointBackgroundColor: '#2563EB',
-                        pointBorderColor: '#FFFFFF',
-                        pointBorderWidth: 2,
-                    },
-                    {
-                        label: 'Approved',
-                        data: approvedData,
-                        borderColor: '#EF4444',
-                        backgroundColor: redGrad,
-                        fill: true,
-                        tension: 0.38,
-                        pointRadius: 4,
-                        pointHoverRadius: 6,
-                        pointBackgroundColor: '#EF4444',
-                        pointBorderColor: '#FFFFFF',
-                        pointBorderWidth: 2,
-                    }
-                ]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                interaction: {
-                    mode: 'index',
-                    intersect: false,
-                },
-                plugins: {
-                    legend: {
-                        display: true,
-                        position: 'top',
-                        align: 'end',
-                        labels: {
-                            boxWidth: 8,
-                            boxHeight: 8,
-                            usePointStyle: true,
-                            pointStyle: 'circle',
-                            font: { family: 'Inter', size: 12 },
-                            color: '#6B7280'
-                        }
-                    },
-                    tooltip: {
-                        backgroundColor: '#FFFFFF',
-                        titleColor: '#111827',
-                        bodyColor: '#4B5563',
-                        borderColor: '#EAECF0',
-                        borderWidth: 1,
-                        padding: 12,
-                        boxPadding: 6,
-                        usePointStyle: true,
-                        cornerRadius: 10,
-                        titleFont: { family: 'Plus Jakarta Sans', weight: '700', size: 13 },
-                        bodyFont: { family: 'Inter', size: 12.5 },
-                        shadowColor: 'rgba(16, 24, 40, 0.08)',
-                        callbacks: {
-                            label: function(context) {
-                                return ' ' + context.dataset.label + ': ' + context.parsed.y + ' applications';
-                            }
-                        }
-                    }
-                },
-                scales: {
-                    x: {
-                        grid: { display: false },
-                        ticks: {
-                            color: '#9CA3AF',
-                            font: { family: 'Inter', size: 11.5 }
-                        }
-                    },
-                    y: {
-                        beginAtZero: true,
-                        grid: {
-                            color: '#F2F4F7'
-                        },
-                        ticks: {
-                            precision: 0,
-                            color: '#9CA3AF',
-                            font: { family: 'Inter', size: 11.5 },
-                            callback: function(val) {
-                                return val >= 1000 ? (val/1000) + 'k' : val;
-                            }
-                        }
-                    }
-                }
-            }
+    if (inp && frm) {
+        var timer;
+        inp.addEventListener('input', function () {
+            clearTimeout(timer);
+            timer = setTimeout(function () { markLoading(); frm.submit(); }, 320);
         });
     }
-
-    // ---- 1B. Initialize Status Distribution Doughnut Chart ----
-    const doughnutCtx = document.getElementById('adminStatusDoughnut');
-    if (doughnutCtx) {
-        new Chart(doughnutCtx, {
-            type: 'doughnut',
-            data: {
-                labels: <?= json_encode(array_keys($statusCounts)) ?>,
-                datasets: [{
-                    data: <?= json_encode(array_values($statusCounts)) ?>,
-                    backgroundColor: ['#10B981', '#2563EB', '#F59E0B', '#8B5CF6', '#F97316', '#EF4444'],
-                    borderWidth: 2,
-                    borderColor: '#FFFFFF',
-                    hoverOffset: 6
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                cutout: '68%',
-                plugins: {
-                    legend: { display: false },
-                    tooltip: {
-                        backgroundColor: '#FFFFFF',
-                        titleColor: '#111827',
-                        bodyColor: '#4B5563',
-                        borderColor: '#EAECF0',
-                        borderWidth: 1,
-                        padding: 10,
-                        cornerRadius: 8,
-                        titleFont: { family: 'Plus Jakarta Sans', weight: '700', size: 12 },
-                        bodyFont: { family: 'Inter', size: 12 },
-                        callbacks: {
-                            label: function(context) {
-                                return ' ' + context.label + ': ' + context.parsed + ' applications';
-                            }
-                        }
-                    }
-                }
-            }
-        });
-    }
-
-    // ---- 2. Category Tab Filtering (Cards & Table) ----
-    const typePills = document.querySelectorAll('.category-pill');
-    const tableRows = document.querySelectorAll('#recentAppsTable tbody tr');
-    const cardItems = document.querySelectorAll('#recentAppsCards .project-card');
-
-    typePills.forEach(pill => {
-        pill.addEventListener('click', function () {
-            typePills.forEach(p => p.classList.remove('active'));
-            this.classList.add('active');
-
-            const selectedType = this.dataset.type;
-            const filterItem = (el) => {
-                if (selectedType === 'all' || el.dataset.type === selectedType) {
-                    el.style.display = '';
-                } else {
-                    el.style.display = 'none';
-                }
-            };
-            tableRows.forEach(filterItem);
-            cardItems.forEach(filterItem);
-        });
+    if (typeSel && frm) typeSel.addEventListener('change', function () { markLoading(); frm.submit(); });
+    if (sortSel && frm) sortSel.addEventListener('change', function () { markLoading(); frm.submit(); });
+    document.querySelectorAll('[data-dash-nav]').forEach(function (a) {
+        a.addEventListener('click', markLoading);
     });
-
-    // ---- 3. Dashboard Real-Time Search Filter (Cards & Table) ----
-    const searchInput = document.getElementById('dashboardSearch');
-    if (searchInput) {
-        searchInput.addEventListener('input', function () {
-            const query = this.value.toLowerCase().trim();
-            const searchItem = (el) => {
-                const searchData = el.dataset.search || '';
-                if (!query || searchData.includes(query)) {
-                    el.style.display = '';
-                } else {
-                    el.style.display = 'none';
-                }
-            };
-            tableRows.forEach(searchItem);
-            cardItems.forEach(searchItem);
-        });
-    }
 });
 </script>
 

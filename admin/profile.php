@@ -11,7 +11,7 @@
 require_once __DIR__ . '/../database.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/auth.php';
-require_role(['Administrator']);
+require_role(['Staff / Administrator']);
 
 $pageTitle   = 'My Profile';
 $currentPage = 'profile';
@@ -28,13 +28,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['form'] ?? '') === 'profile
     verify_csrf($_POST['csrf_token'] ?? '');
     $activeTab = 'account';
 
-    $first_name     = sanitize_input($_POST['first_name'] ?? '');
-    $last_name      = sanitize_input($_POST['last_name'] ?? '');
+    $parts          = normalize_person_name_parts($_POST['last_name'] ?? '', $_POST['first_name'] ?? '', $_POST['middle_initial'] ?? '');
+    $first_name     = $parts['first_name'];
+    $middle_initial = $parts['middle_initial'];
+    $last_name      = $parts['last_name'];
     $contact_number = sanitize_input($_POST['contact_number'] ?? '');
     $recovery_email = sanitize_input($_POST['recovery_email'] ?? '');
 
     if ($first_name === '' || $last_name === '') {
-        $errors[] = 'First and last name are required.';
+        $errors[] = 'Family name and first name are required.';
     }
     if ($recovery_email !== '' && !filter_var($recovery_email, FILTER_VALIDATE_EMAIL)) {
         $errors[] = 'Please enter a valid recovery email address.';
@@ -44,13 +46,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['form'] ?? '') === 'profile
     }
 
     if (empty($errors)) {
-        update_user_profile($conn, $_SESSION['user_id'], $first_name, $last_name, $contact_number, $recovery_email);
+        ensure_email_schema($conn);
+        update_user_profile($conn, $_SESSION['user_id'], $first_name, $last_name, $contact_number, $recovery_email, $middle_initial);
 
-        $_SESSION['first_name'] = $first_name;
-        $_SESSION['last_name']  = $last_name;
-        $_SESSION['full_name']  = $first_name . ' ' . $last_name;
+        $emailNotifPref = isset($_POST['email_notifications']) ? 1 : 0;
+        $enStmt = mysqli_prepare($conn, "UPDATE users SET email_notifications = ? WHERE user_id = ?");
+        mysqli_stmt_bind_param($enStmt, 'ii', $emailNotifPref, $_SESSION['user_id']);
+        mysqli_stmt_execute($enStmt);
+        mysqli_stmt_close($enStmt);
 
-        log_audit($conn, $_SESSION['user_id'], 'update_profile', 'Administrator updated their profile');
+        $_SESSION['first_name']     = $first_name;
+        $_SESSION['middle_initial'] = $middle_initial ?? '';
+        $_SESSION['last_name']      = $last_name;
+        $_SESSION['full_name']      = format_person_name($last_name, $first_name, $middle_initial ?? '');
+
+        log_audit($conn, $_SESSION['user_id'], 'update_profile', 'Staff / Administrator updated their profile');
         set_flash('success', 'Profile updated successfully.');
         redirect('admin/profile.php?tab=account');
     }
@@ -105,17 +115,17 @@ require_once __DIR__ . '/../includes/header.php';
 <!-- Centered Profile Layout Container -->
 <div style="max-width:920px;margin:0 auto;width:100%;">
 
-    <!-- 1. Deli-Prop Sub-Header Bar -->
+    <!-- 1. Sub-Header Bar -->
     <div class="sub-header-bar">
         <div>
             <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--color-primary);margin-bottom:2px;">Account Center</div>
-            <h2 style="font-size:18px;margin:0 0 4px;font-weight:700;">Administrator Profile &amp; Security</h2>
-            <div style="font-size:13px;color:var(--color-text-muted);">Manage your system administrator profile information, recovery email address, and authentication keys.</div>
+            <h1 style="font-size:20px;margin:0 0 4px;font-weight:800;letter-spacing:-0.025em;">Staff / Administrator Profile &amp; Security</h1>
+            <div style="font-size:13px;color:var(--color-text-muted);">Manage your standardized profile information, recovery email address, and password.</div>
         </div>
         <div class="action-controls-group">
             <span class="badge badge-primary" style="font-size:12px;padding:6px 12px;">
                 <i data-lucide="shield-check" style="width:14px;height:14px;margin-right:4px;"></i>
-                Master Administrator
+                Staff / Administrator
             </span>
         </div>
     </div>
@@ -158,68 +168,70 @@ require_once __DIR__ . '/../includes/header.php';
                 <?php csrf_field(); ?>
                 <input type="hidden" name="form" value="profile">
                 
-                <div class="form-row" style="margin-bottom:16px;">
+                <div style="display:grid;grid-template-columns:1.15fr 1.15fr 0.6fr;gap:14px;margin-bottom:16px;">
                     <div class="form-group" style="margin-bottom:0;">
-                        <label class="form-label">
-                            First Name
-                            <span class="required-mark" aria-hidden="true">*</span>
-                        </label>
-                        <div class="input-icon-wrap has-left-icon">
-                            <i data-lucide="user" class="input-icon-left"></i>
-                            <input type="text" name="first_name" class="form-control" value="<?= clean($me['first_name']) ?>" required>
-                        </div>
+                        <label class="form-label" for="adminProfLast">Family Name <span class="required-mark" aria-hidden="true">*</span></label>
+                        <input type="text" id="adminProfLast" name="last_name" data-uppercase class="form-control uppercase-input" value="<?= clean($me['last_name']) ?>" autocomplete="family-name" spellcheck="false" required>
                     </div>
                     <div class="form-group" style="margin-bottom:0;">
-                        <label class="form-label">
-                            Last Name
-                            <span class="required-mark" aria-hidden="true">*</span>
-                        </label>
-                        <div class="input-icon-wrap has-left-icon">
-                            <i data-lucide="user" class="input-icon-left"></i>
-                            <input type="text" name="last_name" class="form-control" value="<?= clean($me['last_name']) ?>" required>
-                        </div>
+                        <label class="form-label" for="adminProfFirst">First Name <span class="required-mark" aria-hidden="true">*</span></label>
+                        <input type="text" id="adminProfFirst" name="first_name" data-uppercase class="form-control uppercase-input" value="<?= clean($me['first_name']) ?>" autocomplete="given-name" spellcheck="false" required>
+                    </div>
+                    <div class="form-group" style="margin-bottom:0;">
+                        <label class="form-label" for="adminProfMI">Middle Initial</label>
+                        <input type="text" id="adminProfMI" name="middle_initial" data-uppercase class="form-control uppercase-input" maxlength="3" placeholder="e.g. S." value="<?= clean($me['middle_initial'] ?? '') ?>" autocomplete="additional-name" spellcheck="false">
                     </div>
                 </div>
 
                 <div class="form-group">
                     <div class="form-label-row">
-                        <label class="form-label">Institutional Login Email</label>
+                        <label class="form-label" for="adminProfEmail">Institutional Login Email</label>
                         <span class="optional-badge">System Key</span>
                     </div>
                     <div class="input-icon-wrap has-left-icon">
-                        <i data-lucide="lock" class="input-icon-left"></i>
-                        <input type="email" class="form-control" value="<?= clean($me['email']) ?>" disabled>
+                        <i data-lucide="lock" aria-hidden="true" class="input-icon-left"></i>
+                        <input type="email" id="adminProfEmail" class="form-control" value="<?= clean($me['email']) ?>" autocomplete="email" spellcheck="false" aria-describedby="adminProfEmailHint" disabled>
                     </div>
-                    <div class="form-hint">
-                        <i data-lucide="info"></i>
+                    <div class="form-hint" id="adminProfEmailHint">
+                        <i data-lucide="info" aria-hidden="true"></i>
                         <span>Primary authentication handle. Cannot be altered from this panel for security auditing.</span>
                     </div>
                 </div>
 
                 <div class="form-group">
                     <div class="form-label-row">
-                        <label class="form-label">Account Recovery Email</label>
+                        <label class="form-label" for="adminProfRecovery">Account Recovery Email</label>
                         <span class="optional-badge">Optional</span>
                     </div>
                     <div class="input-icon-wrap has-left-icon">
-                        <i data-lucide="mail" class="input-icon-left"></i>
-                        <input type="email" name="recovery_email" class="form-control" value="<?= clean($me['recovery_email'] ?? '') ?>" placeholder="recovery.admin@zppsu.edu.ph">
+                        <i data-lucide="mail" aria-hidden="true" class="input-icon-left"></i>
+                        <input type="email" id="adminProfRecovery" name="recovery_email" class="form-control" value="<?= clean($me['recovery_email'] ?? '') ?>" placeholder="recovery.admin@zppsu.edu.ph" autocomplete="email" spellcheck="false" autocapitalize="none" inputmode="email" aria-describedby="adminProfRecoveryHint">
                     </div>
-                    <div class="form-hint">
-                        <i data-lucide="info"></i>
+                    <div class="form-hint" id="adminProfRecoveryHint">
+                        <i data-lucide="info" aria-hidden="true"></i>
                         <span>Secondary address for emergency password reset notifications.</span>
                     </div>
                 </div>
 
-                <div class="form-group" style="margin-bottom:24px;">
+                <div class="form-group">
                     <div class="form-label-row">
-                        <label class="form-label">Contact Hotline / Mobile</label>
+                        <label class="form-label" for="adminProfContact">Contact Hotline / Mobile</label>
                         <span class="optional-badge">Optional</span>
                     </div>
                     <div class="input-icon-wrap has-left-icon">
-                        <i data-lucide="phone" class="input-icon-left"></i>
-                        <input type="text" name="contact_number" class="form-control" value="<?= clean($me['contact_number']) ?>" placeholder="+63 9...">
+                        <i data-lucide="phone" aria-hidden="true" class="input-icon-left"></i>
+                        <input type="tel" id="adminProfContact" name="contact_number" class="form-control" value="<?= clean($me['contact_number']) ?>" placeholder="+63 9..." autocomplete="tel" inputmode="tel">
                     </div>
+                </div>
+
+                <div class="form-group" style="margin-bottom:24px;padding:12px 14px;border-radius:10px;background:var(--color-surface-subtle);border:1px solid var(--color-border);">
+                    <label for="adminProfEmailNotif" style="display:flex;align-items:flex-start;gap:10px;cursor:pointer;margin:0;">
+                        <input type="checkbox" id="adminProfEmailNotif" name="email_notifications" value="1" <?= !isset($me['email_notifications']) || (int) $me['email_notifications'] === 1 ? 'checked' : '' ?> style="margin-top:2px;width:16px;height:16px;accent-color:#105430;flex-shrink:0;">
+                        <span>
+                            <strong style="display:block;font-size:13px;color:var(--color-text);">Receive Administrative Email Notifications</strong>
+                            <span style="font-size:12px;color:var(--color-text-muted);">Receive automated email alerts for new IP applications, evaluator recommendations, and relevant status updates at <?= clean($me['email']) ?>.</span>
+                        </span>
+                    </label>
                 </div>
 
                 <button type="submit" class="btn btn-primary" style="padding:9px 24px;">
@@ -255,7 +267,7 @@ require_once __DIR__ . '/../includes/header.php';
                     </label>
                     <div class="input-icon-wrap has-left-icon has-right-icon">
                         <i data-lucide="key" class="input-icon-left"></i>
-                        <input type="password" id="currentPass" name="current_password" class="form-control" required placeholder="Enter current master password">
+                        <input type="password" id="currentPass" name="current_password" class="form-control" autocomplete="current-password" spellcheck="false" required placeholder="Enter current master password">
                         <button type="button" class="password-toggle-btn" data-password-target="#currentPass" aria-label="Toggle password visibility">
                             <i data-lucide="eye"></i>
                         </button>
@@ -271,8 +283,8 @@ require_once __DIR__ . '/../includes/header.php';
                     <div class="input-icon-wrap has-left-icon has-right-icon">
                         <i data-lucide="lock" class="input-icon-left"></i>
                         <input type="password" id="profileNewPass" name="new_password" class="form-control" 
-                               minlength="8" required placeholder="Enter new strong password"
-                               data-strength-meter="#profileStrengthWrap">
+                               minlength="8" autocomplete="new-password" spellcheck="false" required placeholder="Enter new strong password"
+                               data-strength-meter="#profileStrengthWrap" aria-describedby="profileStrengthWrap">
                         <button type="button" class="password-toggle-btn" data-password-target="#profileNewPass" aria-label="Toggle password visibility">
                             <i data-lucide="eye"></i>
                         </button>
@@ -302,13 +314,13 @@ require_once __DIR__ . '/../includes/header.php';
                     <div class="input-icon-wrap has-left-icon has-right-icon">
                         <i data-lucide="lock" class="input-icon-left"></i>
                         <input type="password" id="profileConfirmPass" name="confirm_password" class="form-control" 
-                               minlength="8" required placeholder="Re-enter new password"
-                               data-match-target="#profileNewPass">
+                               minlength="8" autocomplete="new-password" spellcheck="false" required placeholder="Re-enter new password"
+                               data-match-target="#profileNewPass" aria-describedby="profileConfirmErr">
                         <button type="button" class="password-toggle-btn" data-password-target="#profileConfirmPass" aria-label="Toggle password visibility">
                             <i data-lucide="eye"></i>
                         </button>
                     </div>
-                    <div class="invalid-feedback">
+                    <div class="invalid-feedback" id="profileConfirmErr" role="alert">
                         <i data-lucide="alert-circle"></i>
                         <span>Passwords do not match.</span>
                     </div>
@@ -318,7 +330,7 @@ require_once __DIR__ . '/../includes/header.php';
                     </div>
                 </div>
 
-                <button type="submit" class="btn btn-warning" style="padding:9px 24px;">
+                <button type="submit" class="btn btn-accent" style="padding:9px 24px;">
                     <i data-lucide="shield-check" style="width:14px;height:14px;"></i>
                     Update Master Password
                 </button>

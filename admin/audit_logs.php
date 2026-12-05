@@ -10,7 +10,7 @@
 require_once __DIR__ . '/../database.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/auth.php';
-require_role(['Administrator']);
+require_role(['Staff / Administrator']);
 
 $pageTitle   = 'Audit Logs';
 $currentPage = 'audit_logs';
@@ -89,16 +89,16 @@ function qsA($overrides = [])
 require_once __DIR__ . '/../includes/header.php';
 ?>
 
-<!-- 1. Deli-Prop Sub-Header Bar -->
+<!-- 1. Sub-Header Bar -->
 <div class="sub-header-bar">
     <div class="sub-header-left">
-        <h2>System Audit Trail</h2>
+        <h1>System Audit Trail</h1>
         <p>Immutable security and activity logs tracking administrative events, status updates, and user authentication.</p>
     </div>
     <div class="sub-header-actions">
         <?php if ($totalRows > 0): ?>
-        <button type="button" class="btn btn-danger btn-sm" data-modal-target="#clearAllModal">
-            <svg class="lucide-icon" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
+        <button type="button" class="btn btn-danger btn-sm" data-modal-target="#clearAllModal" aria-haspopup="dialog">
+            <svg class="lucide-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
             Clear All Logs
         </button>
         <?php endif; ?>
@@ -119,12 +119,12 @@ require_once __DIR__ . '/../includes/header.php';
                 <svg class="sparkline-svg" viewBox="0 0 80 24" preserveAspectRatio="none">
                     <defs>
                         <linearGradient id="grad-blue-log" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stop-color="#2563EB" stop-opacity="0.3"/>
-                            <stop offset="100%" stop-color="#2563EB" stop-opacity="0.0"/>
+                            <stop offset="0%" stop-color="#105430" stop-opacity="0.3"/>
+                            <stop offset="100%" stop-color="#105430" stop-opacity="0.0"/>
                         </linearGradient>
                     </defs>
                     <path d="M0 18 Q 20 8, 40 14 T 80 6 L 80 24 L 0 24 Z" fill="url(#grad-blue-log)"/>
-                    <path d="M0 18 Q 20 8, 40 14 T 80 6" fill="none" stroke="#2563EB" stroke-width="2"/>
+                    <path d="M0 18 Q 20 8, 40 14 T 80 6" fill="none" stroke="#105430" stroke-width="2"/>
                 </svg>
             </div>
         </div>
@@ -140,17 +140,17 @@ require_once __DIR__ . '/../includes/header.php';
             <span class="kpi-info-tip" title="Events recorded since midnight today">i</span>
         </div>
         <div class="kpi-middle">
-            <div class="kpi-value" style="color:var(--color-primary-600);"><?= number_format((int)$kpiStats['total_today']) ?></div>
+            <div class="kpi-value"><?= number_format((int)$kpiStats['total_today']) ?></div>
             <div class="kpi-spark">
                 <svg class="sparkline-svg" viewBox="0 0 80 24" preserveAspectRatio="none">
                     <defs>
                         <linearGradient id="grad-cyan-log" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stop-color="#06B6D4" stop-opacity="0.3"/>
-                            <stop offset="100%" stop-color="#06B6D4" stop-opacity="0.0"/>
+                            <stop offset="0%" stop-color="#5A7668" stop-opacity="0.14"/>
+                            <stop offset="100%" stop-color="#5A7668" stop-opacity="0.0"/>
                         </linearGradient>
                     </defs>
                     <path d="M0 20 Q 25 10, 50 14 T 80 4 L 80 24 L 0 24 Z" fill="url(#grad-cyan-log)"/>
-                    <path d="M0 20 Q 25 10, 50 14 T 80 4" fill="none" stroke="#06B6D4" stroke-width="2"/>
+                    <path d="M0 20 Q 25 10, 50 14 T 80 4" fill="none" stroke="#5A7668" stroke-width="1.8"/>
                 </svg>
             </div>
         </div>
@@ -166,17 +166,17 @@ require_once __DIR__ . '/../includes/header.php';
             <span class="kpi-info-tip" title="Distinct user accounts recorded performing actions">i</span>
         </div>
         <div class="kpi-middle">
-            <div class="kpi-value" style="color:var(--color-purple);"><?= number_format((int)$kpiStats['total_actors']) ?></div>
+            <div class="kpi-value"><?= number_format((int)$kpiStats['total_actors']) ?></div>
             <div class="kpi-spark">
                 <svg class="sparkline-svg" viewBox="0 0 80 24" preserveAspectRatio="none">
                     <defs>
                         <linearGradient id="grad-purple-log" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stop-color="#8B5CF6" stop-opacity="0.3"/>
-                            <stop offset="100%" stop-color="#8B5CF6" stop-opacity="0.0"/>
+                            <stop offset="0%" stop-color="#8A918C" stop-opacity="0.14"/>
+                            <stop offset="100%" stop-color="#8A918C" stop-opacity="0.0"/>
                         </linearGradient>
                     </defs>
                     <path d="M0 16 Q 25 6, 50 12 T 80 8 L 80 24 L 0 24 Z" fill="url(#grad-purple-log)"/>
-                    <path d="M0 16 Q 25 6, 50 12 T 80 8" fill="none" stroke="#8B5CF6" stroke-width="2"/>
+                    <path d="M0 16 Q 25 6, 50 12 T 80 8" fill="none" stroke="#8A918C" stroke-width="1.8"/>
                 </svg>
             </div>
         </div>
@@ -191,21 +191,21 @@ require_once __DIR__ . '/../includes/header.php';
     <div class="card-body" style="padding:16px 20px;">
         <form method="GET" style="display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:12px;align-items:end;">
             <div class="form-group" style="margin-bottom:0;">
-                <label class="form-label-eyebrow">Search Security Trail</label>
+                <label class="form-label-eyebrow" for="auditSearchInput">Search Security Trail</label>
                 <div class="input-icon-wrap has-left-icon">
-                    <i data-lucide="search" class="input-icon-left"></i>
-                    <input type="text" name="q" class="form-control" value="<?= clean($search) ?>" placeholder="Action, details, user…">
+                    <i data-lucide="search" aria-hidden="true" class="input-icon-left"></i>
+                    <input type="text" id="auditSearchInput" name="q" class="form-control" value="<?= clean($search) ?>" placeholder="Action, details, user…" autocomplete="off">
                 </div>
             </div>
 
             <div class="form-group" style="margin-bottom:0;">
-                <label class="form-label-eyebrow">From Date</label>
-                <input type="date" name="date_from" class="form-control" value="<?= clean($dateFrom) ?>" style="height:42px;">
+                <label class="form-label-eyebrow" for="auditDateFrom">From Date</label>
+                <input type="date" id="auditDateFrom" name="date_from" class="form-control" value="<?= clean($dateFrom) ?>" style="height:42px;">
             </div>
 
             <div class="form-group" style="margin-bottom:0;">
-                <label class="form-label-eyebrow">To Date</label>
-                <input type="date" name="date_to" class="form-control" value="<?= clean($dateTo) ?>" style="height:42px;">
+                <label class="form-label-eyebrow" for="auditDateTo">To Date</label>
+                <input type="date" id="auditDateTo" name="date_to" class="form-control" value="<?= clean($dateTo) ?>" style="height:42px;">
             </div>
 
             <div style="display:flex;gap:6px;">
@@ -234,22 +234,22 @@ require_once __DIR__ . '/../includes/header.php';
         <?php if (mysqli_num_rows($logs) === 0): ?>
             <div class="empty-state">
                 <div class="empty-state-icon">
-                    <svg class="lucide-icon" style="width:32px;height:32px;stroke-width:1.5;" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/></svg>
+                    <svg class="lucide-icon" aria-hidden="true" style="width:32px;height:32px;stroke-width:1.5;" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/></svg>
                 </div>
                 <h4>No matching audit log entries</h4>
                 <p>No recorded system events match your search query or chosen date range.</p>
                 <a href="<?= BASE_URL ?>admin/audit_logs.php" class="btn btn-outline btn-sm" style="margin-top:10px;">Reset Filter</a>
             </div>
         <?php else: ?>
-        <table class="data-table">
+        <table class="data-table" aria-label="System audit logs">
             <thead>
                 <tr>
-                    <th>Actor / Operator</th>
-                    <th>Action</th>
-                    <th>Event Details</th>
-                    <th>IP Address</th>
-                    <th>Timestamp</th>
-                    <th style="text-align:right;">Actions</th>
+                    <th scope="col">Actor / Operator</th>
+                    <th scope="col">Action</th>
+                    <th scope="col">Event Details</th>
+                    <th scope="col">IP Address</th>
+                    <th scope="col">Timestamp</th>
+                    <th scope="col" style="text-align:right;">Actions</th>
                 </tr>
             </thead>
             <tbody>
@@ -289,12 +289,12 @@ require_once __DIR__ . '/../includes/header.php';
                         <?= format_date($l['created_at'], 'M d, Y · h:i A') ?>
                     </td>
                     <td style="text-align:right;">
-                        <form method="POST" onsubmit="return confirm('Delete this individual log entry?');" style="margin:0;display:inline-flex;">
+                        <form method="POST" data-confirm="Permanently delete this individual audit log entry? This cannot be undone." data-confirm-title="Delete Audit Entry" data-confirm-ok="Delete" data-confirm-loading="Deleting…" data-confirm-tone="danger" style="margin:0;display:inline-flex;">
                             <?php csrf_field(); ?>
                             <input type="hidden" name="action" value="delete">
                             <input type="hidden" name="log_id" value="<?= $l['log_id'] ?>">
                             <button type="submit" class="btn btn-outline-danger btn-sm" title="Delete Log Entry">
-                                <svg class="lucide-icon" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
+                                <svg class="lucide-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
                                 Delete
                             </button>
                         </form>
@@ -309,58 +309,64 @@ require_once __DIR__ . '/../includes/header.php';
 
 <!-- 5. Pagination -->
 <?php if ($p['totalPages'] > 1): ?>
-<div class="pagination" style="margin-top:20px;">
+<nav class="pagination" style="margin-top:20px;" aria-label="Pagination">
     <?php if ($p['currentPage'] > 1): ?>
-        <a href="<?= qsA(['page' => $p['currentPage'] - 1]) ?>" class="page-link" title="Previous Page">&laquo;</a>
+        <a href="<?= qsA(['page' => $p['currentPage'] - 1]) ?>" class="page-link" title="Previous Page" aria-label="Previous page">&laquo;</a>
     <?php endif; ?>
     <?php for ($i = 1; $i <= $p['totalPages']; $i++): ?>
-        <a href="<?= qsA(['page' => $i]) ?>" class="<?= $i === $p['currentPage'] ? 'active' : '' ?>"><?= $i ?></a>
+        <a href="<?= qsA(['page' => $i]) ?>" class="<?= $i === $p['currentPage'] ? 'active' : '' ?>"<?= $i === $p['currentPage'] ? ' aria-current="page"' : '' ?>><?= $i ?></a>
     <?php endfor; ?>
     <?php if ($p['currentPage'] < $p['totalPages']): ?>
-        <a href="<?= qsA(['page' => $p['currentPage'] + 1]) ?>" class="page-link" title="Next Page">&raquo;</a>
+        <a href="<?= qsA(['page' => $p['currentPage'] + 1]) ?>" class="page-link" title="Next Page" aria-label="Next page">&raquo;</a>
     <?php endif; ?>
-</div>
+</nav>
 <?php endif; ?>
 
 <!-- 6. Clear All confirmation modal -->
-<div class="modal-overlay" id="clearAllModal">
-    <div class="modal-box" style="border-radius:var(--radius-lg);max-width:500px;">
+<div class="modal-overlay" id="clearAllModal" role="alertdialog" aria-modal="true" aria-hidden="true" aria-labelledby="clearAllLogsTitle" aria-describedby="clearAllLogsDesc">
+    <div class="modal-box modal-sm" role="document">
         <form method="POST">
-            <div class="modal-head" style="padding:18px 22px;">
-                <div style="display:flex;align-items:center;gap:10px;">
-                    <div style="width:36px;height:36px;border-radius:10px;background:var(--color-danger-bg);color:var(--color-danger);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-                        <i data-lucide="alert-triangle" style="width:18px;height:18px;"></i>
+            <div class="modal-head">
+                <div class="modal-head-brand">
+                    <div class="modal-icon-tile is-danger" aria-hidden="true">
+                        <i data-lucide="alert-triangle" aria-hidden="true" style="width:18px;height:18px;"></i>
                     </div>
                     <div>
-                        <h3 style="margin:0;font-size:16px;font-weight:700;">Purge Audit Log Trail</h3>
-                        <div style="font-size:12px;color:var(--color-text-muted);">Irreversible security log trail destruction</div>
+                        <div class="modal-eyebrow">Destructive Action</div>
+                        <h3 id="clearAllLogsTitle">Purge Audit Log Trail</h3>
+                        <p class="modal-subtitle">Irreversible security log trail destruction.</p>
                     </div>
                 </div>
-                <button type="button" class="modal-close" data-modal-close aria-label="Close modal">&times;</button>
+                <button type="button" class="modal-close" data-modal-close aria-label="Close modal">
+                    <i data-lucide="x" aria-hidden="true" style="width:16px;height:16px;"></i>
+                </button>
             </div>
-            <div class="modal-body" style="padding:22px;">
-                <p style="font-size:13px;color:var(--color-text);line-height:1.55;margin:0 0 16px;">
-                    This permanently purges <strong>every audit log record</strong> in the system (<?= (int) $totalRows ?> total, ignoring current filters). This cannot be undone.
-                </p>
+            <div class="modal-body">
+                <div class="modal-callout is-danger" id="clearAllLogsDesc">
+                    This permanently purges <strong>every audit log record</strong> in the system (<?= (int) $totalRows ?> total, ignoring current filters). This action <strong>cannot</strong> be undone.
+                </div>
                 <?php csrf_field(); ?>
                 <input type="hidden" name="action" value="clear_all">
                 <div class="form-group" style="margin-bottom:0;">
                     <label class="form-label" for="clearAllLogsConfirmInput">
-                        Type <strong style="color:var(--color-danger);">DELETE</strong> to authorize purge:
+                        Type <strong style="color:var(--color-danger);font-family:var(--font-mono);">DELETE</strong> to authorize purge <span class="required-mark" aria-hidden="true">*</span>
                     </label>
                     <div class="input-icon-wrap has-left-icon">
-                        <i data-lucide="shield-alert" class="input-icon-left" style="color:var(--color-danger);"></i>
-                        <input type="text" id="clearAllLogsConfirmInput" class="form-control" autocomplete="off" 
-                               placeholder="Type DELETE in uppercase" style="font-family:var(--font-mono);font-weight:700;letter-spacing:0.05em;">
+                        <i data-lucide="shield-alert" aria-hidden="true" class="input-icon-left" style="color:var(--color-danger);"></i>
+                        <input type="text" id="clearAllLogsConfirmInput" class="form-control" autocomplete="off" spellcheck="false" autocapitalize="characters" data-reset-on-close
+                               placeholder="Type DELETE in uppercase" aria-describedby="clearAllLogsDesc" style="font-family:var(--font-mono);font-weight:700;letter-spacing:0.05em;">
                     </div>
                 </div>
             </div>
-            <div class="modal-foot" style="padding:16px 22px;background:var(--color-surface-subtle);border-top:1px solid var(--color-border);border-bottom-left-radius:var(--radius-lg);border-bottom-right-radius:var(--radius-lg);">
-                <button type="button" class="btn btn-outline btn-sm" data-modal-close>Cancel</button>
-                <button type="submit" class="btn btn-danger btn-sm" id="clearAllLogsSubmitBtn" disabled style="padding:8px 18px;">
-                    <i data-lucide="trash-2" style="width:14px;height:14px;"></i>
-                    Confirm Purge
-                </button>
+            <div class="modal-foot">
+                <span class="modal-kbd-hint" aria-hidden="true"><kbd>Esc</kbd> cancel</span>
+                <div class="modal-foot-actions">
+                    <button type="button" class="btn btn-outline btn-sm" data-modal-close>Cancel</button>
+                    <button type="submit" class="btn btn-danger btn-sm" id="clearAllLogsSubmitBtn" disabled data-loading-text="Purging…">
+                        <i data-lucide="trash-2" aria-hidden="true" style="width:14px;height:14px;"></i>
+                        Confirm Purge
+                    </button>
+                </div>
             </div>
         </form>
     </div>

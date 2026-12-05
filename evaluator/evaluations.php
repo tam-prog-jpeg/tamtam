@@ -9,7 +9,7 @@
 require_once __DIR__ . '/../database.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/auth.php';
-require_role(['Evaluator']);
+require_role(['Technical Evaluator']);
 
 $pageTitle   = 'Evaluations';
 $currentPage = 'evaluations';
@@ -32,8 +32,10 @@ $totalAssigned = (int) (mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) 
 
 $where = ['a.assigned_evaluator_id = ?']; $types = 'i'; $params = [$uid];
 if ($search !== '') {
-    $where[] = "(a.tracking_code LIKE ? OR a.title LIKE ? OR CONCAT(u.first_name,' ',u.last_name) LIKE ?)";
-    $like = "%$search%"; $types .= 'sss'; $params[] = $like; $params[] = $like; $params[] = $like;
+    $where[] = "(a.tracking_code LIKE ? OR a.title LIKE ? OR u.last_name LIKE ? OR u.first_name LIKE ? OR CONCAT(u.last_name, ', ', u.first_name) LIKE ? OR c.college_name LIKE ? OR c.college_code LIKE ?)";
+    $like = "%$search%";
+    $types .= 'sssssss';
+    array_push($params, $like, $like, $like, $like, $like, $like, $like);
 }
 if ($status !== '') { 
     $where[] = "a.status = ?"; 
@@ -46,6 +48,7 @@ $countStmt = mysqli_prepare($conn, "
     SELECT COUNT(*) total FROM applications a 
     JOIN applicants ap ON ap.applicant_id = a.applicant_id
     JOIN users u ON u.user_id = ap.user_id
+    LEFT JOIN colleges c ON c.college_id = a.college_id
     $whereSql
 ");
 $countResult = bind_execute($countStmt, $types, $params);
@@ -54,12 +57,17 @@ mysqli_stmt_close($countStmt);
 $p = paginate($totalRows, $perPage, $page);
 
 $listStmt = mysqli_prepare($conn, "
-    SELECT a.application_id, a.tracking_code, a.title, a.status, a.submitted_at, t.type_name, 
-           u.first_name, u.last_name, u.email
+    SELECT a.application_id, a.tracking_code, a.title, a.status, a.submitted_at, a.custom_category, t.type_name,
+           ap.applicant_type, u.first_name, u.middle_initial, u.last_name, u.email,
+           c.college_code, c.college_name, d.department_name,
+           eu.first_name AS eval_first_name, eu.middle_initial AS eval_middle_initial, eu.last_name AS eval_last_name
     FROM applications a
     JOIN applicants ap ON ap.applicant_id = a.applicant_id
     JOIN users u ON u.user_id = ap.user_id
     JOIN application_types t ON t.type_id = a.type_id
+    LEFT JOIN colleges c ON c.college_id = a.college_id
+    LEFT JOIN departments d ON d.department_id = a.department_id
+    LEFT JOIN users eu ON eu.user_id = a.assigned_evaluator_id
     $whereSql
     ORDER BY a.submitted_at DESC
     LIMIT {$p['perPage']} OFFSET {$p['offset']}
@@ -82,88 +90,89 @@ function qsE($overrides = [])
 require_once __DIR__ . '/../includes/header.php';
 ?>
 
-<!-- 1. Deli-Prop Sub-Header Bar -->
-<div class="sub-header-bar">
+<!-- 1. Unified Header Bar -->
+<div class="dash-hero">
     <div>
-        <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--color-primary);margin-bottom:2px;">Examination Portal</div>
-        <h2 style="font-size:18px;margin:0 0 4px;font-weight:700;">Technical Evaluations Queue</h2>
-        <div style="font-size:13px;color:var(--color-text-muted);">Conduct substantive examination, prior-art review, and submit formal recommendations.</div>
+        <div class="dash-eyebrow">Technical Examination Queue</div>
+        <h1 class="dash-title">Evaluations Docket</h1>
+        <p class="dash-subtitle">Conduct substantive examination, cite prior art, and submit formal recommendations.</p>
     </div>
-    <div class="action-controls-group">
+    <div class="dash-actions">
+        <a href="<?= BASE_URL ?>evaluator/dashboard.php" class="btn btn-outline btn-sm">
+            <i data-lucide="layout-dashboard" style="width:14px;height:14px;"></i>
+            <span>Overview</span>
+        </a>
         <a href="<?= BASE_URL ?>evaluator/reports.php" class="btn btn-outline btn-sm" title="View Evaluation Analytics">
-            <i data-lucide="bar-chart-2" style="width:14px;height:14px;"></i> Analytics
+            <i data-lucide="bar-chart-3" style="width:14px;height:14px;"></i>
+            <span>Analytics &amp; Reports</span>
         </a>
     </div>
 </div>
 
-<!-- 2. KPI Summary Cards with Sparklines -->
-<div class="kpi-grid">
-    <!-- Card 1: Under Review / Pending Evaluation -->
-    <div class="kpi-card">
+<!-- 2. Unified Neutral KPI Summary Cards (Zero rainbow numeral drift) -->
+<div class="kpi-grid" style="margin-bottom:18px;">
+    <a href="<?= qsE(['status' => 'under_review', 'page' => 1]) ?>" class="kpi-card<?= $status === 'under_review' ? ' is-active' : '' ?>" style="text-decoration:none;color:inherit;">
         <div class="kpi-card-header">
             <span>Awaiting Evaluation</span>
             <span class="info-icon" title="Assigned applications pending technical review"><i data-lucide="clock" style="width:14px;height:14px;"></i></span>
         </div>
         <div class="kpi-card-main">
-            <div class="kpi-card-value tabular" style="color:var(--color-warning);"><?= number_format($kpiCounts['under_review']) ?></div>
+            <div class="kpi-card-value tabular"><?= number_format($kpiCounts['under_review']) ?></div>
             <?= render_kpi_sparkline($kpiCounts['under_review'], 'amber') ?>
         </div>
         <div class="kpi-card-footer">
-            <span class="kpi-trend up"><i data-lucide="alert-circle" style="width:13px;height:13px;"></i> Active Queue</span>
-            <span>Needs Decision</span>
+            <i data-lucide="clock" style="width:13px;height:13px;color:var(--color-accent-600);"></i>
+            <span>Active queue &middot; Needs decision</span>
         </div>
-    </div>
+    </a>
 
-    <!-- Card 2: Recommended / Evaluated -->
-    <div class="kpi-card">
+    <a href="<?= qsE(['status' => 'evaluated', 'page' => 1]) ?>" class="kpi-card<?= $status === 'evaluated' ? ' is-active' : '' ?>" style="text-decoration:none;color:inherit;">
         <div class="kpi-card-header">
             <span>Recommended for Approval</span>
-            <span class="info-icon" title="Evaluations completed and forwarded to Manager"><i data-lucide="check-circle" style="width:14px;height:14px;"></i></span>
+            <span class="info-icon" title="Evaluations completed and forwarded to Staff / Administrator"><i data-lucide="check-circle" style="width:14px;height:14px;"></i></span>
         </div>
         <div class="kpi-card-main">
-            <div class="kpi-card-value tabular" style="color:var(--color-success);"><?= number_format($kpiCounts['evaluated']) ?></div>
+            <div class="kpi-card-value tabular"><?= number_format($kpiCounts['evaluated']) ?></div>
             <?= render_kpi_sparkline($kpiCounts['evaluated'], 'green') ?>
         </div>
         <div class="kpi-card-footer">
-            <span class="kpi-trend up"><i data-lucide="trending-up" style="width:13px;height:13px;"></i> Passed Examination</span>
-            <span>With Manager</span>
+            <i data-lucide="check-check" style="width:13px;height:13px;color:var(--color-primary-600);"></i>
+            <span>With Staff / Administrator</span>
         </div>
-    </div>
+    </a>
 
-    <!-- Card 3: Returned for Revision -->
-    <div class="kpi-card">
+    <a href="<?= qsE(['status' => 'returned', 'page' => 1]) ?>" class="kpi-card<?= $status === 'returned' ? ' is-active' : '' ?>" style="text-decoration:none;color:inherit;">
         <div class="kpi-card-header">
             <span>Returned for Revision</span>
             <span class="info-icon" title="Returned for technical clarification"><i data-lucide="rotate-ccw" style="width:14px;height:14px;"></i></span>
         </div>
         <div class="kpi-card-main">
             <div class="kpi-card-value tabular"><?= number_format($kpiCounts['returned']) ?></div>
-            <?= render_kpi_sparkline($kpiCounts['returned'], 'purple') ?>
+            <?= render_kpi_sparkline($kpiCounts['returned'], 'orange') ?>
         </div>
         <div class="kpi-card-footer">
-            <span class="kpi-trend neutral"><i data-lucide="refresh-cw" style="width:13px;height:13px;"></i> Clarification</span>
-            <span>Awaiting Fix</span>
+            <i data-lucide="rotate-ccw" style="width:13px;height:13px;color:var(--color-text-subtle);"></i>
+            <span>Awaiting applicant revision</span>
         </div>
-    </div>
+    </a>
 
-    <!-- Card 4: Total Assigned -->
-    <div class="kpi-card">
+    <a href="<?= qsE(['status' => '', 'page' => 1]) ?>" class="kpi-card<?= $status === '' ? ' is-active' : '' ?>" style="text-decoration:none;color:inherit;">
         <div class="kpi-card-header">
             <span>Total Assigned Dossiers</span>
             <span class="info-icon" title="Total lifetime evaluations assigned to you"><i data-lucide="folder-check" style="width:14px;height:14px;"></i></span>
         </div>
         <div class="kpi-card-main">
             <div class="kpi-card-value tabular"><?= number_format($totalAssigned) ?></div>
-            <?= render_kpi_sparkline($totalAssigned, 'blue') ?>
+            <?= render_kpi_sparkline($totalAssigned, 'primary') ?>
         </div>
         <div class="kpi-card-footer">
-            <span class="kpi-trend neutral"><i data-lucide="layers" style="width:13px;height:13px;"></i> Portfolio</span>
-            <span>Assigned</span>
+            <i data-lucide="layers" style="width:13px;height:13px;color:var(--color-text-subtle);"></i>
+            <span>Assigned portfolio</span>
         </div>
-    </div>
+    </a>
 </div>
 
-<!-- 3. Deli-Prop Segmented Filter Tabs & Search -->
+<!-- 3. Segmented Filter Tabs & Search -->
 <div class="filter-card">
     <div class="filter-row">
         <div class="segmented-control">
@@ -184,21 +193,33 @@ require_once __DIR__ . '/../includes/header.php';
             </a>
         </div>
 
-        <form method="GET" style="display:flex;gap:8px;align-items:center;">
+        <form method="GET" id="evalSearchForm" data-no-loading style="display:flex;gap:8px;align-items:center;">
             <?php if ($status !== ''): ?>
                 <input type="hidden" name="status" value="<?= clean($status) ?>">
             <?php endif; ?>
             <div style="position:relative;">
                 <i data-lucide="search" style="position:absolute;left:10px;top:10px;width:14px;height:14px;color:var(--color-text-muted);pointer-events:none;"></i>
-                <input type="text" name="q" class="form-control" placeholder="Search tracking, title, applicant…" value="<?= clean($search) ?>" style="padding-left:32px;height:36px;font-size:13px;width:240px;">
+                <input type="text" name="q" id="evalSearchInput" class="form-control" placeholder="Search family name, title, 2026-001…" value="<?= clean($search) ?>" style="padding-left:32px;height:36px;font-size:13px;width:270px;" autocomplete="off">
             </div>
-            <button type="submit" class="btn btn-primary btn-sm" style="height:36px;">Search</button>
             <?php if ($search !== '' || $status !== ''): ?>
                 <a href="<?= BASE_URL ?>evaluator/evaluations.php" class="btn btn-outline btn-sm" style="height:36px;">Reset</a>
             <?php endif; ?>
         </form>
     </div>
 </div>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    var inp = document.getElementById('evalSearchInput');
+    var frm = document.getElementById('evalSearchForm');
+    if (inp && frm) {
+        var timer;
+        inp.addEventListener('input', function() {
+            clearTimeout(timer);
+            timer = setTimeout(function() { frm.submit(); }, 300);
+        });
+    }
+});
+</script>
 
 <!-- 4. Evaluations Data Table -->
 <div class="card" style="box-shadow:var(--shadow-sm);border:1px solid var(--color-border);border-radius:var(--radius-lg);overflow:hidden;">
@@ -228,45 +249,55 @@ require_once __DIR__ . '/../includes/header.php';
         <table class="data-table">
             <thead>
                 <tr>
-                    <th style="width:140px;">Tracking Code</th>
-                    <th>Intellectual Property Title</th>
+                    <th>Tracking Code</th>
+                    <th>Last Name / First M.I.</th>
+                    <th>Office / Department</th>
+                    <th>Role</th>
                     <th>Category</th>
-                    <th>Applicant</th>
-                    <th style="width:130px;">Status</th>
-                    <th style="width:120px;">Submitted</th>
-                    <th style="width:100px;text-align:right;">Action</th>
+                    <th>Evaluator</th>
+                    <th>Status</th>
+                    <th>Filed</th>
+                    <th style="text-align:right;">Dossier</th>
                 </tr>
             </thead>
             <tbody>
                 <?php while ($a = mysqli_fetch_assoc($applications)): ?>
                 <tr>
                     <td>
-                        <span class="tracking" style="font-weight:600;font-size:12px;"><?= clean($a['tracking_code']) ?></span>
+                        <a href="<?= BASE_URL ?>evaluator/evaluation_view.php?id=<?= (int) $a['application_id'] ?>" class="tracking-chip" style="text-decoration:none;" title="<?= clean($a['title']) ?>"><?= clean($a['tracking_code']) ?></a>
                     </td>
                     <td>
-                        <div style="font-weight:600;color:var(--color-text);font-size:13.5px;line-height:1.4;margin-bottom:2px;">
-                            <?= clean($a['title']) ?>
-                        </div>
+                        <div style="font-weight:700;font-size:12px;font-family:var(--font-mono);color:var(--color-text);white-space:nowrap;"><?= clean(format_user_row_name($a)) ?></div>
+                        <div style="font-size:11px;color:var(--color-text-muted);"><?= clean($a['email']) ?></div>
                     </td>
                     <td>
-                        <span class="badge badge-secondary"><?= clean($a['type_name']) ?></span>
+                        <div style="font-size:12.5px;font-weight:600;color:var(--color-text);"><?= clean($a['department_name'] ?: ($a['college_code'] ?: '—')) ?></div>
+                        <?php if (!empty($a['college_name']) && !empty($a['department_name'])): ?>
+                            <div style="font-size:11px;color:var(--color-text-muted);"><?= clean($a['college_code']) ?></div>
+                        <?php elseif (!empty($a['college_name'])): ?>
+                            <div style="font-size:11px;color:var(--color-text-muted);max-width:165px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="<?= clean($a['college_name']) ?>"><?= clean($a['college_name']) ?></div>
+                        <?php endif; ?>
                     </td>
+                    <td><span class="badge badge-secondary"><?= clean($a['applicant_type'] ?: 'Applicant') ?></span></td>
                     <td>
-                        <div style="font-weight:500;font-size:13px;"><?= clean($a['first_name'] . ' ' . $a['last_name']) ?></div>
-                        <div style="font-size:11.5px;color:var(--color-text-muted);"><?= clean($a['email']) ?></div>
+                        <span class="badge badge-secondary"><?= clean(get_application_category_label($a)) ?></span>
+                        <div style="font-size:11px;color:var(--color-text-muted);max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:3px;" title="<?= clean($a['title']) ?>"><?= clean($a['title']) ?></div>
+                    </td>
+                    <td style="font-family:var(--font-mono);font-size:11.5px;color:var(--color-text-muted);white-space:nowrap;">
+                        <?= !empty($a['eval_last_name']) ? clean(format_user_row_name($a, 'eval_')) : 'Assigned (You)' ?>
                     </td>
                     <td>
                         <span class="badge <?= status_badge_class($a['status']) ?>">
                             <?= status_label($a['status']) ?>
                         </span>
                     </td>
-                    <td class="tabular" style="font-size:12.5px;color:var(--color-text-muted);">
+                    <td class="tabular" style="font-family:var(--font-mono);font-size:11.5px;color:var(--color-text-muted);white-space:nowrap;">
                         <?= format_date($a['submitted_at'], 'M d, Y') ?>
                     </td>
-                    <td style="text-align:right;">
-                        <a class="btn btn-outline btn-sm" href="<?= BASE_URL ?>evaluator/evaluation_view.php?id=<?= $a['application_id'] ?>" style="gap:5px;">
-                            <i data-lucide="eye" style="width:13px;height:13px;"></i>
-                            View
+                    <td style="text-align:right;white-space:nowrap;">
+                        <a class="btn <?= $a['status'] === 'under_review' ? 'btn-primary' : 'btn-outline' ?> btn-sm" href="<?= BASE_URL ?>evaluator/evaluation_view.php?id=<?= (int) $a['application_id'] ?>">
+                            <i data-lucide="<?= $a['status'] === 'under_review' ? 'file-check' : 'eye' ?>" style="width:13px;height:13px;"></i>
+                            <?= $a['status'] === 'under_review' ? 'Evaluate' : 'View' ?>
                         </a>
                     </td>
                 </tr>

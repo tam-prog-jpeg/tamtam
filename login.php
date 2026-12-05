@@ -2,17 +2,12 @@
 /**
  * login.php
  * -----------------------------------------------------------------
- * Official Authentication Gateway — ZPPSU Intellectual Property Office
- * 
- * Supports authorized institutional logins for:
- *  - Applicants (Faculty, Students, Researchers, External Inventors)
- *  - Staff
- *  - Evaluators
- *  - Managers
- *  - Administrators
- * 
- * Submits securely to login_process.php with CSRF protection.
- * Redirects already-authenticated users directly to their dashboard.
+ * ZPPSU-IPO Institutional Sign-In Portal (Side-by-Side Split Layout)
+ *  - Left pane: Distraction-free single-column authentication panel
+ *    aligned with USWDS / Login.gov accessibility & UX standards
+ *  - Right pane: Full-height ZPPSU ICT Building architectural photo
+ *  - Supports all 3 canonical roles: Applicant, Technical Evaluator,
+ *    and Staff / Administrator (preserves v3.8 verification warning)
  * -----------------------------------------------------------------
  */
 require_once __DIR__ . '/database.php';
@@ -24,17 +19,28 @@ if (is_logged_in()) {
 }
 
 $flash = get_flash();
+
+$siteEmail = 'ipo@zppsu.edu.ph';
+$sRes = @mysqli_query($conn, "SELECT setting_value FROM system_settings WHERE setting_key = 'site_email' LIMIT 1");
+if ($sRes && ($sr = mysqli_fetch_assoc($sRes)) && !empty($sr['setting_value'])) {
+    $siteEmail = trim((string) $sr['setting_value']);
+}
+
+$styleVer = @filemtime(__DIR__ . '/assets/css/style.css') ?: time();
+$themeVer = @filemtime(__DIR__ . '/assets/css/theme.css') ?: time();
+$authVer  = @filemtime(__DIR__ . '/assets/css/auth.css') ?: time();
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sign In · ZPPSU Intellectual Property Office</title>
+    <meta name="description" content="Sign in to the Zamboanga Peninsula Polytechnic State University Intellectual Property Office (ZPPSU-IPO) official online registry portal.">
+    <title>Sign In — ZPPSU Intellectual Property Office</title>
+    <link rel="icon" type="image/png" href="<?= BASE_URL ?>assets/images/zppsu_ipo_logo.png">
 
-    <!-- Theme initialization (prevents FOUC) -->
     <script>
-        (function() {
+        (function () {
             var theme = localStorage.getItem('theme');
             if (theme === 'dark' || (!theme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
                 document.documentElement.setAttribute('data-theme', 'dark');
@@ -42,236 +48,373 @@ $flash = get_flash();
         })();
     </script>
 
-    <!-- Google Fonts: Plus Jakarta Sans & Inter -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Merriweather:wght@700&family=Public+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+    <link rel="preload" as="image" href="<?= BASE_URL ?>assets/images/zppsu_campus_ict.jpg" fetchpriority="high">
 
-    <!-- Stylesheets -->
-    <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= @filemtime(__DIR__ . '/assets/css/style.css') ?: time() ?>">
-    <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/auth.css?v=<?= @filemtime(__DIR__ . '/assets/css/auth.css') ?: time() ?>">
-
-    <!-- Lucide Outline Icons -->
-    <script src="https://unpkg.com/lucide@latest"></script>
+    <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= $styleVer ?>">
+    <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/theme.css?v=<?= $themeVer ?>">
+    <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/auth.css?v=<?= $authVer ?>">
+    <script src="https://unpkg.com/lucide@latest" defer></script>
 </head>
-<body class="auth-body">
+<body class="auth-split-body">
+    <a class="auth-skip-link" href="#loginMain">Skip to sign in form</a>
 
-    <!-- 1. Top Navigation & Theme Utilities Bar -->
-    <header class="auth-topbar">
-        <a href="<?= BASE_URL ?>index.php" class="auth-nav-link" title="Return to public portal homepage">
-            <i data-lucide="arrow-left" style="width:15px;height:15px;"></i>
-            <span>ZPPSU IPO Homepage</span>
-        </a>
-        <button type="button" class="auth-theme-toggle" id="themeToggleBtn" aria-label="Toggle visual theme">
-            <i data-lucide="moon" id="themeIcon" style="width:14px;height:14px;"></i>
-            <span id="themeText">Theme</span>
-        </button>
-    </header>
+    <div class="auth-split-shell">
+        <!-- ============================================================
+             LEFT PANE — CLEAN GOVERNMENT / UNIVERSITY SIGN-IN PANEL
+             ============================================================ -->
+        <div class="auth-split-left">
+            <header class="auth-split-top">
+                <a href="<?= BASE_URL ?>index.php" class="auth-split-back">
+                    <i data-lucide="arrow-left" aria-hidden="true"></i>
+                    <span>Back to Website</span>
+                </a>
+                <button type="button" class="auth-split-theme" id="themeToggleBtn" aria-label="Toggle color theme">
+                    <span data-theme-icon-wrap style="display:inline-flex;align-items:center;"><i data-lucide="moon" aria-hidden="true"></i></span>
+                    <span id="themeText">Dark</span>
+                </button>
+            </header>
 
-    <!-- 2. Central Authentication Gateway -->
-    <main class="auth-container">
-        <!-- University Header & Crest -->
-        <div class="auth-header">
-            <div class="auth-seal">
-                <i data-lucide="shield-check" style="width:28px;height:28px;stroke-width:1.8;"></i>
-            </div>
-            <div class="university-title">Zamboanga Peninsula Polytechnic State University</div>
-            <h1>Intellectual Property Office</h1>
-            <p>Institutional Sign In &amp; Evaluation Gateway</p>
-        </div>
-
-        <!-- Authentication Card -->
-        <div class="auth-card">
-            <!-- Flash Status / Error Messages -->
-            <?php if ($flash): ?>
-                <div class="auth-alert auth-<?= $flash['type'] === 'success' ? 'success' : 'error' ?>" role="alert">
-                    <i data-lucide="<?= $flash['type'] === 'success' ? 'check-circle-2' : 'alert-circle' ?>"></i>
-                    <div><?= clean($flash['message']) ?></div>
+            <main class="auth-split-main" id="loginMain" tabindex="-1">
+                <!-- Institutional Identity Lockup -->
+                <div class="auth-split-brand">
+                    <img
+                        src="<?= BASE_URL ?>assets/images/zppsu_ipo_logo.png"
+                        alt="ZPPSU Intellectual Property Office Official Seal"
+                        width="46"
+                        height="46"
+                        class="auth-split-seal"
+                        decoding="async"
+                    >
+                    <div class="auth-split-brand-copy">
+                        <span class="auth-split-wordmark-wrap">
+                            <img
+                                src="<?= BASE_URL ?>assets/images/zppsu_wordmark.png"
+                                alt="Zamboanga Peninsula Polytechnic State University"
+                                width="146"
+                                height="41"
+                                class="auth-split-wordmark"
+                                decoding="async"
+                            >
+                        </span>
+                        <span class="auth-split-office">Intellectual Property Office</span>
+                    </div>
                 </div>
-            <?php endif; ?>
 
-            <!-- Credentials Form -->
-            <form action="login_process.php" method="POST" class="auth-form" novalidate id="loginForm">
-                <?php csrf_field(); ?>
+                <div class="auth-split-heading">
+                    <h1>Sign in to your account</h1>
+                    <p>Access the official ZPPSU-IPO filing, technical review, and registry portal.</p>
+                </div>
 
-                <!-- Username or Email Field -->
-                <div class="form-group">
-                    <label for="username">Username or Email</label>
-                    <div class="auth-input-wrap">
-                        <input 
-                            class="form-control" 
-                            type="text"     
-                            id="username" 
-                            name="username" 
-                            placeholder="e.g. username or name@gmail.com" 
-                            required 
-                            autofocus 
+                <?php if ($flash):
+                    $flType = $flash['type'] ?? 'error';
+                    $flCls  = $flType === 'success' ? 'auth-success' : ($flType === 'warning' ? 'auth-warning' : 'auth-error');
+                    $flIcon = $flType === 'success' ? 'check-circle-2' : ($flType === 'warning' ? 'clock' : 'alert-circle');
+                ?>
+                    <div class="auth-alert <?= $flCls ?>" role="alert">
+                        <i data-lucide="<?= $flIcon ?>" aria-hidden="true"></i>
+                        <div><?= clean($flash['message']) ?></div>
+                    </div>
+                <?php endif; ?>
+
+                <form action="login_process.php" method="POST" class="auth-split-form" id="loginForm" novalidate>
+                    <?php csrf_field(); ?>
+
+                    <div class="auth-field">
+                        <label class="auth-field-label" for="username">
+                            Username or email address <span class="required-mark" aria-hidden="true">*</span>
+                        </label>
+                        <input
+                            class="auth-field-input"
+                            type="text"
+                            id="username"
+                            name="username"
+                            placeholder="username or name@zppsu.edu.ph"
+                            required
+                            autofocus
                             autocomplete="username"
+                            spellcheck="false"
+                            autocapitalize="none"
+                            aria-describedby="usernameErr"
                         >
+                        <div class="auth-field-err" id="usernameErr" role="alert" aria-live="polite"></div>
                     </div>
-                </div>
 
-                <!-- Password Field with Show/Hide Toggle -->
-                <div class="form-group">
-                    <label for="password">Password</label>
-                    <div class="auth-input-wrap">
-                        <input 
-                            class="form-control" 
-                            type="password" 
-                            id="password" 
-                            name="password" 
-                            placeholder="Enter your account password" 
-                            required 
-                            autocomplete="current-password"
-                        >
-                        <button 
-                            type="button" 
-                            class="toggle-btn" 
-                            id="togglePasswordBtn" 
-                            aria-label="Toggle password visibility" 
-                            title="Show/hide password"
-                        >
-                            <i data-lucide="eye" id="togglePasswordIcon"></i>
-                        </button>
+                    <div class="auth-field">
+                        <div class="auth-field-row">
+                            <label class="auth-field-label" for="password">
+                                Password <span class="required-mark" aria-hidden="true">*</span>
+                            </label>
+                            <button type="button" class="auth-inline-link" id="openHelpBtn" aria-haspopup="dialog" aria-controls="helpModal">
+                                Forgot password?
+                            </button>
+                        </div>
+                        <div class="auth-pw-wrap">
+                            <input
+                                class="auth-field-input has-pw-toggle"
+                                type="password"
+                                id="password"
+                                name="password"
+                                placeholder="Enter your password"
+                                required
+                                autocomplete="current-password"
+                                spellcheck="false"
+                                autocapitalize="none"
+                                aria-describedby="passwordErr"
+                            >
+                            <button
+                                type="button"
+                                class="auth-pw-toggle"
+                                id="togglePasswordBtn"
+                                aria-label="Show password"
+                                aria-pressed="false"
+                            >
+                                <span data-pw-eye style="display:inline-flex;align-items:center;"><i data-lucide="eye" aria-hidden="true"></i></span>
+                                <span data-pw-eye-off hidden style="display:inline-flex;align-items:center;"><i data-lucide="eye-off" aria-hidden="true"></i></span>
+                                <span class="auth-pw-toggle-txt" id="togglePasswordText">Show</span>
+                            </button>
+                        </div>
+                        <div class="auth-field-err" id="passwordErr" role="alert" aria-live="polite"></div>
                     </div>
-                </div>
 
-                <!-- Remember Me & Assistance Row -->
-                <div class="auth-options">
-                    <label class="auth-remember" for="rememberMe">
-                        <input type="checkbox" name="remember" id="rememberMe" value="1">
-                        <span>Remember this device</span>
-                    </label>
-                    <a href="javascript:void(0)" class="auth-link" onclick="openHelpModal()">
-                        Forgot password?
+                    <div class="auth-remember-row">
+                        <label class="auth-check-label" for="rememberMe">
+                            <input type="checkbox" name="remember" id="rememberMe" value="1">
+                            <span>Remember this device</span>
+                        </label>
+                    </div>
+
+                    <button type="submit" class="auth-split-submit" id="loginSubmitBtn">
+                        <span id="loginSubmitLabel">Sign in</span>
+                        <i data-lucide="arrow-right" aria-hidden="true"></i>
+                    </button>
+                </form>
+
+                <!-- Distinct Account Registration Block (Login.gov / GOV.UK pattern) -->
+                <div class="auth-register-block">
+                    <div class="auth-register-label">New applicant or inventor?</div>
+                    <a href="<?= BASE_URL ?>register.php" class="auth-split-secondary">
+                        Create an applicant account
                     </a>
+                    <p class="auth-register-hint">
+                        New registrations require email OTP verification and ZPPSU-IPO Administrator approval before signing in.
+                    </p>
                 </div>
 
-                <!-- Action Submit Button -->
-                <button type="submit" class="btn btn-primary auth-submit-btn" id="loginSubmitBtn">
-                    Sign In
-                </button>
-            </form>
+                <p class="auth-roles-note">
+                    Authorized gateway for <strong>Applicants</strong> (Students, Faculty &amp; Staff),
+                    <strong>Technical Evaluators</strong>, and <strong>Staff / Administrators</strong>.
+                </p>
+            </main>
 
-            <!-- Registration Link -->
-            <div class="auth-card-footer">
-                New applicant or inventor? 
-                <a href="<?= BASE_URL ?>register.php">Create an applicant account</a>
-            </div>
+            <footer class="auth-split-foot">
+                <span>&copy; <?= date('Y') ?> ZPPSU-IPO</span>
+                <span aria-hidden="true">&middot;</span>
+                <a href="mailto:<?= clean($siteEmail) ?>"><?= clean($siteEmail) ?></a>
+                <span aria-hidden="true">&middot;</span>
+                <span>RA 8293 &amp; RA 10173</span>
+            </footer>
         </div>
 
-        <!-- Audience Scope Statement -->
-        <div class="auth-constituents-note">
-            Authorized sign in for University Inventors, Evaluators, Campus Staff, and System Administrators.
-        </div>
-    </main>
-
-    <!-- 3. Official University & Compliance Footer -->
-    <footer class="auth-footer">
-        <div>Zamboanga Peninsula Polytechnic State University · Intellectual Property Office</div>
-        <div style="margin-top:4px;">
-            In compliance with Republic Act No. 8293 (Intellectual Property Code) &amp; RA 10173 (Data Privacy Act).
-        </div>
-        <div style="margin-top:4px;">   
-            Technical Support: <a href="mailto:ipo@zppsu.edu.ph">ipo@zppsu.edu.ph</a> · R.T. Lim Boulevard, Zamboanga City
-        </div>
-    </footer>
-
-    <!-- 4. Assistance Modal (Account & Recovery Guidance) -->
-    <div id="helpModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.6);backdrop-filter:blur(3px);z-index:9999;align-items:center;justify-content:center;padding:20px;">
-        <div style="background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-lg);max-width:440px;width:100%;padding:28px;box-shadow:var(--shadow-xl);box-sizing:border-box;">
-            <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;">
-                <div style="width:36px;height:36px;border-radius:10px;background:rgba(37,99,235,0.1);color:var(--color-primary-600);display:flex;align-items:center;justify-content:center;">
-                    <i data-lucide="help-circle" style="width:20px;height:20px;"></i>
-                </div>
+        <!-- ============================================================
+             RIGHT PANE — FULL-HEIGHT ZPPSU ICT BUILDING PHOTOGRAPH
+             ============================================================ -->
+        <aside class="auth-split-right" aria-label="ZPPSU campus architecture">
+            <img
+                src="<?= BASE_URL ?>assets/images/zppsu_campus_ict.jpg"
+                alt="Information and Communication Technology Building at Zamboanga Peninsula Polytechnic State University, Baliwasan, Zamboanga City"
+                width="1024"
+                height="1024"
+                class="auth-split-photo"
+                fetchpriority="high"
+                loading="eager"
+                decoding="async"
+            >
+            <div class="auth-split-photo-scrim" aria-hidden="true"></div>
+            <div class="auth-split-caption">
                 <div>
-                    <h3 style="margin:0;font-size:16px;color:var(--color-text);">Account Recovery Assistance</h3>
-                    <div style="font-size:12px;color:var(--color-text-muted);">ZPPSU Institutional Password Policy</div>
+                    <div class="auth-cap-rep">Republic of the Philippines</div>
+                    <div class="auth-cap-title">Zamboanga Peninsula Polytechnic State University</div>
+                    <div class="auth-cap-sub">Information &amp; Communication Technology Building &middot; R.T. Lim Blvd., Baliwasan, Zamboanga City</div>
                 </div>
+                <span class="auth-cap-code">RA 8293</span>
             </div>
+        </aside>
+    </div>
 
-            <div style="font-size:13px;color:var(--color-text-muted);line-height:1.6;margin-bottom:20px;">
-                <p style="margin:0 0 10px;">
-                    Under university information security guidelines, credentials for <strong>Faculty</strong>, <strong>Staff</strong>, <strong>Evaluators</strong>, and <strong>Administrators</strong> are managed directly by the University IPO Office.
-                </p>
-                <p style="margin:0;">
-                    If you have forgotten your password or need your account unlocked, please coordinate with the <strong>IPO System Administrator</strong> or email <code style="font-family:var(--font-mono);font-size:12px;color:var(--color-primary-600);">ipo@zppsu.edu.ph</code> with your official ID.
-                </p>
-            </div>
-
-            <div style="display:flex;justify-content:flex-end;">
-                <button type="button" class="btn btn-outline btn-sm" onclick="closeHelpModal()">
-                    Understood
+    <!-- Accessible Account Recovery Dialog -->
+    <div
+        id="helpModal"
+        class="auth-dialog-backdrop"
+        role="dialog"
+        aria-modal="true"
+        aria-hidden="true"
+        aria-labelledby="helpModalTitle"
+        aria-describedby="helpModalDesc"
+        hidden
+    >
+        <div class="auth-dialog-box" role="document">
+            <div class="auth-dialog-head">
+                <div>
+                    <h2 id="helpModalTitle">Account recovery assistance</h2>
+                    <p id="helpModalDesc">ZPPSU-IPO institutional credential policy</p>
+                </div>
+                <button type="button" class="auth-dialog-close" id="closeHelpX" aria-label="Close dialog">
+                    <i data-lucide="x" aria-hidden="true"></i>
                 </button>
+            </div>
+            <div class="auth-dialog-body">
+                <p>
+                    Accounts for <strong>Applicants</strong>, <strong>Technical Evaluators</strong>, and
+                    <strong>Staff / Administrators</strong> are managed directly by the ZPPSU Intellectual Property Office.
+                </p>
+                <p>
+                    If you forgot your password, need verification assistance, or require an account unlock,
+                    please contact the <strong>IPO Administrator</strong> during office hours
+                    (Mon &ndash; Fri, 8:00 AM &ndash; 5:00 PM) or email
+                    <a href="mailto:<?= clean($siteEmail) ?>"><?= clean($siteEmail) ?></a>
+                    with your university ID and registered name.
+                </p>
+            </div>
+            <div class="auth-dialog-foot">
+                <button type="button" class="auth-split-submit is-compact" id="closeHelpBtn">Understood</button>
             </div>
         </div>
     </div>
 
-    <!-- 5. Client Scripts -->
     <script>
-        // Render Lucide icons
-        lucide.createIcons();
-
-        // 1. Password Visibility Toggle
-        var passwordInput = document.getElementById('password');
-        var togglePasswordBtn = document.getElementById('togglePasswordBtn');
-        var togglePasswordIcon = document.getElementById('togglePasswordIcon');
-
-        if (togglePasswordBtn && passwordInput) {
-            togglePasswordBtn.addEventListener('click', function(e) {
-                e.preventDefault();
-                var isPassword = passwordInput.getAttribute('type') === 'password';
-                passwordInput.setAttribute('type', isPassword ? 'text' : 'password');
-                togglePasswordIcon.setAttribute('data-lucide', isPassword ? 'eye-off' : 'eye');
-                lucide.createIcons();
-            });
-        }
-
-        // 2. Theme Toggle Controller
-        var themeToggleBtn = document.getElementById('themeToggleBtn');
-        var themeIcon = document.getElementById('themeIcon');
-        var themeText = document.getElementById('themeText');
-
-        function updateThemeIcon() {
-            var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-            if (themeIcon) {
-                themeIcon.setAttribute('data-lucide', isDark ? 'sun' : 'moon');
-                lucide.createIcons();
-            }
-            if (themeText) {
-                themeText.textContent = isDark ? 'Light' : 'Dark';
-            }
-        }
-        updateThemeIcon();
-
-        if (themeToggleBtn) {
-            themeToggleBtn.addEventListener('click', function() {
-                var current = document.documentElement.getAttribute('data-theme');
-                var next = current === 'dark' ? 'light' : 'dark';
-                if (next === 'dark') {
-                    document.documentElement.setAttribute('data-theme', 'dark');
-                    localStorage.setItem('theme', 'dark');
-                } else {
-                    document.documentElement.removeAttribute('data-theme');
-                    localStorage.setItem('theme', 'light');
+        document.addEventListener('DOMContentLoaded', function () {
+            function renderIcons() {
+                if (window.lucide && typeof window.lucide.createIcons === 'function') {
+                    window.lucide.createIcons({ attrs: { 'stroke-width': 1.5 } });
                 }
-                updateThemeIcon();
-            });
-        }
+            }
 
-        // 3. Assistance Modal Handlers
-        var helpModal = document.getElementById('helpModal');
-        function openHelpModal() {
-            if (helpModal) helpModal.style.display = 'flex';
-        }
-        function closeHelpModal() {
-            if (helpModal) helpModal.style.display = 'none';
-        }
-        if (helpModal) {
-            helpModal.addEventListener('click', function(e) {
-                if (e.target === helpModal) closeHelpModal();
+            // 1. Theme toggle
+            var themeBtn = document.getElementById('themeToggleBtn');
+            var themeWrap = themeBtn ? themeBtn.querySelector('[data-theme-icon-wrap]') : null;
+            var themeText = document.getElementById('themeText');
+
+            function syncThemeUi() {
+                var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+                if (themeWrap) {
+                    themeWrap.innerHTML = '<i data-lucide="' + (isDark ? 'sun' : 'moon') + '" aria-hidden="true"></i>';
+                }
+                if (themeText) themeText.textContent = isDark ? 'Light' : 'Dark';
+                if (themeBtn) themeBtn.setAttribute('aria-label', isDark ? 'Switch to light theme' : 'Switch to dark theme');
+                renderIcons();
+            }
+            syncThemeUi();
+
+            if (themeBtn) {
+                themeBtn.addEventListener('click', function () {
+                    var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+                    if (isDark) {
+                        document.documentElement.removeAttribute('data-theme');
+                        localStorage.setItem('theme', 'light');
+                    } else {
+                        document.documentElement.setAttribute('data-theme', 'dark');
+                        localStorage.setItem('theme', 'dark');
+                    }
+                    syncThemeUi();
+                });
+            }
+
+            // 2. Password show/hide toggle (USWDS clear unmasking)
+            var pwInput = document.getElementById('password');
+            var pwBtn = document.getElementById('togglePasswordBtn');
+            var pwEye = pwBtn ? pwBtn.querySelector('[data-pw-eye]') : null;
+            var pwEyeOff = pwBtn ? pwBtn.querySelector('[data-pw-eye-off]') : null;
+            var pwTxt = document.getElementById('togglePasswordText');
+
+            if (pwBtn && pwInput) {
+                pwBtn.addEventListener('click', function () {
+                    var reveal = pwInput.type === 'password';
+                    pwInput.type = reveal ? 'text' : 'password';
+                    pwBtn.setAttribute('aria-pressed', reveal ? 'true' : 'false');
+                    pwBtn.setAttribute('aria-label', reveal ? 'Hide password' : 'Show password');
+                    if (pwEye) pwEye.hidden = reveal;
+                    if (pwEyeOff) pwEyeOff.hidden = !reveal;
+                    if (pwTxt) pwTxt.textContent = reveal ? 'Hide' : 'Show';
+                });
+            }
+
+            // 3. Inline validation + loading label on submit
+            var form = document.getElementById('loginForm');
+            var userInput = document.getElementById('username');
+            var userErr = document.getElementById('usernameErr');
+            var pwErr = document.getElementById('passwordErr');
+            var submitBtn = document.getElementById('loginSubmitBtn');
+            var submitLbl = document.getElementById('loginSubmitLabel');
+
+            function setFieldError(input, errEl, msg) {
+                if (!input || !errEl) return;
+                errEl.textContent = msg;
+                input.setAttribute('aria-invalid', msg ? 'true' : 'false');
+                input.classList.toggle('is-invalid', Boolean(msg));
+            }
+
+            if (userInput) {
+                userInput.addEventListener('blur', function () {
+                    setFieldError(userInput, userErr, userInput.value.trim() === '' ? 'Enter your username or email address.' : '');
+                });
+            }
+            if (pwInput) {
+                pwInput.addEventListener('blur', function () {
+                    setFieldError(pwInput, pwErr, pwInput.value === '' ? 'Enter your account password.' : '');
+                });
+            }
+            if (form) {
+                form.addEventListener('submit', function (e) {
+                    var uEmpty = !userInput || userInput.value.trim() === '';
+                    var pEmpty = !pwInput || pwInput.value === '';
+                    setFieldError(userInput, userErr, uEmpty ? 'Enter your username or email address.' : '');
+                    setFieldError(pwInput, pwErr, pEmpty ? 'Enter your account password.' : '');
+                    if (uEmpty || pEmpty) {
+                        e.preventDefault();
+                        (uEmpty ? userInput : pwInput).focus();
+                        return;
+                    }
+                    if (submitBtn && submitLbl) {
+                        submitBtn.disabled = true;
+                        submitLbl.textContent = 'Signing in…';
+                    }
+                });
+            }
+
+            // 4. Accessible Account Recovery Dialog
+            var modal = document.getElementById('helpModal');
+            var openBtn = document.getElementById('openHelpBtn');
+            var closeBtn = document.getElementById('closeHelpBtn');
+            var closeX = document.getElementById('closeHelpX');
+
+            function openModal() {
+                if (!modal) return;
+                modal.hidden = false;
+                modal.setAttribute('aria-hidden', 'false');
+                if (closeBtn) closeBtn.focus();
+            }
+            function closeModal() {
+                if (!modal || modal.hidden) return;
+                modal.hidden = true;
+                modal.setAttribute('aria-hidden', 'true');
+                if (openBtn) openBtn.focus();
+            }
+
+            if (openBtn) openBtn.addEventListener('click', openModal);
+            if (closeBtn) closeBtn.addEventListener('click', closeModal);
+            if (closeX) closeX.addEventListener('click', closeModal);
+            if (modal) {
+                modal.addEventListener('click', function (e) {
+                    if (e.target === modal) closeModal();
+                });
+            }
+            document.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape' && modal && !modal.hidden) closeModal();
             });
-        }
+        });
     </script>
 </body>
 </html>

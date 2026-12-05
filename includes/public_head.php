@@ -1,0 +1,40 @@
+<?php
+/**
+ * includes/public_head.php
+ * -----------------------------------------------------------------
+ * Shared HTML <head> opener for all public-facing institutional
+ * pages (index.php, about.php, services.php, announcements.php,
+ * announcement.php).
+ * Typography: Official government-standard pairing —
+ *   - Merriweather (formal institutional headings & editorial titles)
+ *   - Public Sans  (USWDS neutral government sans-serif UI & body)
+ *   - IBM Plex Mono (tabular tracking codes, dates & statutory refs)
+ * -----------------------------------------------------------------
+ */
+$docTitle = isset($publicPageTitle) && $publicPageTitle !== ''
+    ? $publicPageTitle . ' — ZPPSU Intellectual Property Office'
+    : 'ZPPSU Intellectual Property Office — Official Registry Portal';
+$docDesc = isset($publicPageDesc) && $publicPageDesc !== ''
+    ? $publicPageDesc
+    : 'Official Intellectual Property Office portal of Zamboanga Peninsula Polytechnic State University (ZPPSU) for patents, utility models, industrial designs, trademarks, and copyright applications.';
+$pubCssVer = @filemtime(__DIR__ . '/../assets/css/public.css') ?: time();
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="<?= clean($docDesc) ?>">
+    <title><?= clean($docTitle) ?></title>
+    <link rel="icon" type="image/png" href="<?= BASE_URL ?>assets/images/zppsu_ipo_logo.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Merriweather:wght@700;900&family=Public+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+    <?php if (!empty($publicPreloadImage)): ?>
+        <link rel="preload" as="image" href="<?= clean($publicPreloadImage) ?>" fetchpriority="high">
+    <?php endif; ?>
+    <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/public.css?v=<?= $pubCssVer ?>">
+    <script src="https://unpkg.com/lucide@latest" defer></script>
+</head>
+<body class="pub-body">
+    <a class="pub-skip-link" href="#main-content">Skip to main content</a>

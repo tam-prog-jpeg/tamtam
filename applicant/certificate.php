@@ -22,7 +22,7 @@ $applicantId = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt))['applicant_id']
 mysqli_stmt_close($stmt);
 
 $stmt = mysqli_prepare($conn, "
-    SELECT a.*, t.type_name, u.first_name, u.last_name,
+    SELECT a.*, t.type_name, u.first_name, u.middle_initial, u.last_name,
            c.college_name, d.department_name
     FROM applications a
     JOIN application_types t ON t.type_id = a.type_id
@@ -38,7 +38,7 @@ $application = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
 mysqli_stmt_close($stmt);
 
 if (!$application) {
-    die('<div style="font-family:sans-serif;padding:50px;text-align:center;color:#64748B;"><h2>Access Restricted</h2><p>This application is not approved yet, or you do not have permission to view its certificate.</p><p><a href="' . BASE_URL . 'applicant/my_applications.php" style="color:#2563EB;">&larr; Back to My Applications</a></p></div>');
+    die('<div style="font-family:sans-serif;padding:50px;text-align:center;color:#47584E;"><h2>Access Restricted</h2><p>This application is not approved yet, or you do not have permission to view its certificate.</p><p><a href="' . BASE_URL . 'applicant/my_applications.php" style="color:#105430;">&larr; Back to My Applications</a></p></div>');
 }
 ?>
 <!DOCTYPE html>
@@ -46,24 +46,25 @@ if (!$application) {
 <head>
     <meta charset="UTF-8">
     <title>Certificate of Approval — <?= clean($application['tracking_code']) ?></title>
+    <link rel="icon" type="image/png" href="<?= BASE_URL ?>assets/images/zppsu_ipo_logo.png">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,400&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Public+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,400&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
     <style>
         :root {
-            --cert-border: #123A6B;
-            --cert-gold: #C89B3C;
-            --cert-bg: #F8FAFC;
+            --cert-border: #105430;
+            --cert-accent: #B84718;
+            --cert-bg: #F7F7F5;
         }
         * { box-sizing: border-box; }
         body { 
-            font-family: 'Plus Jakarta Sans', sans-serif; 
+            font-family: 'Public Sans', system-ui, -apple-system, 'Segoe UI', Arial, sans-serif; 
             background: var(--cert-bg); 
             margin: 0; 
             padding: 30px 20px; 
-            color: #1E293B;
+            color: #161816;
             display: flex;
             flex-direction: column;
             align-items: center;
@@ -99,11 +100,11 @@ if (!$application) {
             border-color: #94A3B8;
         }
         .btn-primary {
-            background: #2563EB;
+            background: #105430;
             color: #FFFFFF;
         }
         .btn-primary:hover {
-            background: #1D4ED8;
+            background: #0A3820;
         }
 
         .cert-wrapper { 
@@ -121,36 +122,20 @@ if (!$application) {
             content: ""; 
             position: absolute; 
             inset: 12px; 
-            border: 2px solid var(--cert-gold); 
+            border: 1.5px solid var(--cert-accent); 
             pointer-events: none; 
         }
-        .cert-seal { 
-            width: 84px;
-            height: 84px;
+        .cert-seal-img {
+            width: 92px;
+            height: 92px;
             border-radius: 50%;
-            border: 3px double var(--cert-gold);
-            background: rgba(200, 155, 60, 0.08);
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
+            object-fit: contain;
+            display: block;
             margin: 0 auto 16px;
-            color: var(--cert-gold);
-            font-family: 'Cinzel', serif;
-            font-weight: 800;
-            font-size: 20px;
-            letter-spacing: 1px;
-        }
-        .cert-seal span {
-            font-size: 9px;
-            letter-spacing: 2px;
-            text-transform: uppercase;
-            font-family: 'Plus Jakarta Sans', sans-serif;
-            font-weight: 700;
         }
         .cert-institution { 
-            color: #475569; 
-            font-size: 13px; 
+            color: #5A605C; 
+            font-size: 12.5px; 
             font-weight: 700;
             letter-spacing: 1.5px;
             text-transform: uppercase;
@@ -165,8 +150,8 @@ if (!$application) {
             margin: 8px 0 4px; 
         }
         .cert-office { 
-            color: var(--cert-gold); 
-            font-size: 13.5px; 
+            color: var(--cert-accent); 
+            font-size: 13px; 
             font-weight: 700;
             letter-spacing: 2px;
             text-transform: uppercase;
@@ -174,7 +159,7 @@ if (!$application) {
         }
         .cert-body-text { 
             font-family: 'Playfair Display', serif; 
-            color: #334155; 
+            color: #2C302D; 
             font-size: 15px; 
             line-height: 1.8; 
             margin: 20px 0; 
@@ -183,20 +168,20 @@ if (!$application) {
             font-family: 'Playfair Display', serif;
             font-size: 24px; 
             font-weight: 700;
-            color: var(--cert-border); 
+            color: #161816; 
             margin: 18px 0; 
             padding: 8px 24px;
             display: inline-block;
-            border-bottom: 2px solid var(--cert-gold);
+            border-bottom: 2px solid var(--cert-accent);
             max-width: 90%;
             line-height: 1.4;
         }
         .cert-meta { 
             font-size: 12.5px; 
-            color: #64748B; 
+            color: #5A605C; 
             margin-top: 36px; 
             padding-top: 20px;
-            border-top: 1px solid #E2E8F0;
+            border-top: 1px solid #E7E8E5;
             display: flex;
             justify-content: space-around;
         }
@@ -204,24 +189,24 @@ if (!$application) {
             text-align: center;
         }
         .cert-meta-label {
-            font-size: 11px;
+            font-size: 10.5px;
             font-weight: 600;
             text-transform: uppercase;
-            letter-spacing: 0.05em;
-            color: #94A3B8;
+            letter-spacing: 0.06em;
+            color: #787E7A;
             margin-bottom: 4px;
         }
         .cert-meta-value {
             font-family: 'JetBrains Mono', monospace;
             font-weight: 600;
-            color: #1E293B;
+            color: #161816;
             font-size: 13px;
         }
 
         @media print { 
             .cert-toolbar { display: none; } 
             body { background: #FFFFFF; padding: 0; } 
-            .cert-wrapper { border: 10px solid #123A6B; box-shadow: none; max-width: 100%; } 
+            .cert-wrapper { border: 10px solid #105430; box-shadow: none; max-width: 100%; } 
         }
     </style>
 </head>
@@ -236,10 +221,7 @@ if (!$application) {
     </div>
 
     <div class="cert-wrapper">
-        <div class="cert-seal">
-            IPO
-            <span>ZPPSU</span>
-        </div>
+        <img src="<?= BASE_URL ?>assets/images/zppsu_ipo_logo.png" alt="ZPPSU-IPO Official Seal" class="cert-seal-img" width="92" height="92">
         <div class="cert-institution">Republic of the Philippines &middot; Region IX</div>
         <div class="cert-institution" style="color:var(--cert-border);font-weight:800;">Zamboanga Peninsula Polytechnic State University</div>
         <h1 class="cert-title">Certificate of Approval</h1>
@@ -254,7 +236,7 @@ if (!$application) {
         </div>
 
         <p class="cert-body-text">
-            submitted by <strong><?= clean($application['first_name'] . ' ' . $application['last_name']) ?></strong>
+            submitted by <strong><?= clean(format_user_row_name($application)) ?></strong>
             <?php if (!empty($application['college_name'])): ?>
                 of the <strong><?= clean($application['college_name']) ?></strong>
             <?php endif; ?>
@@ -275,7 +257,7 @@ if (!$application) {
             </div>
             <div class="cert-meta-item">
                 <div class="cert-meta-label">Office Verification</div>
-                <div class="cert-meta-value" style="color:var(--cert-gold);">VALIDATED &middot; IPO-ZPPSU</div>
+                <div class="cert-meta-value" style="color:var(--cert-accent);">VALIDATED &middot; IPO-ZPPSU</div>
             </div>
         </div>
     </div>
