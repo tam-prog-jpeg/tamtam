@@ -2,99 +2,82 @@
 /**
  * database/emergency_reset_admin.php
  * -----------------------------------------------------------------
- * EMERGENCY USE ONLY. Lets you set a brand-new password for any
- * existing account by username — without needing to be logged in
- * at all. Use this if you're ever locked out of every account.
+ * CLI-ONLY Emergency Password Recovery Utility (v4.7).
+ * HTTP / web browser access is unconditionally rejected with 403
+ * Forbidden (in addition to database/.htaccess blocking /database/).
  *
- * DELETE THIS FILE immediately after you're done. Anyone who can
- * reach this URL can reset any account's password, so it must never
- * be left sitting on a live/public server.
+ * Usage (from project root):
+ *   php database/emergency_reset_admin.php <username> <new_password>
+ *
+ * Delete this file on production servers when not needed.
  * -----------------------------------------------------------------
  */
+
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    header('Content-Type: text/plain; charset=UTF-8');
+    header('X-Content-Type-Options: nosniff');
+    exit("403 Forbidden: This recovery utility can only be run from the server command line (CLI).\n");
+}
+
 require_once __DIR__ . '/../database.php';
 
-$message = null;
-$messageType = 'info';
+$username    = isset($argv[1]) ? trim((string) $argv[1]) : '';
+$newPassword = isset($argv[2]) ? (string) $argv[2] : '';
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $username = trim($_POST['username'] ?? '');
-    $newPassword = $_POST['new_password'] ?? '';
-    $confirm = $_POST['confirm_password'] ?? '';
-
-    if ($username === '') {
-        $message = 'Please enter a username.';
-        $messageType = 'error';
-    } elseif (strlen($newPassword) < 8) {
-        $message = 'New password must be at least 8 characters.';
-        $messageType = 'error';
-    } elseif ($newPassword !== $confirm) {
-        $message = 'New password and confirmation do not match.';
-        $messageType = 'error';
-    } else {
-        $stmt = mysqli_prepare($conn, "SELECT user_id FROM users WHERE username = ?");
-        mysqli_stmt_bind_param($stmt, 's', $username);
-        mysqli_stmt_execute($stmt);
-        $user = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
-        mysqli_stmt_close($stmt);
-
-        if (!$user) {
-            $message = "No account found with username \"$username\".";
-            $messageType = 'error';
-        } else {
-            $hash = password_hash($newPassword, PASSWORD_DEFAULT);
-            $upd = mysqli_prepare($conn, "UPDATE users SET password_hash = ?, status = 'active' WHERE username = ?");
-            mysqli_stmt_bind_param($upd, 'ss', $hash, $username);
-            mysqli_stmt_execute($upd);
-            mysqli_stmt_close($upd);
-
-            $message = "Password for \"$username\" has been reset successfully. You can now log in with the new password. Please delete this file now.";
-            $messageType = 'success';
-        }
-    }
+if ($username === '' || $newPassword === '') {
+    fwrite(STDERR, "Usage: php database/emergency_reset_admin.php <username> <new_password>\n");
+    fwrite(STDERR, "Note:  <new_password> must be at least 8 characters long.\n");
+    exit(1);
 }
-?>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title>Emergency Password Reset</title>
-    <style>
-        body { font-family: 'Public Sans', Arial, sans-serif; background:#F7F7F5; min-height:100vh; margin:0; display:flex; align-items:center; justify-content:center; color:#161816; }
-        .box { background:#FFFFFF; border:1px solid #E7E8E5; border-radius:14px; padding:32px; width:380px; max-width:90vw; box-shadow:0 4px 16px rgba(22,24,22,0.06); }
-        .logo { width:48px; height:48px; border-radius:50%; display:block; margin:0 auto 12px; object-fit:contain; }
-        h2 { color:#161816; margin:0 0 14px; text-align:center; font-size:19px; }
-        .warn { background:#FDF5F1; color:#933812; border:1px solid #F2DDD2; padding:10px 12px; border-radius:8px; font-size:12.5px; margin-bottom:18px; }
-        label { display:block; font-size:13px; font-weight:600; margin-bottom:6px; color:#161816; }
-        input { width:100%; padding:9px 10px; margin-bottom:14px; border:1px solid #D4D6D2; border-radius:8px; box-sizing:border-box; font-size:13.5px; }
-        button { width:100%; padding:10px; background:#105430; color:#FFFFFF; border:none; border-radius:8px; font-size:14px; cursor:pointer; font-weight:600; }
-        button:hover { background:#0A3820; }
-        .msg { padding:10px 12px; border-radius:8px; font-size:13px; margin-bottom:16px; }
-        .msg.success { background:#F2F6F3; color:#105430; border:1px solid #DCE7E0; }
-        .msg.error { background:#FBF2F1; color:#8E2B21; border:1px solid #F1D3D0; }
-    </style>
-</head>
-<body>
-    <div class="box">
-        <img src="../assets/images/zppsu_ipo_logo.png" alt="ZPPSU-IPO Seal" class="logo" width="48" height="48">
-        <h2>Emergency Password Reset</h2>
-        <div class="warn">This tool works without logging in. Delete this file as soon as you're done.</div>
 
-        <?php if ($message): ?>
-            <div class="msg <?= $messageType ?>"><?= htmlspecialchars($message) ?></div>
-        <?php endif; ?>
+if (strlen($newPassword) < 8) {
+    fwrite(STDERR, "Error: New password must be at least 8 characters.\n");
+    exit(1);
+}
 
-        <form method="POST">
-            <label>Username</label>
-            <input type="text" name="username" value="admin" required>
+$stmt = mysqli_prepare($conn, "SELECT user_id, username FROM users WHERE username = ? LIMIT 1");
+mysqli_stmt_bind_param($stmt, 's', $username);
+mysqli_stmt_execute($stmt);
+$user = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+mysqli_stmt_close($stmt);
 
-            <label>New Password</label>
-            <input type="text" name="new_password" minlength="8" required placeholder="At least 8 characters">
+if (!$user) {
+    fwrite(STDERR, "Error: No account found with username \"{$username}\".\n");
+    exit(1);
+}
 
-            <label>Confirm New Password</label>
-            <input type="text" name="confirm_password" minlength="8" required>
+$uid  = (int) $user['user_id'];
+$hash = password_hash($newPassword, PASSWORD_DEFAULT);
 
-            <button type="submit">Reset Password</button>
-        </form>
-    </div>
-</body>
-</html>
+$upd = mysqli_prepare($conn, "UPDATE users SET password_hash = ?, status = 'active' WHERE user_id = ? LIMIT 1");
+mysqli_stmt_bind_param($upd, 'si', $hash, $uid);
+$ok = mysqli_stmt_execute($upd);
+mysqli_stmt_close($upd);
+
+if (!$ok) {
+    fwrite(STDERR, "Error: Failed to update password.\n");
+    exit(1);
+}
+
+// Clear any failed-login lockout bucket for this account if rate_limits table exists
+$keyHash = 'acct:' . hash('sha256', strtolower($username));
+$clr = @mysqli_prepare($conn, "DELETE FROM rate_limits WHERE action = 'login_acct' AND bucket_key = ?");
+if ($clr) {
+    mysqli_stmt_bind_param($clr, 's', $keyHash);
+    @mysqli_stmt_execute($clr);
+    mysqli_stmt_close($clr);
+}
+
+// Record recovery event in audit trail
+$aud = @mysqli_prepare($conn, "INSERT INTO audit_logs (user_id, action, details, ip_address) VALUES (?, 'cli_password_reset', ?, 'cli-local')");
+if ($aud) {
+    $detail = 'Emergency CLI password reset performed for username ' . $user['username'];
+    mysqli_stmt_bind_param($aud, 'is', $uid, $detail);
+    @mysqli_stmt_execute($aud);
+    mysqli_stmt_close($aud);
+}
+
+fwrite(STDOUT, "Success: Password reset for \"{$user['username']}\" (user_id={$uid}). Account set to active.\n");
+fwrite(STDOUT, "Reminder: Remove or archive database/emergency_reset_admin.php on production hosts.\n");
+exit(0);

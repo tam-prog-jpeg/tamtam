@@ -10,6 +10,7 @@
 require_once __DIR__ . '/database.php';
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/auth.php';
+require_once __DIR__ . '/includes/rate_limiter.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     redirect('login.php');
@@ -22,6 +23,30 @@ $password   = $_POST['password'] ?? '';
 
 if ($identifier === '' || $password === '') {
     set_flash('error', 'Please enter your username/email and password.');
+    redirect('login.php');
+}
+
+// ---- Sliding-window brute-force protection (per-account & per-IP) ----
+$clientIp      = rl_client_ip();
+$acctBucket    = rl_hash_key('acct', $identifier);
+$ipBucket      = rl_hash_key('ip', $clientIp);
+$windowSeconds = env_int('LOGIN_WINDOW_MINUTES', 15, 1, 120) * 60;
+$maxAcctTries  = env_int('LOGIN_MAX_ATTEMPTS', 5, 3, 50);
+$maxIpTries    = env_int('LOGIN_IP_MAX_ATTEMPTS', 20, 5, 200);
+
+$acctCheck = rl_check($conn, 'login_acct', $acctBucket, $maxAcctTries, $windowSeconds);
+$ipCheck   = rl_check($conn, 'login_ip', $ipBucket, $maxIpTries, $windowSeconds);
+
+if (!$acctCheck['allowed'] || !$ipCheck['allowed']) {
+    $waitSec  = max($acctCheck['retry_after'], $ipCheck['retry_after']);
+    $waitText = rl_format_wait($waitSec);
+    $scope    = !$acctCheck['allowed'] ? 'account' : 'ip';
+    $idPreview = mb_substr($identifier, 0, 80);
+    log_audit($conn, null, 'login_rate_limited', "Blocked login attempt ({$scope} limit) for identifier \"{$idPreview}\" from {$clientIp}; retry in {$waitSec}s");
+    if (!headers_sent()) {
+        header('Retry-After: ' . $waitSec);
+    }
+    set_flash('error', "Too many failed sign-in attempts. Please wait {$waitText} before trying again.");
     redirect('login.php');
 }
 
@@ -40,8 +65,17 @@ $user = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
 mysqli_stmt_close($stmt);
 
 $genericError = 'Invalid username/email or password.';
+// Constant-time dummy bcrypt check mitigates username-timing enumeration
+$dummyHash = '$2y$10$usesomesillystringfore7hnbRJHxXVLeakoG8K30oukPsA.ztMG';
+$hashToVerify = $user ? (string) $user['password_hash'] : $dummyHash;
+$pwdValid = password_verify($password, $hashToVerify);
 
-if (!$user || !password_verify($password, $user['password_hash'])) {
+if (!$user || !$pwdValid) {
+    rl_record($conn, 'login_acct', $acctBucket, $clientIp);
+    rl_record($conn, 'login_ip', $ipBucket, $clientIp);
+    $idPreview = mb_substr($identifier, 0, 80);
+    $failUid = $user ? (int) $user['user_id'] : null;
+    log_audit($conn, $failUid, 'login_failed', "Failed sign-in attempt for identifier \"{$idPreview}\" from {$clientIp}");
     set_flash('error', $genericError);
     redirect('login.php');
 }
@@ -67,6 +101,15 @@ if (($maintRow['setting_value'] ?? '0') === '1' && !is_admin_role($canonicalRole
     redirect('login.php');
 }
 
+// Clear account failed-login window after successful authentication
+rl_clear($conn, 'login_acct', $acctBucket);
+if (!empty($user['username'])) {
+    rl_clear($conn, 'login_acct', rl_hash_key('acct', (string) $user['username']));
+}
+if (!empty($user['email'])) {
+    rl_clear($conn, 'login_acct', rl_hash_key('acct', (string) $user['email']));
+}
+
 session_regenerate_id(true);
 $_SESSION['user_id']        = (int) $user['user_id'];
 $_SESSION['username']       = $user['username'];
@@ -77,6 +120,7 @@ $_SESSION['full_name']      = format_person_name($user['last_name'], $user['firs
 $_SESSION['role_name']      = $canonicalRole;
 $_SESSION['is_verified']    = (int) ($user['is_verified'] ?? 1);
 $_SESSION['last_regen']     = time();
+$_SESSION['last_activity']  = time();
 
 log_audit($conn, (int) $user['user_id'], 'login', 'User logged in (' . $canonicalRole . ')');
 

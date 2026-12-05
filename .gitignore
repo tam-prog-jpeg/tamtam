@@ -32,5 +32,6 @@ scratch/
 uploads/documents/*
 uploads/announcements/*
 !uploads/documents/.gitkeep
+!uploads/documents/.htaccess
 !uploads/announcements/.gitkeep
 !uploads/.htaccess

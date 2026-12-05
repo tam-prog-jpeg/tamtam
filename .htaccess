@@ -1,5 +1,5 @@
-# Protect sensitive configuration & environment files from direct HTTP access
-<FilesMatch "(^\.env(\..+)?$|^composer\.(json|lock)$|\.sql$)">
+# Protect sensitive configuration, environment, log, & SQL files from direct HTTP access
+<FilesMatch "(^\.env(\..+)?$|^composer\.(json|lock)$|\.(sql|log|bak|tmp|ini)$)">
     <IfModule mod_authz_core.c>
         Require all denied
     </IfModule>
@@ -10,3 +10,13 @@
 </FilesMatch>
 
 Options -Indexes
+
+# Global HTTP Security Headers (v4.7)
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+    Header always set Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; frame-src 'self' blob:; object-src 'self' blob:; connect-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'self';"
+    Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains" env=HTTPS
+</IfModule>

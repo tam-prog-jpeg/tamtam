@@ -57,6 +57,8 @@ $result = bind_execute($stmt, $types, $params);
 
 header('Content-Type: text/csv; charset=utf-8');
 header('Content-Disposition: attachment; filename="zppsu_ipo_report_' . date('Ymd_His') . '.csv"');
+header('X-Content-Type-Options: nosniff');
+header('Cache-Control: private, no-store, no-cache, must-revalidate, max-age=0');
 
 $out = fopen('php://output', 'w');
 fputcsv($out, ['Tracking Code', 'Title of Invention', 'IP Category', 'Status', 'Primary Inventor (LAST, FIRST M.)', 'Co-Authors', 'Office / Department', 'Date Filed']);
@@ -66,7 +68,7 @@ while ($row = mysqli_fetch_assoc($result)) {
         $officeDept .= ' · ' . $row['college_name'];
     }
     $coList = parse_co_authors($row['co_authors'] ?? '');
-    fputcsv($out, [
+    fputcsv($out, csv_safe_row([
         $row['tracking_code'],
         $row['title'],
         get_application_category_label($row),
@@ -75,7 +77,7 @@ while ($row = mysqli_fetch_assoc($result)) {
         implode('; ', $coList),
         $officeDept,
         format_date($row['submitted_at'], 'Y-m-d H:i'),
-    ]);
+    ]));
 }
 fclose($out);
 log_audit($conn, $_SESSION['user_id'], 'export_report', 'Exported applications report as CSV');

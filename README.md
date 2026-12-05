@@ -65,7 +65,8 @@ Create a database named `zppsu_ipo` (`utf8mb4_unicode_ci`), then import the base
 1. Visit `http://localhost/phpmyadmin`.
 2. Click **New**, create database **`zppsu_ipo`** with collation `utf8mb4_unicode_ci`.
 3. Select `zppsu_ipo` → **Import** → choose **`database/full_schema.sql`** → click **Import / Go**.
-4. Click **Import** again → choose **`database/migrations/2026_12_email_and_otp.sql`** → click **Import / Go**.
+4. Import **`database/migrations/2026_12_email_and_otp.sql`**.
+5. Import **`database/migrations/2026_12_security_hardening.sql`** *(adds `rate_limits` table for login & API throttling; also auto-created idempotently on first use)*.
 
 #### Option B — Command Line (PowerShell / Bash)
 
@@ -74,6 +75,7 @@ Create a database named `zppsu_ipo` (`utf8mb4_unicode_ci`), then import the base
 & "C:\xampp\mysql\bin\mysql.exe" -u root -e "CREATE DATABASE IF NOT EXISTS zppsu_ipo CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
 Get-Content "database\full_schema.sql" -Raw | & "C:\xampp\mysql\bin\mysql.exe" -u root zppsu_ipo
 Get-Content "database\migrations\2026_12_email_and_otp.sql" -Raw | & "C:\xampp\mysql\bin\mysql.exe" -u root zppsu_ipo
+Get-Content "database\migrations\2026_12_security_hardening.sql" -Raw | & "C:\xampp\mysql\bin\mysql.exe" -u root zppsu_ipo
 ```
 
 *(If your local MySQL `root` user has a password, add `-p` to each command. On fresh clones upgrading an older `zppsu_ipo.sql` dump, also verify `announcements` has a `category` column: `ALTER TABLE announcements ADD COLUMN IF NOT EXISTS category VARCHAR(60) NOT NULL DEFAULT 'Official Notice' AFTER title;`.)*
@@ -129,7 +131,13 @@ Edit `.env` and fill in:
 | `MAIL_PASSWORD` | SMTP password or **Gmail 16-character App Password** | *(keep private)* |
 | `MAIL_FROM_ADDRESS` | Sender address displayed on emails | `ipo@zppsu.edu.ph` |
 | `MAIL_ADMIN_ADDRESS` | Optional comma-separated inbox(es) for admin copies | `admin@zppsu.edu.ph` |
-| `OTP_SECRET` | Random 32+ char secret generated above (HMAC key for OTP hashes) | *(generated hex string)* |
+| `OTP_SECRET` | Random 32+ char secret generated above (mandatory when `APP_ENV=production`) | *(generated hex string)* |
+| `APP_ENV` | `local` (XAMPP dev) or `production` (enforces strict `OTP_SECRET` ≥ 32 chars) | `local` |
+| `SESSION_IDLE_MINUTES` | Auto-logout threshold for inactive sessions (default `60`) | `60` |
+| `LOGIN_MAX_ATTEMPTS` | Failed logins per account before lockout (default `5`) | `5` |
+| `LOGIN_IP_MAX_ATTEMPTS` | Failed logins per IP before lockout (default `20`) | `20` |
+| `LOGIN_WINDOW_MINUTES` | Sliding window duration in minutes (default `15`) | `15` |
+| `USERNAME_CHECK_MAX_PER_5M` | Max username checks per IP every 5 minutes (default `30`) | `30` |
 
 > **Tip for Gmail SMTP:** Enable 2-Step Verification on your Google account, then create an **App Password** under *Google Account → Security → App Passwords*. Do not use your normal Gmail password.
 >
@@ -175,7 +183,11 @@ If you imported `database/full_schema.sql`, three pre-verified starter accounts 
 | **Technical Evaluator** | `evaluator` | `evaluator@zppsu.edu.ph` | `password` |
 | **Applicant** | `applicant` | `applicant@zppsu.edu.ph` | `password` |
 
-> **Important:** Change all starter passwords immediately after logging in. For emergency local password recovery only, `database/emergency_reset_admin.php` is provided — **delete or restrict it before deploying to production**.
+> **Important:** Change all starter passwords immediately after logging in. For emergency password recovery, `database/emergency_reset_admin.php` is locked to **CLI-only** (HTTP requests return `403 Forbidden`):
+> ```powershell
+> php database/emergency_reset_admin.php admin YourNewStrongPassword
+> ```
+> Remove or archive the file on production servers when not needed.
 
 ---
 
@@ -236,10 +248,20 @@ zppsu_ipo/
 
 ---
 
-## Security Checklist Before Production
+## Security Controls & Production Checklist
 
+Built-in backend protections include:
+- **Brute-Force Rate Limiting (`includes/rate_limiter.php`):** DB-backed sliding-window throttling on `login_process.php` (5 attempts / 15 min per account, 20 / 15 min per IP + constant-time bcrypt check + failed-login audit logs) and `register_otp.php` `check_username` (30 checks / 5 min per IP → HTTP `429` + `Retry-After`).
+- **Confidential PDF Isolation:** `uploads/documents/.htaccess` blocks direct unauthenticated HTTP downloads; all PDFs stream strictly through RBAC-protected `includes/view_document.php` with `Cache-Control: no-store`.
+- **Database Directory Lockdown:** `database/.htaccess` blocks direct HTTP access to schemas/migrations, and `database/emergency_reset_admin.php` enforces `PHP_SAPI === 'cli'`.
+- **Session Hardening (`includes/auth.php`):** `use_strict_mode`, `httponly`, `samesite=Lax`, automatic `secure` flag over HTTPS, configurable idle timeout, session ID rotation on forced logout, live deleted/revoked/deactivated account checks, and `Cache-Control: no-store` on authenticated views.
+- **HTTP Security Headers (`.htaccess` & PHP):** `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy`, `Permissions-Policy`, and conditional `Strict-Transport-Security` over HTTPS.
+- **CSV Formula Injection Defense:** Neutralizes leading `=`, `+`, `-`, `@`, `\t`, and `\r` characters across admin and evaluator CSV exports.
+
+Before deploying publicly:
+- [ ] Set `APP_ENV=production` and a fresh 64-char `OTP_SECRET` in `.env`.
 - [ ] Replace all starter account passwords (`admin`, `evaluator`, `applicant`).
 - [ ] Delete or move `database/emergency_reset_admin.php` outside the web root.
-- [ ] Keep `MAIL_VERIFY_PEER=true` and generate a fresh 64-char `OTP_SECRET` in `.env`.
-- [ ] Confirm `http://your-domain/.env` and `http://your-domain/database/full_schema.sql` return **403 Forbidden**.
+- [ ] Keep `MAIL_VERIFY_PEER=true` in `.env`.
+- [ ] Confirm `/.env`, `/database/full_schema.sql`, `/database/emergency_reset_admin.php`, and `/uploads/documents/` return **403 Forbidden**.
 - [ ] Serve the application over **HTTPS** and update `APP_URL` in `.env`.

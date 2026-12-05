@@ -996,3 +996,30 @@ function render_kpi_sparkline($value, $color = 'primary', $history = null, $extr
         . '<path d="' . $linePath . '" stroke="' . $stroke . '" stroke-width="1.8" stroke-linecap="round"/>'
         . '</svg>';
 }
+
+// ===========================================================
+// CSV FORMULA INJECTION PROTECTION (v4.7)
+// ===========================================================
+
+/**
+ * Neutralize spreadsheet formula triggers (=, +, -, @, TAB, CR)
+ * so untrusted text cannot execute formulas when opened in Excel
+ * or LibreOffice Calc.
+ */
+function csv_safe_cell($value): string
+{
+    $str = (string) ($value ?? '');
+    if ($str === '') {
+        return '';
+    }
+    if (preg_match('/^[\t\r]/', $str) || preg_match('/^[\x00-\x20]*[=+\-@]/', $str)) {
+        return "'" . $str;
+    }
+    return $str;
+}
+
+/** Apply csv_safe_cell() across every cell in an exported CSV row. */
+function csv_safe_row(array $row): array
+{
+    return array_map('csv_safe_cell', $row);
+}

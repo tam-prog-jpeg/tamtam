@@ -1,0 +1,10 @@
+# Confidential IP application disclosures must NEVER be downloaded directly.
+# All authorized previews & downloads are streamed via includes/view_document.php
+# after strict session + role + ownership verification.
+<IfModule mod_authz_core.c>
+    Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+</IfModule>

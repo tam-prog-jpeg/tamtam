@@ -101,7 +101,10 @@ header('Content-Disposition: ' . $disposition . '; filename="' . addslashes($saf
 header('Content-Length: ' . $size);
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: SAMEORIGIN');
-header('Cache-Control: private, max-age=300');
+header('Referrer-Policy: no-referrer');
+header('Cache-Control: private, no-store, no-cache, must-revalidate, max-age=0');
+header('Pragma: no-cache');
+header('Expires: 0');
 header('Accept-Ranges: bytes');
 
 readfile($candidate);

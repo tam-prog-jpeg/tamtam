@@ -15,6 +15,7 @@
 require_once __DIR__ . '/database.php';
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/auth.php';
+require_once __DIR__ . '/includes/rate_limiter.php';
 require_once __DIR__ . '/includes/otp_service.php';
 
 header('Content-Type: application/json; charset=UTF-8');
@@ -55,7 +56,7 @@ $action = sanitize_input($input['action'] ?? '');
 
 if ($action === 'send_otp') {
     $email = (string) ($input['email'] ?? '');
-    $ip    = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+    $ip    = rl_client_ip();
     $res   = otp_send_registration_code($conn, $email, $ip);
 
     $http = 200;
@@ -65,6 +66,7 @@ if ($action === 'send_otp') {
             'email_exists'  => 409,
             'cooldown', 'rate_limited', 'ip_rate_limited' => 429,
             'delivery_failed' => 502,
+            'server_misconfigured' => 503,
             default => 400,
         };
     }
@@ -79,6 +81,8 @@ if ($action === 'verify_otp') {
     $http = empty($res['ok']) ? 422 : 200;
     if (($res['code'] ?? '') === 'max_attempts') {
         $http = 429;
+    } elseif (($res['code'] ?? '') === 'server_misconfigured') {
+        $http = 503;
     }
     json_reply($res, $http);
 }
@@ -89,6 +93,23 @@ if ($action === 'change_email') {
 }
 
 if ($action === 'check_username') {
+    // Per-IP sliding-window limit prevents automated username enumeration
+    $clientIp = rl_client_ip();
+    $uBucket  = rl_hash_key('ip', $clientIp);
+    $uMax     = env_int('USERNAME_CHECK_MAX_PER_5M', 30, 5, 120);
+    $uCheck   = rl_check($conn, 'check_username', $uBucket, $uMax, 300);
+    if (!$uCheck['allowed']) {
+        header('Retry-After: ' . $uCheck['retry_after']);
+        json_reply([
+            'ok'          => false,
+            'available'   => false,
+            'code'        => 'rate_limited',
+            'retry_after' => $uCheck['retry_after'],
+            'message'     => 'Too many username checks. Please wait ' . rl_format_wait($uCheck['retry_after']) . ' before trying again.',
+        ], 429);
+    }
+    rl_record($conn, 'check_username', $uBucket, $clientIp);
+
     $username = sanitize_input($input['username'] ?? '');
     if (strlen($username) < 4 || strlen($username) > 50) {
         json_reply(['ok' => false, 'available' => false, 'message' => 'Username must be between 4 and 50 characters.'], 422);

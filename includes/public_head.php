@@ -11,6 +11,14 @@
  *   - IBM Plex Mono (tabular tracking codes, dates & statutory refs)
  * -----------------------------------------------------------------
  */
+if (function_exists('send_security_headers')) {
+    send_security_headers();
+} elseif (PHP_SAPI !== 'cli' && !headers_sent()) {
+    header('X-Content-Type-Options: nosniff');
+    header('X-Frame-Options: SAMEORIGIN');
+    header('Referrer-Policy: strict-origin-when-cross-origin');
+    header('Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()');
+}
 $docTitle = isset($publicPageTitle) && $publicPageTitle !== ''
     ? $publicPageTitle . ' — ZPPSU Intellectual Property Office'
     : 'ZPPSU Intellectual Property Office — Official Registry Portal';

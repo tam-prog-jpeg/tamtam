@@ -69,10 +69,12 @@ if (isset($_GET['export'])) {
     $result = bind_execute($stmt, $types, $params);
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename="my_evaluations_' . date('Ymd_His') . '.csv"');
+    header('X-Content-Type-Options: nosniff');
+    header('Cache-Control: private, no-store, no-cache, must-revalidate, max-age=0');
     $out = fopen('php://output', 'w');
     fputcsv($out, ['Date', 'Tracking Code', 'Title', 'Type', 'Inventor (LAST, FIRST M.)', 'Decision', 'Comments', 'Legal References']);
     while ($row = mysqli_fetch_assoc($result)) {
-        fputcsv($out, [
+        fputcsv($out, csv_safe_row([
             format_date($row['evaluated_at']),
             $row['tracking_code'],
             $row['title'],
@@ -81,7 +83,7 @@ if (isset($_GET['export'])) {
             ucfirst($row['decision']),
             $row['comments'],
             $row['legal_references'] ?? ''
-        ]);
+        ]));
     }
     fclose($out);
     exit;

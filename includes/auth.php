@@ -10,21 +10,83 @@
  * -----------------------------------------------------------------
  */
 
+require_once __DIR__ . '/env.php';
+
 if (!defined('ROLE_ADMIN')) {
     define('ROLE_ADMIN', 'Staff / Administrator');
     define('ROLE_EVALUATOR', 'Technical Evaluator');
     define('ROLE_APPLICANT', 'Applicant');
 }
 
+/** True when the current HTTP request arrived over TLS/HTTPS. */
+function is_https_request(): bool
+{
+    if (!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off') {
+        return true;
+    }
+    if ((int) ($_SERVER['SERVER_PORT'] ?? 0) === 443) {
+        return true;
+    }
+    $proto = strtolower(trim((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')));
+    return $proto === 'https';
+}
+
+/**
+ * Emit baseline HTTP security headers (idempotent; also mirrored in .htaccess
+ * so protection still applies if Apache mod_headers is disabled).
+ */
+function send_security_headers(): void
+{
+    static $sent = false;
+    if ($sent || PHP_SAPI === 'cli' || headers_sent()) {
+        return;
+    }
+    $sent = true;
+    header('X-Content-Type-Options: nosniff');
+    header('X-Frame-Options: SAMEORIGIN');
+    header('Referrer-Policy: strict-origin-when-cross-origin');
+    header('Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()');
+    header(
+        "Content-Security-Policy: default-src 'self'; "
+        . "script-src 'self' 'unsafe-inline' https://unpkg.com https://cdn.jsdelivr.net; "
+        . "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+        . "font-src 'self' https://fonts.gstatic.com data:; "
+        . "img-src 'self' data: blob:; "
+        . "frame-src 'self' blob:; "
+        . "object-src 'self' blob:; "
+        . "connect-src 'self'; "
+        . "base-uri 'self'; "
+        . "form-action 'self'; "
+        . "frame-ancestors 'self';"
+    );
+    if (is_https_request()) {
+        header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
+    }
+}
+
+send_security_headers();
+
 // ---- Secure session bootstrap -------------------------------------------
 if (session_status() === PHP_SESSION_NONE) {
+    @ini_set('session.use_strict_mode', '1');
+    @ini_set('session.use_only_cookies', '1');
     session_set_cookie_params([
         'lifetime' => 0,
         'path'     => '/',
+        'secure'   => is_https_request(),
         'httponly' => true,
         'samesite' => 'Lax',
     ]);
     session_start();
+}
+
+/** Clear all session state and rotate the session ID (e.g. on forced logout). */
+function force_session_reset(): void
+{
+    $_SESSION = [];
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        @session_regenerate_id(true);
+    }
 }
 
 // Regenerate the session id periodically to reduce session fixation risk.
@@ -71,7 +133,25 @@ function require_login()
         set_flash('error', 'Please log in to continue.');
         redirect('login.php');
     }
-    // Live session guard: if an account is revoked (is_verified=0) or deactivated mid-session, force logout
+
+    // Prevent browser back-button / shared-PC caching of authenticated pages
+    if (PHP_SAPI !== 'cli' && !headers_sent()) {
+        header('Cache-Control: private, no-store, no-cache, must-revalidate, max-age=0');
+        header('Pragma: no-cache');
+        header('Expires: 0');
+    }
+
+    // Idle session timeout (default 60 min; configurable via SESSION_IDLE_MINUTES in .env)
+    $idleMinutes = env_int('SESSION_IDLE_MINUTES', 60, 5, 1440);
+    $idleSeconds = $idleMinutes * 60;
+    if (!empty($_SESSION['last_activity']) && (time() - (int) $_SESSION['last_activity']) > $idleSeconds) {
+        force_session_reset();
+        set_flash('warning', 'Your session expired due to inactivity. Please sign in again.');
+        redirect('login.php');
+    }
+    $_SESSION['last_activity'] = time();
+
+    // Live session guard: if an account is deleted, revoked (is_verified=0), or deactivated mid-session, force logout
     global $conn;
     if (isset($conn) && $conn instanceof mysqli) {
         $uid = (int) ($_SESSION['user_id'] ?? 0);
@@ -81,19 +161,23 @@ function require_login()
             mysqli_stmt_execute($chk);
             $uState = mysqli_fetch_assoc(mysqli_stmt_get_result($chk));
             mysqli_stmt_close($chk);
-            if ($uState) {
-                if ($uState['status'] !== 'active') {
-                    $_SESSION = [];
-                    set_flash('error', 'Your account is currently ' . $uState['status'] . '. Please contact the IPO office.');
-                    redirect('login.php');
-                }
-                if ((int) ($uState['is_verified'] ?? 0) !== 1) {
-                    $_SESSION = [];
-                    set_flash('warning', 'Your account requires approved verification from the ZPPSU-IPO Administrator before you can log in. Please wait for your verification approval email.');
-                    redirect('login.php');
-                }
-                $_SESSION['is_verified'] = 1;
+            if (!$uState) {
+                force_session_reset();
+                set_flash('error', 'Your session is no longer valid. Please sign in again.');
+                redirect('login.php');
             }
+            if ($uState['status'] !== 'active') {
+                $statusLabel = (string) $uState['status'];
+                force_session_reset();
+                set_flash('error', 'Your account is currently ' . $statusLabel . '. Please contact the IPO office.');
+                redirect('login.php');
+            }
+            if ((int) ($uState['is_verified'] ?? 0) !== 1) {
+                force_session_reset();
+                set_flash('warning', 'Your account requires approved verification from the ZPPSU-IPO Administrator before you can log in. Please wait for your verification approval email.');
+                redirect('login.php');
+            }
+            $_SESSION['is_verified'] = 1;
         }
     }
 }

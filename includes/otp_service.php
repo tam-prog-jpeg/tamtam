@@ -31,11 +31,54 @@ function otp_get_settings(): array
     ];
 }
 
+/**
+ * True only when running in local development (localhost / loopback and
+ * APP_ENV is not explicitly set to 'production').
+ */
+function otp_is_local_dev(): bool
+{
+    $env = strtolower(trim((string) env_get('APP_ENV', '')));
+    if (in_array($env, ['production', 'prod', 'staging'], true)) {
+        return false;
+    }
+    $host = strtolower((string) ($_SERVER['HTTP_HOST'] ?? $_SERVER['SERVER_NAME'] ?? ''));
+    $hostOnly = preg_replace('/:\d+$/', '', $host);
+    if (in_array($hostOnly, ['localhost', '127.0.0.1', '::1', '[::1]'], true)) {
+        return true;
+    }
+    return PHP_SAPI === 'cli' && $env !== 'production';
+}
+
+/**
+ * Validate OTP_SECRET strength. Fails closed in non-local/production
+ * environments when OTP_SECRET is missing or shorter than 32 chars.
+ */
+function otp_secret_ready(): bool
+{
+    static $warned = false;
+    $secret = trim((string) env_get('OTP_SECRET', ''));
+    if (strlen($secret) >= 32) {
+        return true;
+    }
+    if (!otp_is_local_dev()) {
+        error_log('[ZPPSU-IPO SECURITY] OTP_SECRET must be set to at least 32 characters in .env outside local development.');
+        return false;
+    }
+    if (!$warned) {
+        $warned = true;
+        error_log('[ZPPSU-IPO SECURITY WARNING] OTP_SECRET is missing or shorter than 32 characters; using dev fallback on localhost only.');
+    }
+    return true;
+}
+
 function otp_hmac(string $email, string $purpose, string $code): string
 {
-    $secret = (string) env_get('OTP_SECRET', '');
-    if ($secret === '') {
-        // Fallback server-only key when OTP_SECRET isn't explicitly set in .env
+    $secret = trim((string) env_get('OTP_SECRET', ''));
+    if (strlen($secret) < 32) {
+        if (!otp_is_local_dev()) {
+            throw new RuntimeException('OTP_SECRET is not configured for production.');
+        }
+        // Local-development-only fallback key when OTP_SECRET isn't configured yet
         $dbName = defined('DB_NAME') ? DB_NAME : 'zppsu_ipo';
         $secret = hash('sha256', 'zppsu-ipo-otp|' . $dbName . '|' . realpath(__DIR__ . '/../database.php'));
     }
@@ -58,6 +101,13 @@ function otp_normalize_email(string $raw): string
  */
 function otp_send_registration_code(mysqli $conn, string $rawEmail, string $ipAddress = ''): array
 {
+    if (!otp_secret_ready()) {
+        return [
+            'ok'      => false,
+            'code'    => 'server_misconfigured',
+            'message' => 'Email verification is temporarily unavailable due to server configuration. Please contact the system administrator.',
+        ];
+    }
     ensure_email_schema($conn);
     $cfg = otp_get_settings();
     $email = otp_normalize_email($rawEmail);
@@ -252,6 +302,13 @@ function otp_send_registration_code(mysqli $conn, string $rawEmail, string $ipAd
  */
 function otp_verify_registration_code(mysqli $conn, string $rawEmail, string $rawCode): array
 {
+    if (!otp_secret_ready()) {
+        return [
+            'ok'      => false,
+            'code'    => 'server_misconfigured',
+            'message' => 'Email verification is temporarily unavailable due to server configuration. Please contact the system administrator.',
+        ];
+    }
     ensure_email_schema($conn);
     $email   = otp_normalize_email($rawEmail);
     $digits  = preg_replace('/\D/', '', trim($rawCode));
