@@ -23,6 +23,13 @@ if (!in_array($activeTab, ['account', 'security'], true)) {
     $activeTab = 'account';
 }
 
+// ---- Handle profile picture upload / removal ----
+$avatarErrors = handle_profile_avatar_post($conn, (int) $_SESSION['user_id'], 'Staff / Administrator', 'admin/profile.php?tab=account');
+if (!empty($avatarErrors)) {
+    $errors = array_merge($errors, $avatarErrors);
+    $activeTab = 'account';
+}
+
 // ---- Update profile info + recovery email ----
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['form'] ?? '') === 'profile') {
     verify_csrf($_POST['csrf_token'] ?? '');
@@ -118,8 +125,8 @@ require_once __DIR__ . '/../includes/header.php';
     <!-- 1. Sub-Header Bar -->
     <div class="sub-header-bar">
         <div>
-            <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--color-primary);margin-bottom:2px;">Account Center</div>
-            <h1 style="font-size:20px;margin:0 0 4px;font-weight:800;letter-spacing:-0.025em;">Staff / Administrator Profile &amp; Security</h1>
+            <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--color-primary-600);margin-bottom:2px;">Account Center</div>
+            <h1 style="font-size:20px;margin:0 0 4px;">Staff / Administrator Profile &amp; Security</h1>
             <div style="font-size:13px;color:var(--color-text-muted);">Manage your standardized profile information, recovery email address, and password.</div>
         </div>
         <div class="action-controls-group">
@@ -152,6 +159,7 @@ require_once __DIR__ . '/../includes/header.php';
     <?php endif; ?>
 
     <?php if ($activeTab === 'account'): ?>
+    <?php require __DIR__ . '/../includes/profile_avatar_card.php'; ?>
     <!-- TAB 1: Profile Information Card -->
     <div class="card" style="box-shadow:var(--shadow-sm);border:1px solid var(--color-border);border-radius:var(--radius-lg);">
         <div class="card-header" style="padding:16px 20px;border-bottom:1px solid var(--color-border);background:var(--color-surface);display:flex;align-items:center;gap:10px;">

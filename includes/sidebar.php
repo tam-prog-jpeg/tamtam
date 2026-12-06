@@ -41,6 +41,18 @@ $sbName = format_person_name(
     $_SESSION['first_name'] ?? '',
     $_SESSION['middle_initial'] ?? ''
 );
+$sbAvatar = $_SESSION['avatar'] ?? null;
+if (!array_key_exists('avatar', $_SESSION) && isset($conn) && isset($_SESSION['user_id'])) {
+    $avStmt = @mysqli_prepare($conn, "SELECT avatar FROM users WHERE user_id = ? LIMIT 1");
+    if ($avStmt) {
+        mysqli_stmt_bind_param($avStmt, 'i', $_SESSION['user_id']);
+        mysqli_stmt_execute($avStmt);
+        $sbAvatar = mysqli_fetch_assoc(mysqli_stmt_get_result($avStmt))['avatar'] ?? null;
+        $_SESSION['avatar'] = $sbAvatar;
+        mysqli_stmt_close($avStmt);
+    }
+}
+$sbHasAvatar = user_avatar_url($sbAvatar) !== null;
 
 if (!function_exists('nav_link')) {
     function nav_link($href, $icon, $label, $key, $currentPage, $badge = null, $attention = false, $extraAttrs = '')
@@ -129,7 +141,7 @@ $isDrawerSidebar = in_array($role, [ROLE_APPLICANT, ROLE_EVALUATOR], true);
         </div>
 
         <div class="sidebar-profile-row">
-            <div class="sidebar-profile-avatar"><?= clean($sbInitials) ?></div>
+            <div class="sidebar-profile-avatar<?= $sbHasAvatar ? ' has-avatar-img' : '' ?>"><?= render_avatar_inner($sbAvatar, $sbInitials, 32) ?></div>
             <div class="sidebar-profile-meta">
                 <span class="sidebar-profile-name" title="<?= clean($sbName) ?>"><?= clean($sbName ?: 'User') ?></span>
                 <span class="sidebar-profile-role"><?= clean($role ?: 'User') ?></span>

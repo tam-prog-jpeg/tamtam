@@ -148,8 +148,9 @@ Edit `.env` and fill in:
 ### 6. Verify Upload Directories & PHP Limits
 
 Ensure Apache/PHP has read/write access to:
-- `uploads/documents/` (applicant `.pdf` disclosures)
+- `uploads/documents/` (applicant `.pdf` disclosures — blocked from direct HTTP download via `.htaccess`)
 - `uploads/announcements/` (public announcement banner images)
+- `uploads/avatars/` (user profile pictures for Admin, Evaluator, and Applicant accounts)
 
 *(Both directories are pre-created via `.gitkeep` and protected against script execution by `uploads/.htaccess`.)*
 

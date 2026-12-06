@@ -24,6 +24,13 @@ if (!in_array($activeTab, ['account', 'security'], true)) {
     $activeTab = 'account';
 }
 
+// ---- Handle profile picture upload / removal ----
+$avatarErrors = handle_profile_avatar_post($conn, (int) $_SESSION['user_id'], 'Applicant', 'applicant/profile.php?tab=account');
+if (!empty($avatarErrors)) {
+    $errors = array_merge($errors, $avatarErrors);
+    $activeTab = 'account';
+}
+
 // ---- Handle profile update ----
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['form'] ?? '') === 'profile') {
     verify_csrf($_POST['csrf_token'] ?? '');
@@ -172,6 +179,7 @@ require_once __DIR__ . '/../includes/header.php';
          TAB 1: ACCOUNT INFORMATION (WITH READ-ONLY PROTECTED SENSITIVE DATA)
          ===================================================================== -->
     <div id="section-account" style="<?= $activeTab === 'account' ? '' : 'display:none;' ?>">
+        <?php require __DIR__ . '/../includes/profile_avatar_card.php'; ?>
         <div class="card">
             <div class="card-header" style="display:flex;align-items:center;justify-content:space-between;padding:16px 20px;">
                 <div style="display:flex;align-items:center;gap:10px;">

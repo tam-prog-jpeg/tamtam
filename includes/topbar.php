@@ -32,13 +32,17 @@ $profileLinkMap = [
 $profileLink = $profileLinkMap[$role] ?? null;
 
 $userEmail = '';
+$userAvatar = $_SESSION['avatar'] ?? null;
 $recentNotifs = [];
 if (isset($_SESSION['user_id']) && isset($conn)) {
-    $emailStmt = mysqli_prepare($conn, "SELECT email FROM users WHERE user_id = ?");
+    $emailStmt = mysqli_prepare($conn, "SELECT email, avatar FROM users WHERE user_id = ?");
     if ($emailStmt) {
         mysqli_stmt_bind_param($emailStmt, 'i', $_SESSION['user_id']);
         mysqli_stmt_execute($emailStmt);
-        $userEmail = mysqli_fetch_assoc(mysqli_stmt_get_result($emailStmt))['email'] ?? '';
+        $uMetaRow = mysqli_fetch_assoc(mysqli_stmt_get_result($emailStmt)) ?: [];
+        $userEmail  = $uMetaRow['email'] ?? '';
+        $userAvatar = $uMetaRow['avatar'] ?? null;
+        $_SESSION['avatar'] = $userAvatar;
         mysqli_stmt_close($emailStmt);
     }
 
@@ -73,11 +77,6 @@ if (isset($_SESSION['user_id']) && isset($conn)) {
             </svg>
             <span class="hamburger-label" aria-hidden="true">Menu</span>
         </button>
-        <div class="topbar-breadcrumb-pill" aria-label="Breadcrumb">
-            <a href="<?= BASE_URL . role_home($role) ?>" class="topbar-crumb-root">ZPPSU-IPO</a>
-            <span class="topbar-crumb-sep" aria-hidden="true">/</span>
-            <span class="topbar-crumb-current"><?= clean($pageTitle ?? 'Dashboard') ?></span>
-        </div>
     </div>
 
     <!-- Official Institutional University Wordmark -->
@@ -165,7 +164,8 @@ if (isset($_SESSION['user_id']) && isset($conn)) {
                 aria-controls="userMenuDropdown"
                 aria-label="Account menu for <?= clean($displayName) ?>"
             >
-                <span class="avatar" aria-hidden="true"><?= clean($initials) ?></span>
+                <?php $__tbHasAvatar = user_avatar_url($userAvatar) !== null; ?>
+                <span class="avatar<?= $__tbHasAvatar ? ' has-avatar-img' : '' ?>" aria-hidden="true"><?= render_avatar_inner($userAvatar, $initials, 38) ?></span>
                 <span class="who">
                     <span class="name" style="font-size:12.5px;letter-spacing:0.01em;"><?= clean($displayName) ?></span>
                     <span class="role"><?= clean($userEmail ?: $role) ?></span>
@@ -177,7 +177,7 @@ if (isset($_SESSION['user_id']) && isset($conn)) {
 
             <div id="userMenuDropdown" class="account-menu" role="menu" aria-labelledby="userMenuToggle">
                 <div class="account-menu-header">
-                    <div class="avatar-lg" aria-hidden="true"><?= clean($initials) ?></div>
+                    <div class="avatar-lg<?= $__tbHasAvatar ? ' has-avatar-img' : '' ?>" aria-hidden="true"><?= render_avatar_inner($userAvatar, $initials, 44) ?></div>
                     <div class="account-menu-name-block">
                         <div class="account-menu-name" style="font-size:13px;"><?= clean($displayName) ?></div>
                         <div class="account-menu-email"><?= clean($userEmail) ?></div>

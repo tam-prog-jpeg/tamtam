@@ -5642,6 +5642,154 @@ body {
     }
 }
 
+/* =====================================================================
+   v5.0 USER PROFILE PICTURE (AVATAR) DISPLAY & UPLOADER CARD
+   ===================================================================== */
+.avatar.has-avatar-img,
+.avatar-lg.has-avatar-img,
+.sidebar-profile-avatar.has-avatar-img {
+    padding: 0 !important;
+    overflow: hidden !important;
+    background: var(--color-surface-subtle) !important;
+    border: 1px solid var(--color-border-strong) !important;
+}
+
+.avatar-photo-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center;
+    border-radius: 50%;
+    display: block;
+}
+
+.profile-avatar-layout {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    flex-wrap: wrap;
+}
+
+.profile-avatar-preview {
+    width: 76px;
+    height: 76px;
+    border-radius: 50%;
+    background: var(--color-primary-600);
+    color: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-heading);
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    flex-shrink: 0;
+    overflow: hidden;
+    border: 2px solid var(--color-border);
+    box-shadow: var(--shadow-xs);
+}
+
+.profile-avatar-preview.has-avatar-img {
+    background: var(--color-surface-subtle);
+    border-color: var(--color-border-strong);
+}
+
+[data-theme="dark"] .profile-avatar-preview {
+    background: #1D7346;
+    border-color: #353C38;
+}
+
+[data-theme="dark"] .profile-avatar-preview.has-avatar-img {
+    background: #1D211F;
+}
+
+.profile-avatar-controls {
+    flex: 1;
+    min-width: 220px;
+}
+
+.profile-avatar-btn-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.profile-avatar-pick-btn {
+    cursor: pointer;
+    margin: 0;
+}
+
+.profile-avatar-remove-btn {
+    color: var(--color-danger-text) !important;
+    border-color: rgba(185, 56, 44, 0.28) !important;
+}
+
+.profile-avatar-remove-btn:hover {
+    background: rgba(185, 56, 44, 0.08) !important;
+}
+
+[data-theme="dark"] .profile-avatar-remove-btn {
+    color: #F2A59D !important;
+    border-color: rgba(242, 165, 157, 0.28) !important;
+}
+
+.sr-only-file-input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.sr-only-file-input:focus-visible + .btn,
+.profile-avatar-pick-btn:has(+ .sr-only-file-input:focus-visible) {
+    outline: 2px solid var(--color-primary-600);
+    outline-offset: 2px;
+}
+
+.profile-avatar-file-name {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--color-primary-600);
+    margin-top: 8px;
+}
+
+.profile-avatar-file-name:empty {
+    display: none;
+}
+
+[data-theme="dark"] .profile-avatar-file-name {
+    color: #66C48D;
+}
+
+.profile-avatar-hint {
+    margin: 7px 0 0;
+    font-size: 12px;
+    color: var(--color-text-muted);
+    line-height: 1.45;
+}
+
+@media (max-width: 560px) {
+    .profile-avatar-layout {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 14px;
+    }
+    .profile-avatar-controls,
+    .profile-avatar-btn-row {
+        width: 100%;
+    }
+    .profile-avatar-btn-row > .btn,
+    .profile-avatar-btn-row > label.btn {
+        min-height: 40px;
+    }
+}
+
 /* Windows High Contrast / forced-colors accessibility floor */
 @media (forced-colors: active) {
     .modal-box,

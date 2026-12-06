@@ -1023,3 +1023,195 @@ function csv_safe_row(array $row): array
 {
     return array_map('csv_safe_cell', $row);
 }
+
+// ===========================================================
+// USER PROFILE PICTURE (AVATAR) HELPERS (v5.0)
+// ===========================================================
+
+/**
+ * Safely resolve a stored `users.avatar` relative path into a
+ * cache-busted public URL, or null when unset / missing / invalid.
+ */
+function user_avatar_url(?string $avatarPath): ?string
+{
+    $rel = ltrim(str_replace('\\', '/', trim((string) ($avatarPath ?? ''))), '/');
+    if ($rel === '' || !preg_match('#^uploads/avatars/[a-f0-9]{32}\.(jpg|jpeg|png|webp)$#i', $rel)) {
+        return null;
+    }
+    $avatarRoot = realpath(UPLOAD_DIR . 'avatars');
+    $abs        = realpath(__DIR__ . '/../' . $rel);
+    if (!$avatarRoot || !$abs || !is_file($abs)) {
+        return null;
+    }
+    if (!str_starts_with(strtolower($abs), strtolower($avatarRoot . DIRECTORY_SEPARATOR))) {
+        return null;
+    }
+    $ver = @filemtime($abs) ?: time();
+    return BASE_URL . $rel . '?v=' . $ver;
+}
+
+/**
+ * Safely delete a previously stored avatar file inside uploads/avatars/.
+ */
+function delete_avatar_file(?string $avatarPath): void
+{
+    $rel = ltrim(str_replace('\\', '/', trim((string) ($avatarPath ?? ''))), '/');
+    if ($rel === '' || !preg_match('#^uploads/avatars/[a-f0-9]{32}\.(jpg|jpeg|png|webp)$#i', $rel)) {
+        return;
+    }
+    $avatarRoot = realpath(UPLOAD_DIR . 'avatars');
+    $abs        = realpath(__DIR__ . '/../' . $rel);
+    if ($avatarRoot && $abs && is_file($abs) && str_starts_with(strtolower($abs), strtolower($avatarRoot . DIRECTORY_SEPARATOR))) {
+        @unlink($abs);
+    }
+}
+
+/**
+ * Render the inner content of a circular user avatar:
+ * uploaded raster photo (with explicit width/height) or clean initials.
+ */
+function render_avatar_inner(?string $avatarPath, string $initials, int $size = 38, string $alt = ''): string
+{
+    $url = user_avatar_url($avatarPath);
+    if ($url !== null) {
+        return '<img src="' . clean($url) . '" alt="' . clean($alt) . '" class="avatar-photo-img" width="' . $size . '" height="' . $size . '" decoding="async">';
+    }
+    return clean($initials);
+}
+
+/**
+ * Handle profile picture upload (`form=avatar_upload`) or removal
+ * (`form=avatar_remove`) uniformly across Admin, Evaluator, & Applicant.
+ *
+ * Returns an array of validation error strings (redirects on success).
+ *
+ * @return string[]
+ */
+function handle_profile_avatar_post(mysqli $conn, int $userId, string $roleLabel, string $redirectPath): array
+{
+    $form = $_POST['form'] ?? '';
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !in_array($form, ['avatar_upload', 'avatar_remove'], true)) {
+        return [];
+    }
+
+    verify_csrf($_POST['csrf_token'] ?? '');
+
+    // Fetch existing avatar path first so old file can be removed after DB commit
+    $oldAvatar = null;
+    $curStmt = mysqli_prepare($conn, "SELECT avatar FROM users WHERE user_id = ? LIMIT 1");
+    if ($curStmt) {
+        mysqli_stmt_bind_param($curStmt, 'i', $userId);
+        mysqli_stmt_execute($curStmt);
+        $oldAvatar = mysqli_fetch_assoc(mysqli_stmt_get_result($curStmt))['avatar'] ?? null;
+        mysqli_stmt_close($curStmt);
+    }
+
+    if ($form === 'avatar_remove') {
+        $upd = mysqli_prepare($conn, "UPDATE users SET avatar = NULL WHERE user_id = ? LIMIT 1");
+        mysqli_stmt_bind_param($upd, 'i', $userId);
+        mysqli_stmt_execute($upd);
+        mysqli_stmt_close($upd);
+
+        delete_avatar_file($oldAvatar);
+        $_SESSION['avatar'] = null;
+
+        log_audit($conn, $userId, 'remove_avatar', "{$roleLabel} removed their profile picture");
+        set_flash('success', 'Profile picture removed.');
+        redirect($redirectPath);
+    }
+
+    // ---- Upload & strict validation ----
+    if (!isset($_FILES['avatar']) || !is_array($_FILES['avatar']) || ($_FILES['avatar']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+        return ['Please select an image file (JPG, PNG, or WebP) to upload.'];
+    }
+
+    $file = $_FILES['avatar'];
+    $maxBytes = 2 * 1024 * 1024; // 2 MB
+    if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+        $errMsg = match ($file['error'] ?? -1) {
+            UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE => 'Profile picture exceeds the 2 MB maximum file size.',
+            UPLOAD_ERR_PARTIAL                        => 'Upload was interrupted. Please try again.',
+            default                                   => 'Unable to upload profile picture. Please try again.',
+        };
+        return [$errMsg];
+    }
+
+    $size = (int) ($file['size'] ?? 0);
+    if ($size <= 0) {
+        return ['The selected image file is empty.'];
+    }
+    if ($size > $maxBytes) {
+        return ['Profile picture must be 2 MB or smaller.'];
+    }
+
+    $tmpPath = (string) ($file['tmp_name'] ?? '');
+    if ($tmpPath === '' || !is_uploaded_file($tmpPath)) {
+        return ['Invalid uploaded file submission.'];
+    }
+
+    $ext = strtolower(pathinfo((string) ($file['name'] ?? ''), PATHINFO_EXTENSION));
+    $allowedExts = ['jpg', 'jpeg', 'png', 'webp'];
+    if (!in_array($ext, $allowedExts, true)) {
+        return ['Only JPG, PNG, or WebP images are allowed for profile pictures.'];
+    }
+
+    $mimeMap = [
+        'image/jpeg' => 'jpg',
+        'image/png'  => 'png',
+        'image/webp' => 'webp',
+    ];
+    $detectedMime = '';
+    if (function_exists('finfo_open')) {
+        $finfo = @finfo_open(FILEINFO_MIME_TYPE);
+        if ($finfo) {
+            $detectedMime = strtolower((string) @finfo_file($finfo, $tmpPath));
+            @finfo_close($finfo);
+        }
+    }
+    $imgInfo = @getimagesize($tmpPath);
+    if (!is_array($imgInfo) || empty($imgInfo[0]) || empty($imgInfo[1])) {
+        return ['The selected file is not a valid raster image.'];
+    }
+    $infoMime = strtolower((string) ($imgInfo['mime'] ?? ''));
+    $mimeToCheck = $detectedMime !== '' ? $detectedMime : $infoMime;
+    if (!isset($mimeMap[$mimeToCheck]) || ($infoMime !== '' && !isset($mimeMap[$infoMime]))) {
+        return ['Unsupported image content. Please upload a genuine JPG, PNG, or WebP photo.'];
+    }
+    if ((int) $imgInfo[0] < 32 || (int) $imgInfo[1] < 32) {
+        return ['Profile picture must be at least 32 × 32 pixels.'];
+    }
+    if ((int) $imgInfo[0] > 6000 || (int) $imgInfo[1] > 6000) {
+        return ['Profile picture dimensions must not exceed 6000 × 6000 pixels.'];
+    }
+
+    $canonicalExt = $mimeMap[$mimeToCheck];
+    $targetDir = UPLOAD_DIR . 'avatars/';
+    if (!is_dir($targetDir) && !@mkdir($targetDir, 0755, true)) {
+        return ['Server storage folder for profile pictures is unavailable.'];
+    }
+
+    $storedName = bin2hex(random_bytes(16)) . '.' . $canonicalExt;
+    $destPath   = $targetDir . $storedName;
+    $relPath    = 'uploads/avatars/' . $storedName;
+
+    if (!@move_uploaded_file($tmpPath, $destPath)) {
+        return ['Could not save profile picture. Check write permissions on uploads/avatars/.'];
+    }
+
+    $upd = mysqli_prepare($conn, "UPDATE users SET avatar = ? WHERE user_id = ? LIMIT 1");
+    mysqli_stmt_bind_param($upd, 'si', $relPath, $userId);
+    $saved = mysqli_stmt_execute($upd);
+    mysqli_stmt_close($upd);
+
+    if (!$saved) {
+        @unlink($destPath);
+        return ['Failed to save profile picture reference. Please try again.'];
+    }
+
+    delete_avatar_file($oldAvatar);
+    $_SESSION['avatar'] = $relPath;
+
+    log_audit($conn, $userId, 'update_avatar', "{$roleLabel} updated their profile picture");
+    set_flash('success', 'Profile picture updated successfully.');
+    redirect($redirectPath);
+}

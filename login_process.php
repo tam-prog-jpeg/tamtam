@@ -53,7 +53,7 @@ if (!$acctCheck['allowed'] || !$ipCheck['allowed']) {
 $stmt = mysqli_prepare($conn, "
     SELECT u.user_id, u.username, u.email, u.password_hash,
            u.first_name, u.middle_initial, u.last_name,
-           u.status, u.is_verified, r.role_name
+           u.status, u.is_verified, u.avatar, r.role_name
     FROM users u
     JOIN roles r ON r.role_id = u.role_id
     WHERE u.username = ? OR u.email = ?
@@ -119,6 +119,7 @@ $_SESSION['last_name']      = $user['last_name'];
 $_SESSION['full_name']      = format_person_name($user['last_name'], $user['first_name'], $user['middle_initial'] ?? '');
 $_SESSION['role_name']      = $canonicalRole;
 $_SESSION['is_verified']    = (int) ($user['is_verified'] ?? 1);
+$_SESSION['avatar']         = $user['avatar'] ?? null;
 $_SESSION['last_regen']     = time();
 $_SESSION['last_activity']  = time();
 
