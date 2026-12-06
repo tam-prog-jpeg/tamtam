@@ -67,6 +67,7 @@ if (in_array($application['status'], ['approved', 'rejected', 'evaluated'], true
 }
 
 $evalRoleId = get_role_id($conn, ROLE_EVALUATOR);
+$evalSoftDelSql = ensure_user_soft_delete_columns($conn) ? ' AND u.deleted_at IS NULL' : '';
 $evaluators = [];
 $evRes = mysqli_query($conn, "
     SELECT u.user_id, u.username, u.email, u.first_name, u.middle_initial, u.last_name,
@@ -74,7 +75,7 @@ $evRes = mysqli_query($conn, "
            (SELECT COUNT(*) FROM applications x WHERE x.assigned_evaluator_id = u.user_id AND x.status = 'under_review') AS active_reviews,
            (SELECT COUNT(*) FROM evaluations ev WHERE ev.evaluator_id = u.user_id) AS completed_reviews
     FROM users u
-    WHERE u.role_id = {$evalRoleId} AND u.status = 'active' AND u.is_verified = 1
+    WHERE u.role_id = {$evalRoleId} AND u.status = 'active' AND u.is_verified = 1{$evalSoftDelSql}
     ORDER BY active_reviews ASC, u.last_name ASC, u.first_name ASC
 ");
 while ($evRes && ($er = mysqli_fetch_assoc($evRes))) {

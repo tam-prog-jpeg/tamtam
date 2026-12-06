@@ -15,37 +15,47 @@ require_role(['Staff / Administrator']);
 
 $pageTitle   = 'Applicants';
 $currentPage = 'applicants';
+$hasSoftDel  = ensure_user_soft_delete_columns($conn);
 
-// ---- Handle delete / clear-all ----
+// ---- Handle soft-delete / clear-all ----
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf($_POST['csrf_token'] ?? '');
     $action = $_POST['action'] ?? '';
 
     if ($action === 'delete') {
         $applicantId = (int) ($_POST['applicant_id'] ?? 0);
-        $userStmt = mysqli_prepare($conn, "SELECT user_id FROM applicants WHERE applicant_id = ?");
+        $delCond = $hasSoftDel ? ' AND u.deleted_at IS NULL' : '';
+        $userStmt = mysqli_prepare($conn, "SELECT ap.user_id, u.username, u.first_name, u.middle_initial, u.last_name FROM applicants ap JOIN users u ON u.user_id = ap.user_id WHERE ap.applicant_id = ?{$delCond} LIMIT 1");
         mysqli_stmt_bind_param($userStmt, 'i', $applicantId);
         mysqli_stmt_execute($userStmt);
-        $userId = mysqli_fetch_assoc(mysqli_stmt_get_result($userStmt))['user_id'] ?? null;
+        $apRow = mysqli_fetch_assoc(mysqli_stmt_get_result($userStmt));
         mysqli_stmt_close($userStmt);
 
-        if ($userId) {
-            delete_applicant_files($conn, $applicantId);
-            $del = mysqli_prepare($conn, "DELETE FROM users WHERE user_id = ?");
-            mysqli_stmt_bind_param($del, 'i', $userId);
+        if ($apRow && $hasSoftDel) {
+            $userId = (int) $apRow['user_id'];
+            $actorId = (int) $_SESSION['user_id'];
+            $del = mysqli_prepare($conn, "UPDATE users SET deleted_at = NOW(), deleted_by = ?, status = 'inactive' WHERE user_id = ? AND deleted_at IS NULL LIMIT 1");
+            mysqli_stmt_bind_param($del, 'ii', $actorId, $userId);
             mysqli_stmt_execute($del);
+            $affected = mysqli_stmt_affected_rows($del);
             mysqli_stmt_close($del);
-            log_audit($conn, $_SESSION['user_id'], 'delete_applicant', "Deleted applicant #$applicantId and all their data");
-            set_flash('success', 'Applicant and all their applications/documents deleted.');
+            if ($affected === 1) {
+                $fmt = format_user_row_name($apRow);
+                log_audit($conn, $actorId, 'soft_delete_applicant', "Soft-deleted applicant #{$applicantId} (user #{$userId}, @{$apRow['username']}) — filings preserved");
+                set_flash('success', "Moved {$fmt} (@{$apRow['username']}) to Deleted / Archived. All filed IP applications and PDF disclosures remain preserved; restore anytime under User Accounts → Deleted / Archived.");
+            } else {
+                set_flash('info', 'Applicant account is already archived.');
+            }
         } else {
-            set_flash('error', 'Applicant not found.');
+            set_flash('error', 'Active applicant not found.');
         }
     }
 
     if ($action === 'toggle_verify') {
         $applicantId = (int) ($_POST['applicant_id'] ?? 0);
         $targetState = (int) ($_POST['verify_state'] ?? 1) === 1 ? 1 : 0;
-        $uStmt = mysqli_prepare($conn, "SELECT u.user_id, u.first_name, u.middle_initial, u.last_name, u.is_verified FROM applicants ap JOIN users u ON u.user_id = ap.user_id WHERE ap.applicant_id = ? LIMIT 1");
+        $delCond = $hasSoftDel ? ' AND u.deleted_at IS NULL' : '';
+        $uStmt = mysqli_prepare($conn, "SELECT u.user_id, u.first_name, u.middle_initial, u.last_name, u.is_verified FROM applicants ap JOIN users u ON u.user_id = ap.user_id WHERE ap.applicant_id = ?{$delCond} LIMIT 1");
         mysqli_stmt_bind_param($uStmt, 'i', $applicantId);
         mysqli_stmt_execute($uStmt);
         $uRow = mysqli_fetch_assoc(mysqli_stmt_get_result($uStmt));
@@ -87,14 +97,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($action === 'clear_all') {
-        $ids = mysqli_query($conn, "SELECT applicant_id FROM applicants");
-        while ($row = mysqli_fetch_assoc($ids)) {
-            delete_applicant_files($conn, $row['applicant_id']);
-        }
         $appRoleId = get_role_id($conn, ROLE_APPLICANT);
-        mysqli_query($conn, "DELETE FROM users WHERE role_id = {$appRoleId}");
-        log_audit($conn, $_SESSION['user_id'], 'clear_all_applicants', 'Cleared every applicant account and their data');
-        set_flash('success', 'All applicants and their data have been cleared.');
+        $actorId   = (int) $_SESSION['user_id'];
+        if ($hasSoftDel && $appRoleId > 0) {
+            $arc = mysqli_prepare($conn, "UPDATE users SET deleted_at = NOW(), deleted_by = ?, status = 'inactive' WHERE role_id = ? AND deleted_at IS NULL");
+            mysqli_stmt_bind_param($arc, 'ii', $actorId, $appRoleId);
+            mysqli_stmt_execute($arc);
+            $arcCount = mysqli_stmt_affected_rows($arc);
+            mysqli_stmt_close($arc);
+            log_audit($conn, $actorId, 'soft_delete_all_applicants', "Archived {$arcCount} active applicant account(s) via soft deletion; IP filings preserved");
+            set_flash('success', "Archived {$arcCount} applicant account(s) via soft deletion. All filed IP applications and PDF disclosures remain preserved; restore individual accounts under User Accounts → Deleted / Archived.");
+        }
     }
     redirect('admin/applicants.php');
 }
@@ -110,6 +123,7 @@ $page      = max(1, (int) ($_GET['page'] ?? 1));
 $perPage   = 10;
 
 // ---- Overall Stats for KPI cards ----
+$kpiWhere = $hasSoftDel ? 'WHERE u.deleted_at IS NULL' : '';
 $kpiRes = mysqli_query($conn, "
     SELECT 
         COUNT(*) AS total_all,
@@ -118,6 +132,7 @@ $kpiRes = mysqli_query($conn, "
         COALESCE(SUM(u.is_verified = 0), 0) AS total_unverified
     FROM applicants ap
     JOIN users u ON u.user_id = ap.user_id
+    {$kpiWhere}
 ");
 $kpiStats = mysqli_fetch_assoc($kpiRes) ?: [
     'total_all' => 0,
@@ -127,6 +142,9 @@ $kpiStats = mysqli_fetch_assoc($kpiRes) ?: [
 ];
 
 $where = []; $types = ''; $params = [];
+if ($hasSoftDel) {
+    $where[] = "u.deleted_at IS NULL";
+}
 
 if ($search !== '') {
     $where[] = "(u.last_name LIKE ? OR u.first_name LIKE ? OR CONCAT(u.last_name, ', ', u.first_name) LIKE ? OR CONCAT(u.first_name, ' ', u.last_name) LIKE ? OR u.email LIKE ? OR u.username LIKE ? OR c.college_name LIKE ? OR c.college_code LIKE ?)";
@@ -190,7 +208,7 @@ require_once __DIR__ . '/../includes/header.php';
         <?php if ($kpiStats['total_all'] > 0): ?>
         <button type="button" class="btn btn-danger btn-sm" data-modal-target="#clearAllApplicantsModal" aria-haspopup="dialog">
             <svg class="lucide-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
-            Clear All Applicants
+            Archive All Applicants
         </button>
         <?php endif; ?>
     </div>
@@ -401,11 +419,11 @@ require_once __DIR__ . '/../includes/header.php';
                             <a class="btn btn-outline btn-sm" href="<?= BASE_URL ?>admin/applicant_view.php?id=<?= $a['applicant_id'] ?>" title="View Profile & Submissions">
                                 <i data-lucide="eye" style="width:13px;height:13px;"></i> View
                             </a>
-                            <form method="POST" data-confirm="Permanently delete this applicant account and ALL their filed applications, PDF documents, and status history? This cannot be undone." data-confirm-title="Delete Applicant" data-confirm-ok="Delete" data-confirm-loading="Deleting…" data-confirm-tone="danger" style="margin:0;display:inline-flex;">
+                            <form method="POST" data-confirm="Move this applicant account to Deleted / Archived? They will immediately lose login access, while all filed IP applications, PDF documents, and RA 8293 status histories remain preserved. You can restore the account anytime in User Accounts." data-confirm-title="Archive / Soft-Delete Applicant" data-confirm-ok="Move to Deleted" data-confirm-loading="Archiving…" data-confirm-tone="danger" style="margin:0;display:inline-flex;">
                                 <?php csrf_field(); ?>
                                 <input type="hidden" name="action" value="delete">
                                 <input type="hidden" name="applicant_id" value="<?= $a['applicant_id'] ?>">
-                                <button type="submit" class="btn btn-outline-danger btn-sm" title="Delete Applicant">
+                                <button type="submit" class="btn btn-outline-danger btn-sm" title="Soft-delete Applicant Account">
                                     <svg class="lucide-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
                                     Delete
                                 </button>
@@ -445,9 +463,9 @@ require_once __DIR__ . '/../includes/header.php';
                         <i data-lucide="alert-triangle" aria-hidden="true" style="width:18px;height:18px;"></i>
                     </div>
                     <div>
-                        <div class="modal-eyebrow">Destructive Action</div>
-                        <h3 id="clearAllApplicantsTitle">Purge All Applicant Records</h3>
-                        <p class="modal-subtitle">Irreversible institutional data purge.</p>
+                        <div class="modal-eyebrow">Bulk Soft-Delete</div>
+                        <h3 id="clearAllApplicantsTitle">Archive All Applicant Accounts</h3>
+                        <p class="modal-subtitle">Reversible soft deletion — IP filings stay preserved.</p>
                     </div>
                 </div>
                 <button type="button" class="modal-close" data-modal-close aria-label="Close modal">
@@ -456,13 +474,13 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
             <div class="modal-body">
                 <div class="modal-callout is-danger" id="clearAllApplicantsDesc">
-                    This operation will permanently purge <strong>every applicant user account</strong>, including all filed applications, uploaded documents, evaluations, and audit status histories. This action <strong>cannot</strong> be undone.
+                    This operation will soft-delete <strong>every active applicant user account</strong> and immediately disable their sign-in access. Submitted IP applications, uploaded PDF disclosures, evaluations, and audit logs remain <strong>preserved</strong>, and accounts can be restored individually in <strong>User Accounts &rarr; Deleted / Archived</strong>.
                 </div>
                 <?php csrf_field(); ?>
                 <input type="hidden" name="action" value="clear_all">
                 <div class="form-group" style="margin-bottom:0;">
                     <label class="form-label" for="clearAllApplicantsConfirmInput">
-                        Type <strong style="color:var(--color-danger);font-family:var(--font-mono);">DELETE</strong> to authorize purge <span class="required-mark" aria-hidden="true">*</span>
+                        Type <strong style="color:var(--color-danger);font-family:var(--font-mono);">DELETE</strong> to authorize archive <span class="required-mark" aria-hidden="true">*</span>
                     </label>
                     <div class="input-icon-wrap has-left-icon">
                         <i data-lucide="shield-alert" aria-hidden="true" class="input-icon-left" style="color:var(--color-danger);"></i>
@@ -475,9 +493,9 @@ require_once __DIR__ . '/../includes/header.php';
                 <span class="modal-kbd-hint" aria-hidden="true"><kbd>Esc</kbd> cancel</span>
                 <div class="modal-foot-actions">
                     <button type="button" class="btn btn-outline btn-sm" data-modal-close>Cancel</button>
-                    <button type="submit" class="btn btn-danger btn-sm" id="clearAllApplicantsSubmitBtn" disabled data-loading-text="Purging…">
-                        <i data-lucide="trash-2" aria-hidden="true" style="width:14px;height:14px;"></i>
-                        Confirm Purge
+                    <button type="submit" class="btn btn-danger btn-sm" id="clearAllApplicantsSubmitBtn" disabled data-loading-text="Archiving…">
+                        <i data-lucide="archive" aria-hidden="true" style="width:14px;height:14px;"></i>
+                        Confirm Archive
                     </button>
                 </div>
             </div>

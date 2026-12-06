@@ -155,7 +155,9 @@ function require_login()
     global $conn;
     if (isset($conn) && $conn instanceof mysqli) {
         $uid = (int) ($_SESSION['user_id'] ?? 0);
-        $chk = @mysqli_prepare($conn, "SELECT status, is_verified FROM users WHERE user_id = ? LIMIT 1");
+        $hasSoftDel = function_exists('ensure_user_soft_delete_columns') && ensure_user_soft_delete_columns($conn);
+        $delSelect  = $hasSoftDel ? ', deleted_at' : ', NULL AS deleted_at';
+        $chk = @mysqli_prepare($conn, "SELECT status, is_verified{$delSelect} FROM users WHERE user_id = ? LIMIT 1");
         if ($chk) {
             mysqli_stmt_bind_param($chk, 'i', $uid);
             mysqli_stmt_execute($chk);
@@ -164,6 +166,11 @@ function require_login()
             if (!$uState) {
                 force_session_reset();
                 set_flash('error', 'Your session is no longer valid. Please sign in again.');
+                redirect('login.php');
+            }
+            if (!empty($uState['deleted_at'])) {
+                force_session_reset();
+                set_flash('error', 'Your account has been archived or deactivated. Please contact the IPO office.');
                 redirect('login.php');
             }
             if ($uState['status'] !== 'active') {

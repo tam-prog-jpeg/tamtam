@@ -43,12 +43,17 @@ $kpiRejected       = (int) ($statusRow['rejected'] ?? 0);
 $kpiUnassigned     = (int) ($statusRow['unassigned_active'] ?? 0);
 
 $applicantRoleId = get_role_id($conn, ROLE_APPLICANT);
+$hasSoftDelDash  = ensure_user_soft_delete_columns($conn);
+$dashDelClause   = $hasSoftDelDash ? ' AND deleted_at IS NULL' : '';
 $unverifiedCount = (int) (mysqli_fetch_assoc(mysqli_query(
     $conn,
-    "SELECT COUNT(*) AS c FROM users WHERE role_id = {$applicantRoleId} AND is_verified = 0"
+    "SELECT COUNT(*) AS c FROM users WHERE role_id = {$applicantRoleId} AND is_verified = 0{$dashDelClause}"
 ))['c'] ?? 0);
 
-$totalApplicants = (int) (mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) AS c FROM applicants"))['c'] ?? 0);
+$totalApplicantsSql = $hasSoftDelDash
+    ? "SELECT COUNT(*) AS c FROM applicants ap JOIN users u ON u.user_id = ap.user_id WHERE u.deleted_at IS NULL"
+    : "SELECT COUNT(*) AS c FROM applicants";
+$totalApplicants = (int) (mysqli_fetch_assoc(mysqli_query($conn, $totalApplicantsSql))['c'] ?? 0);
 
 // Live active application categories for filter dropdown
 $catOptions = [];

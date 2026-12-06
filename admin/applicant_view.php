@@ -22,15 +22,20 @@ if ($applicantId <= 0) {
     redirect('admin/applicants.php');
 }
 
+$hasSoftDel = ensure_user_soft_delete_columns($conn);
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'toggle_verify') {
     verify_csrf($_POST['csrf_token'] ?? '');
     $targetState = (int) ($_POST['verify_state'] ?? 1) === 1 ? 1 : 0;
-    $uLookup = mysqli_prepare($conn, "SELECT u.user_id, u.first_name, u.middle_initial, u.last_name, u.is_verified FROM applicants ap JOIN users u ON u.user_id = ap.user_id WHERE ap.applicant_id = ? LIMIT 1");
+    $delColSql = $hasSoftDel ? ', u.deleted_at' : ', NULL AS deleted_at';
+    $uLookup = mysqli_prepare($conn, "SELECT u.user_id, u.first_name, u.middle_initial, u.last_name, u.is_verified{$delColSql} FROM applicants ap JOIN users u ON u.user_id = ap.user_id WHERE ap.applicant_id = ? LIMIT 1");
     mysqli_stmt_bind_param($uLookup, 'i', $applicantId);
     mysqli_stmt_execute($uLookup);
     $ur = mysqli_fetch_assoc(mysqli_stmt_get_result($uLookup));
     mysqli_stmt_close($uLookup);
-    if ($ur) {
+    if ($ur && !empty($ur['deleted_at'])) {
+        set_flash('error', 'This applicant account is archived. Restore it in User Accounts before changing verification.');
+    } elseif ($ur) {
         $prevState = (int) ($ur['is_verified'] ?? 0);
         $fmt = format_user_row_name($ur);
         if ($prevState === $targetState) {
@@ -67,11 +72,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'toggl
     redirect('admin/applicant_view.php?id=' . $applicantId);
 }
 
+$delSelectView = $hasSoftDel ? ', u.deleted_at, du.username AS deleted_by_username' : ', NULL AS deleted_at, NULL AS deleted_by_username';
+$delJoinView   = $hasSoftDel ? 'LEFT JOIN users du ON du.user_id = u.deleted_by' : '';
 $stmt = mysqli_prepare($conn, "
-    SELECT ap.*, u.first_name, u.middle_initial, u.last_name, u.email, u.contact_number, u.status, u.is_verified, u.avatar, u.username, u.created_at,
+    SELECT ap.*, u.first_name, u.middle_initial, u.last_name, u.email, u.contact_number, u.status, u.is_verified, u.avatar, u.username, u.created_at{$delSelectView},
            c.college_name, d.department_name
     FROM applicants ap
     JOIN users u ON u.user_id = ap.user_id
+    {$delJoinView}
     LEFT JOIN colleges c ON c.college_id = ap.college_id
     LEFT JOIN departments d ON d.department_id = ap.department_id
     WHERE ap.applicant_id = ?
@@ -98,6 +106,7 @@ mysqli_stmt_execute($appsStmt);
 $applications = mysqli_stmt_get_result($appsStmt);
 
 $initials = strtoupper(substr($applicant['first_name'] ?? 'U', 0, 1) . substr($applicant['last_name'] ?? '', 0, 1));
+$isArchivedApplicant = !empty($applicant['deleted_at']);
 
 require_once __DIR__ . '/../includes/header.php';
 ?>
@@ -111,7 +120,9 @@ require_once __DIR__ . '/../includes/header.php';
                     <i data-lucide="arrow-left" style="width:15px;height:15px;"></i>
                 </a>
                 <span class="badge badge-secondary"><?= clean($applicant['applicant_type']) ?></span>
-                <?php if (!empty($applicant['is_verified'])): ?>
+                <?php if ($isArchivedApplicant): ?>
+                    <span class="badge badge-danger"><i data-lucide="archive" style="width:12px;height:12px;" aria-hidden="true"></i> Deleted / Archived</span>
+                <?php elseif (!empty($applicant['is_verified'])): ?>
                     <span class="verified-pill"><i data-lucide="check-circle-2" style="width:12px;height:12px;"></i> Verified Account</span>
                 <?php else: ?>
                     <span class="unverified-pill"><i data-lucide="clock" style="width:12px;height:12px;"></i> Pending Verification</span>
@@ -123,6 +134,11 @@ require_once __DIR__ . '/../includes/header.php';
             </p>
         </div>
         <div class="dossier-header-actions">
+            <?php if ($isArchivedApplicant): ?>
+            <a href="<?= BASE_URL ?>admin/users.php?archived=1" class="btn btn-outline btn-sm">
+                <i data-lucide="rotate-ccw" style="width:14px;height:14px;" aria-hidden="true"></i> Restore in User Accounts
+            </a>
+            <?php else: ?>
             <form method="POST" style="margin:0;">
                 <?php csrf_field(); ?>
                 <input type="hidden" name="action" value="toggle_verify">
@@ -135,12 +151,27 @@ require_once __DIR__ . '/../includes/header.php';
                     <button type="submit" class="btn btn-outline btn-sm">Revoke Verification</button>
                 <?php endif; ?>
             </form>
+            <?php endif; ?>
             <a href="<?= BASE_URL ?>admin/applicants.php" class="btn btn-outline btn-sm">
                 <i data-lucide="users" style="width:14px;height:14px;"></i> All Applicants
             </a>
         </div>
     </div>
 </section>
+
+<?php if ($isArchivedApplicant): ?>
+<div class="prov-archived-banner" role="status">
+    <div class="prov-archived-banner-icon" aria-hidden="true">
+        <i data-lucide="archive" style="width:16px;height:16px;" aria-hidden="true"></i>
+    </div>
+    <div class="prov-archived-banner-body">
+        <strong>Archived Account (Read-Only):</strong>
+        Soft-deleted on <?= format_date($applicant['deleted_at'], 'M d, Y g:i A') ?><?php if (!empty($applicant['deleted_by_username'])): ?> by <code style="font-family:var(--font-mono);font-size:12px;">@<?= clean($applicant['deleted_by_username']) ?></code><?php endif; ?>.
+        Login access is disabled while historical IP applications, PDF disclosures, and RA 8293 records remain preserved.
+    </div>
+    <a href="<?= BASE_URL ?>admin/users.php?archived=1" class="btn btn-outline btn-sm">Manage Archived</a>
+</div>
+<?php endif; ?>
 
 <!-- 2. Two-Column Layout (GOV.UK Summary List + Submitted Filings) -->
 <div class="dossier-layout" style="grid-template-columns:minmax(290px, 1fr) minmax(0, 1.55fr);">

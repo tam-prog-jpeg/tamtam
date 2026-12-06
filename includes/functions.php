@@ -121,7 +121,8 @@ function notify_role($conn, $roleName, $title, $message, $link = null)
     if ($roleId <= 0) {
         return;
     }
-    $stmt = mysqli_prepare($conn, "SELECT user_id FROM users WHERE role_id = ? AND status = 'active'");
+    $softDelClause = ensure_user_soft_delete_columns($conn) ? ' AND deleted_at IS NULL' : '';
+    $stmt = mysqli_prepare($conn, "SELECT user_id FROM users WHERE role_id = ? AND status = 'active'{$softDelClause}");
     mysqli_stmt_bind_param($stmt, 'i', $roleId);
     mysqli_stmt_execute($stmt);
     $res = mysqli_stmt_get_result($stmt);
@@ -1077,6 +1078,39 @@ function render_avatar_inner(?string $avatarPath, string $initials, int $size = 
         return '<img src="' . clean($url) . '" alt="' . clean($alt) . '" class="avatar-photo-img" width="' . $size . '" height="' . $size . '" decoding="async">';
     }
     return clean($initials);
+}
+
+/**
+ * Idempotently ensure `users.deleted_at` and `users.deleted_by` exist once per
+ * request so accounts support soft deletion without breaking older DB dumps.
+ */
+function ensure_user_soft_delete_columns(mysqli $conn): bool
+{
+    static $checked = null;
+    if ($checked !== null) {
+        return $checked;
+    }
+    $c1 = @mysqli_query($conn, "SHOW COLUMNS FROM users LIKE 'deleted_at'");
+    $c2 = @mysqli_query($conn, "SHOW COLUMNS FROM users LIKE 'deleted_by'");
+    if ($c1 && mysqli_num_rows($c1) > 0 && $c2 && mysqli_num_rows($c2) > 0) {
+        $checked = true;
+        return true;
+    }
+    $ok = (bool) @mysqli_query(
+        $conn,
+        "ALTER TABLE users
+            ADD COLUMN IF NOT EXISTS deleted_at DATETIME DEFAULT NULL AFTER updated_at,
+            ADD COLUMN IF NOT EXISTS deleted_by INT UNSIGNED DEFAULT NULL AFTER deleted_at,
+            ADD INDEX IF NOT EXISTS idx_users_deleted_at (deleted_at)"
+    );
+    if (!$ok) {
+        // Fallback check in case index/column existed partially on MySQL 8 without IF NOT EXISTS
+        $c1b = @mysqli_query($conn, "SHOW COLUMNS FROM users LIKE 'deleted_at'");
+        $c2b = @mysqli_query($conn, "SHOW COLUMNS FROM users LIKE 'deleted_by'");
+        $ok = (bool) ($c1b && mysqli_num_rows($c1b) > 0 && $c2b && mysqli_num_rows($c2b) > 0);
+    }
+    $checked = $ok;
+    return $checked;
 }
 
 /**

@@ -1,4 +1,4 @@
-# ZPPSU-IPO Management Portal — Design System (`v5.1`)
+# ZPPSU-IPO Management Portal — Design System (`v5.2`)
 
 - **Surface Profile (Step 1):** Multi-surface institutional system:
   - **Public Website (`v4.0`–`v4.2`):** Hybrid **Public Institutional Landing (`§B1`)** + **Editorial Gazette / Docs Archive (`§B6`)** (`index.php`, `about.php`, `services.php`, `announcements.php`, `announcement.php`, styled exclusively via `assets/css/public.css` + `assets/js/public.js`).
@@ -263,3 +263,21 @@ All charts adapt dynamically via `zppsu:themechange` and refine point-style lege
 - **Concept & Hero Check:** Full-bleed photographic announcement carousel (`clamp(450px, calc(100svh - 106px), 600px)`) — not a templated 50/50 text/image split. Fits inside `100svh` at `700px` (`594 + 106 = 700px`) and `800px` (`600 + 106 = 706px`), strictly 1 `<h1>` even across multi-slide carousels, `3` section eyebrows (`≤ ceil(9/3)`), zero sparkle icons, zero dead `href="#"` links, ≥6 distinct layout families across `index.php`.
 - **Weakness Caught & Fixed:** Wrapped the Pause/Play Lucide icons inside stable `<span data-icon-pause>` / `<span data-icon-play hidden>` containers so toggling remains immune to Lucide `<i → svg>` replacement differences across CDN versions.
 - **Visual Verification Caveat:** Live headless Chrome rendering is unavailable in this environment (`DevToolsActivePort ENOENT`); responsive layout, `100svh` hero framing, and edge-clamped dropdown behavior are built to target and verified statically/via `php-cgi.exe`, not screenshot-confirmed.
+
+---
+
+## 9. Admin Account Provisioning & Soft-Delete Archive (`v5.2` — `.prov-*`)
+
+- **3-Step Guided Provisioning Modal (`#addUserModal` in `admin/users.php`):**
+  - Replaces legacy single-screen form + auto-generated plaintext temporary password with a restrained, Linear/GOV.UK-inspired 3-step provisioning flow (`1. Identity` → `2. Role & Email` → `3. Password`) scoped under `.prov-*` in `assets/css/theme.css`.
+  - **Step Progress Tracking Bar:** Hairline `3px` `.prov-progress-track` / `#provProgressFill` (`33.3% → 66.6% → 100%`, `#105430` light / `#5BB983` dark — zero glow, zero `border-top` stripe), paired with a monospace `STEP X OF 3` pill (`#105430` on `#EFF5F1` = **8.15:1** light; `#7CD4A0` on `#1B2921` = **8.50:1** dark) and horizontal clickable `<ol class="prov-stepper">` showing checkmarks on completed steps.
+  - **Step 1 (Identity):** 3-column UPPERCASE `.modal-name-grid` + live `Indexed Name` readout (`FAMILY NAME, FIRST NAME M.I.`) + `@username` validation (`[A-Za-z0-9._-]{4,50}`).
+  - **Step 2 (Role & Email):** Institutional email + 2 accessible visually-hidden radio cards (`Staff / Administrator` vs `Technical Evaluator`, initially unselected for deliberate RBAC assignment; soft tinted active surface `#F2F7F4` / `#1A2820` — zero thick side stripes) + immediate-verification checkbox.
+  - **Step 3 (Password Setup & Review):** Explicit `Password` + `Confirm Password` (`autocomplete="new-password"`), CSPRNG `Generate strong` (`window.crypto.getRandomValues`, 14 chars guaranteed upper/lower/digit/symbol) + `Copy` button, **single-color live horizontal strength progress bar** (`role="progressbar"`, **zero rainbow gradients**), **4-item live requirement checklist** (icon + text, never color alone), live match indicator, compact monospace review summary strip, and zero plaintext password echoing in flash toasts or `audit_logs`.
+- **Reversible Soft-Delete & Archive (`users.deleted_at`, `users.deleted_by`):**
+  - `Deleted / Archived` tab (`admin/users.php?archived=1`) with count badge, subtle 1px-bordered tinted info strip (`.prov-archived-strip`), read-only archived banner on `admin/applicant_view.php` (`.prov-archived-banner`: **12.53:1** light / **11.48:1** dark), non-nested WAI-ARIA `data-confirm` Delete/Restore actions, mid-session `require_login()` ejection, `login_blocked_deleted` audit logging, self-delete & last-active-admin lockout guards, and preserved `UNIQUE` username/email keys + RA 8293 IP filings.
+- **Verified `v5.2` Strength Bar & Text Contrast (sRGB):**
+  - Text labels (vs `#FFFFFF` light / `#181B19` dark): **Weak** `#8A261D` (**8.84:1**) / `#F2A59D` (**8.80:1**); **Fair** `#8F3510` (**7.82:1**) / `#F2AE85` (**9.23:1**); **Good** `#155736` (**8.58:1**) / `#7CD4A0` (**9.74:1**); **Strong** `#105430` (**9.00:1**) / `#66C48D` (**8.14:1**).
+  - Non-text bar fills (vs `#E6E8E4` light / `#2B312D` dark, all `≥ 3.0:1`): Light **5.67:1** / **4.31:1** / **5.06:1** / **7.30:1**; Dark **4.71:1** / **5.52:1** / **5.51:1** / **4.49:1**.
+- **Adversarial Review Note (`v5.2` — `ui-ux-kit` §4.5):**
+  - *Caught & fixed before sign-off:* aligned Step 3 strength bar fill width with its label for 8–9 character passwords meeting all 4 character classes (`level=3` / `75%` `Good` until `≥ 10` chars triggers `level=4` / `100%` `Strong`), and cleared password values + reset visibility & step state automatically via `MutationObserver` whenever `#addUserModal` closes. Live visual rendering remains unverified via Chrome DevTools (`DevToolsActivePort ENOENT`).

@@ -133,11 +133,14 @@ function email_get_admin_recipients(mysqli $conn, int $excludeUserId = 0): array
     if ($includeAdmins) {
         $adminRoleId = get_role_id($conn, ROLE_ADMIN);
         if ($adminRoleId > 0) {
+            $softDelSql = (function_exists('ensure_user_soft_delete_columns') && ensure_user_soft_delete_columns($conn))
+                ? ' AND deleted_at IS NULL'
+                : '';
             $stmt = mysqli_prepare(
                 $conn,
                 "SELECT user_id, email, first_name, middle_initial, last_name
                  FROM users
-                 WHERE role_id = ? AND status = 'active' AND email_notifications = 1"
+                 WHERE role_id = ? AND status = 'active' AND email_notifications = 1{$softDelSql}"
             );
             mysqli_stmt_bind_param($stmt, 'i', $adminRoleId);
             mysqli_stmt_execute($stmt);

@@ -68,6 +68,7 @@ Create a database named `zppsu_ipo` (`utf8mb4_unicode_ci`), then import the base
 4. Import **`database/migrations/2026_12_email_and_otp.sql`**.
 5. Import **`database/migrations/2026_12_security_hardening.sql`** *(adds `rate_limits` table for login & API throttling; also auto-created idempotently on first use)*.
 6. Import **`database/migrations/2026_12_avatar_onboarding.sql`** *(adds `users.avatar_prompt_seen` for the one-time first-login profile photo modal; also auto-created idempotently on first login)*.
+7. Import **`database/migrations/2026_12_user_soft_delete.sql`** *(adds `users.deleted_at` and `users.deleted_by` for reversible soft deletion of accounts while preserving IP filings and audit trails; also auto-created idempotently on first use)*.
 
 #### Option B — Command Line (PowerShell / Bash)
 
@@ -77,6 +78,8 @@ Create a database named `zppsu_ipo` (`utf8mb4_unicode_ci`), then import the base
 Get-Content "database\full_schema.sql" -Raw | & "C:\xampp\mysql\bin\mysql.exe" -u root zppsu_ipo
 Get-Content "database\migrations\2026_12_email_and_otp.sql" -Raw | & "C:\xampp\mysql\bin\mysql.exe" -u root zppsu_ipo
 Get-Content "database\migrations\2026_12_security_hardening.sql" -Raw | & "C:\xampp\mysql\bin\mysql.exe" -u root zppsu_ipo
+Get-Content "database\migrations\2026_12_avatar_onboarding.sql" -Raw | & "C:\xampp\mysql\bin\mysql.exe" -u root zppsu_ipo
+Get-Content "database\migrations\2026_12_user_soft_delete.sql" -Raw | & "C:\xampp\mysql\bin\mysql.exe" -u root zppsu_ipo
 ```
 
 *(If your local MySQL `root` user has a password, add `-p` to each command. On fresh clones upgrading an older `zppsu_ipo.sql` dump, also verify `announcements` has a `category` column: `ALTER TABLE announcements ADD COLUMN IF NOT EXISTS category VARCHAR(60) NOT NULL DEFAULT 'Official Notice' AFTER title;`.)*

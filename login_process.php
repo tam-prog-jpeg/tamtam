@@ -52,11 +52,13 @@ if (!$acctCheck['allowed'] || !$ipCheck['allowed']) {
 
 $hasPromptCol = ensure_avatar_onboarding_column($conn);
 $promptSelect = $hasPromptCol ? ', u.avatar_prompt_seen' : ', 1 AS avatar_prompt_seen';
+$hasSoftDel   = ensure_user_soft_delete_columns($conn);
+$delSelect    = $hasSoftDel ? ', u.deleted_at' : ', NULL AS deleted_at';
 
 $stmt = mysqli_prepare($conn, "
     SELECT u.user_id, u.username, u.email, u.password_hash,
            u.first_name, u.middle_initial, u.last_name,
-           u.status, u.is_verified, u.avatar{$promptSelect}, r.role_name
+           u.status, u.is_verified, u.avatar{$promptSelect}{$delSelect}, r.role_name
     FROM users u
     JOIN roles r ON r.role_id = u.role_id
     WHERE u.username = ? OR u.email = ?
@@ -80,6 +82,12 @@ if (!$user || !$pwdValid) {
     $failUid = $user ? (int) $user['user_id'] : null;
     log_audit($conn, $failUid, 'login_failed', "Failed sign-in attempt for identifier \"{$idPreview}\" from {$clientIp}");
     set_flash('error', $genericError);
+    redirect('login.php');
+}
+
+if (!empty($user['deleted_at'])) {
+    log_audit($conn, (int) $user['user_id'], 'login_blocked_deleted', 'Blocked login for soft-deleted account (' . $user['username'] . ')');
+    set_flash('error', 'This account is no longer active. Please contact the ZPPSU-IPO office.');
     redirect('login.php');
 }
 

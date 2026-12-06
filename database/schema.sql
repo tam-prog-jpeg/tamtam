@@ -94,6 +94,9 @@ CREATE TABLE `users` (
     `avatar_prompt_seen` TINYINT(1) NOT NULL DEFAULT 0,
     `created_at`     TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     `updated_at`     TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    `deleted_at`     DATETIME DEFAULT NULL,
+    `deleted_by`     INT UNSIGNED DEFAULT NULL,
+    KEY `idx_users_deleted_at` (`deleted_at`),
     CONSTRAINT `fk_users_role` FOREIGN KEY (`role_id`)
         REFERENCES `roles` (`role_id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
