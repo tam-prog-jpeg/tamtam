@@ -123,7 +123,8 @@ if ($applicantRoleId <= 0) {
 }
 
 if (empty($errors)) {
-    $stmt = mysqli_prepare($conn, "SELECT user_id, username, email FROM users WHERE LOWER(username) = LOWER(?) OR LOWER(email) = LOWER(?) LIMIT 1");
+    // utf8mb4_unicode_ci is case-insensitive, allowing direct UNIQUE index lookups
+    $stmt = mysqli_prepare($conn, "SELECT user_id, username, email FROM users WHERE username = ? OR email = ? LIMIT 1");
     mysqli_stmt_bind_param($stmt, 'ss', $username, $email);
     mysqli_stmt_execute($stmt);
     $existing = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
@@ -211,17 +212,19 @@ try {
     otp_clear_registration_session();
     unset($_SESSION['old_input'], $_SESSION['reg_return_step']);
 
-    // Dispatch branded Welcome Email (failures logged cleanly, never fail registration)
-    dispatch_welcome_email($conn, $userId, [
+    set_flash('success', "Account created for {$formattedName}! Your email is verified, and your account is now awaiting approved verification from the ZPPSU-IPO Administrator. You will receive an email once approved so you can log in.");
+
+    // Instant redirect; dispatch branded Welcome Email right after flushing the response
+    $welcomeMeta = [
         'applicant_name' => $formattedName,
         'username'       => $username,
         'email'          => $email,
         'applicant_type' => $applicant_type,
         'college_name'   => $collegeName,
-    ]);
-
-    set_flash('success', "Account created for {$formattedName}! Your email is verified, and your account is now awaiting approved verification from the ZPPSU-IPO Administrator. You will receive an email once approved so you can log in.");
-    redirect('login.php');
+    ];
+    redirect_and_run('login.php', static function () use ($conn, $userId, $welcomeMeta): void {
+        dispatch_welcome_email($conn, $userId, $welcomeMeta);
+    });
 } catch (Throwable $e) {
     mysqli_rollback($conn);
     error_log('Registration failed: ' . $e->getMessage());

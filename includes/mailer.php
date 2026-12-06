@@ -39,11 +39,74 @@ class Mailer
         'resend.com',
     ];
 
+    /** Per-request cache & pooled SMTP batch state (reduces multi-recipient handshake overhead). */
+    private static ?array $cachedConfig = null;
+    private static ?array $cachedStatus = null;
+    private static int $batchDepth = 0;
+    private static bool $batchMode = false;
+    private static $poolSocket = null;
+    private static string $poolKey = '';
+    private static ?string $batchTransportError = null;
+    private static bool $shutdownRegistered = false;
+
+    /**
+     * Begin a pooled SMTP batch so consecutive `send()` calls reuse one
+     * authenticated TLS connection via `RSET` instead of repeating TCP+TLS+AUTH.
+     * Supports nesting safely; always pair with `endBatch()` in a `finally` block.
+     */
+    public static function beginBatch(): void
+    {
+        self::$batchDepth++;
+        if (self::$batchDepth === 1) {
+            self::$batchMode = true;
+            self::$batchTransportError = null;
+        }
+        if (!self::$shutdownRegistered) {
+            self::$shutdownRegistered = true;
+            register_shutdown_function([self::class, 'closePool']);
+        }
+    }
+
+    /** End a pooled SMTP batch and cleanly QUIT/close the shared socket on outer exit. */
+    public static function endBatch(): void
+    {
+        if (self::$batchDepth > 0) {
+            self::$batchDepth--;
+        }
+        if (self::$batchDepth === 0) {
+            self::$batchMode = false;
+            self::$batchTransportError = null;
+            self::closePool();
+        }
+    }
+
+    /** Cleanly close any cached pooled SMTP connection. */
+    public static function closePool(): void
+    {
+        if (is_resource(self::$poolSocket)) {
+            @fwrite(self::$poolSocket, "QUIT\r\n");
+            @fclose(self::$poolSocket);
+        }
+        self::$poolSocket = null;
+        self::$poolKey = '';
+    }
+
+    /** Clear cached SMTP configuration (e.g. if settings changed mid-request). */
+    public static function resetCache(): void
+    {
+        self::$cachedConfig = null;
+        self::$cachedStatus = null;
+    }
+
     /**
      * Load active SMTP configuration (internal only — contains password).
      */
     private static function loadConfig(?mysqli $conn = null): array
     {
+        if (self::$cachedConfig !== null) {
+            return self::$cachedConfig;
+        }
+
         $settings = ($conn && function_exists('get_system_settings_map'))
             ? get_system_settings_map($conn)
             : [];
@@ -63,7 +126,7 @@ class Mailer
         $fromName    = trim((string) env_get('MAIL_FROM_NAME', $siteName));
         $replyTo     = trim((string) env_get('MAIL_REPLY_TO', $siteEmail ?: $fromAddress));
 
-        return [
+        self::$cachedConfig = [
             'enabled'      => env_bool('MAIL_ENABLED', true),
             'host'         => trim((string) env_get('MAIL_HOST', '')),
             'port'         => env_int('MAIL_PORT', $encryption === 'ssl' || $encryption === 'smtps' ? 465 : 587, 1, 65535),
@@ -73,9 +136,10 @@ class Mailer
             'from_address' => $fromAddress,
             'from_name'    => $fromName !== '' ? $fromName : 'ZPPSU Intellectual Property Office',
             'reply_to'     => $replyTo,
-            'timeout'      => env_int('MAIL_TIMEOUT', 15, 3, 60),
+            'timeout'      => env_int('MAIL_TIMEOUT', 10, 3, 60),
             'verify_peer'  => env_bool('MAIL_VERIFY_PEER', true),
         ];
+        return self::$cachedConfig;
     }
 
     /**
@@ -83,6 +147,9 @@ class Mailer
      */
     public static function getPublicStatus(?mysqli $conn = null): array
     {
+        if (self::$cachedStatus !== null) {
+            return self::$cachedStatus;
+        }
         $cfg = self::loadConfig($conn);
         $envFileExists = is_file(__DIR__ . '/../.env');
         $hasAuth = ($cfg['username'] !== '' && $cfg['password'] !== '');
@@ -110,7 +177,7 @@ class Mailer
             $reason = 'PHP OpenSSL extension is required for TLS/SSL SMTP delivery.';
         }
 
-        return [
+        self::$cachedStatus = [
             'enabled'         => $cfg['enabled'],
             'env_file_exists' => $envFileExists,
             'host'            => $cfg['host'],
@@ -123,6 +190,7 @@ class Mailer
             'ready'           => $ready,
             'reason'          => $reason,
         ];
+        return self::$cachedStatus;
     }
 
     /**
@@ -308,9 +376,11 @@ class Mailer
     }
 
     /**
-     * Perform the RFC 5321 SMTP transaction over a stream socket.
+     * Open and authenticate an RFC 5321 SMTP stream socket.
+     *
+     * @return resource
      */
-    private static function smtpTransmit(array $cfg, string $heloHost, string $fromEmail, string $toEmail, string $rawMime): void
+    private static function openSmtpSession(array $cfg, string $heloHost)
     {
         $enc = $cfg['encryption'];
         $useImplicitSsl = ($enc === 'ssl' || $enc === 'smtps');
@@ -363,22 +433,103 @@ class Mailer
                     self::sendCommand($fp, base64_encode($cfg['password']), [235], 'AUTH password');
                 }
             }
-
-            self::sendCommand($fp, 'MAIL FROM:<' . $fromEmail . '>', [250], 'MAIL FROM');
-            self::sendCommand($fp, 'RCPT TO:<' . $toEmail . '>', [250, 251], 'RCPT TO');
-            self::sendCommand($fp, 'DATA', [354], 'DATA');
-
-            // RFC 5321 dot-stuffing & CRLF normalization
-            $normalized = str_replace(["\r\n", "\r"], "\n", $rawMime);
-            $normalized = str_replace("\n.", "\n..", $normalized);
-            $normalized = str_replace("\n", "\r\n", $normalized);
-
-            self::writeAll($fp, $normalized . "\r\n.\r\n");
-            self::expectCode($fp, [250], 'DATA completion');
-
-            @self::writeAll($fp, "QUIT\r\n");
-        } finally {
+            return $fp;
+        } catch (Throwable $e) {
             @fclose($fp);
+            throw $e;
+        }
+    }
+
+    /**
+     * Send one message over an already-authenticated SMTP socket.
+     */
+    private static function sendMessageOnSocket($fp, string $fromEmail, string $toEmail, string $rawMime): void
+    {
+        self::sendCommand($fp, 'MAIL FROM:<' . $fromEmail . '>', [250], 'MAIL FROM');
+        self::sendCommand($fp, 'RCPT TO:<' . $toEmail . '>', [250, 251], 'RCPT TO');
+        self::sendCommand($fp, 'DATA', [354], 'DATA');
+
+        // RFC 5321 dot-stuffing & CRLF normalization
+        $normalized = str_replace(["\r\n", "\r"], "\n", $rawMime);
+        $normalized = str_replace("\n.", "\n..", $normalized);
+        $normalized = str_replace("\n", "\r\n", $normalized);
+
+        self::writeAll($fp, $normalized . "\r\n.\r\n");
+        self::expectCode($fp, [250], 'DATA completion');
+    }
+
+    /**
+     * Perform the RFC 5321 SMTP transaction over a stream socket.
+     * Reuses a pooled authenticated connection during `beginBatch()`/`endBatch()`
+     * and trips a per-batch circuit breaker on connection/TLS/AUTH failure.
+     */
+    private static function smtpTransmit(array $cfg, string $heloHost, string $fromEmail, string $toEmail, string $rawMime): void
+    {
+        if (!self::$batchMode) {
+            $fp = self::openSmtpSession($cfg, $heloHost);
+            try {
+                self::sendMessageOnSocket($fp, $fromEmail, $toEmail, $rawMime);
+                @self::writeAll($fp, "QUIT\r\n");
+            } finally {
+                @fclose($fp);
+            }
+            return;
+        }
+
+        // Fail fast if an earlier recipient in the same batch already hit a transport/auth error
+        if (self::$batchTransportError !== null) {
+            throw new RuntimeException(self::$batchTransportError);
+        }
+
+        $key = md5($cfg['host'] . ':' . $cfg['port'] . ':' . $cfg['encryption'] . ':' . $cfg['username'] . ':' . $heloHost);
+        $reused = false;
+        if (is_resource(self::$poolSocket) && self::$poolKey === $key && !@feof(self::$poolSocket)) {
+            try {
+                self::sendCommand(self::$poolSocket, 'RSET', [250], 'RSET');
+                $reused = true;
+            } catch (Throwable $resetEx) {
+                self::closePool();
+            }
+        } elseif (is_resource(self::$poolSocket)) {
+            self::closePool();
+        }
+
+        if (!$reused) {
+            try {
+                self::$poolSocket = self::openSmtpSession($cfg, $heloHost);
+                self::$poolKey = $key;
+            } catch (Throwable $connEx) {
+                self::$batchTransportError = $connEx->getMessage();
+                self::closePool();
+                throw $connEx;
+            }
+        }
+
+        try {
+            self::sendMessageOnSocket(self::$poolSocket, $fromEmail, $toEmail, $rawMime);
+        } catch (Throwable $sendEx) {
+            // If a reused socket dropped mid-flight, reconnect once and retry cleanly
+            if ($reused && stripos($sendEx->getMessage(), 'rejected') === false) {
+                self::closePool();
+                try {
+                    self::$poolSocket = self::openSmtpSession($cfg, $heloHost);
+                    self::$poolKey = $key;
+                    self::sendMessageOnSocket(self::$poolSocket, $fromEmail, $toEmail, $rawMime);
+                    return;
+                } catch (Throwable $retryEx) {
+                    self::closePool();
+                    throw $retryEx;
+                }
+            }
+            // Keep pooled session clean after a recipient-level rejection (e.g. 550)
+            if (is_resource(self::$poolSocket)) {
+                try {
+                    self::sendCommand(self::$poolSocket, 'RSET', [250], 'RSET');
+                } catch (Throwable $e) {
+                    self::closePool();
+                }
+            }
+            throw $sendEx;
         }
     }
 

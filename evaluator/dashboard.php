@@ -4,9 +4,9 @@
  * -----------------------------------------------------------------
  * Technical Evaluator Applications Dashboard (v3.5):
  *  - Visually unified with Staff Dashboard (.dash-hero, active KPI
- *    indicators, workload progress bar, next-pending spotlight,
- *    category filter dropdown, SQL column sorting w/ aria-sort,
- *    live search w/ subtle loading bar, exact 9-column table).
+ *    indicators, workload progress bar, category filter dropdown,
+ *    SQL column sorting w/ aria-sort, live search w/ subtle loading
+ *    bar, exact 9-column table).
  *  - Strictly scoped to assigned_evaluator_id = $_SESSION['user_id'].
  *  - Examination charts remain in evaluator/reports.php.
  * -----------------------------------------------------------------
@@ -21,11 +21,6 @@ $currentPage = 'dashboard';
 
 $uid = (int) $_SESSION['user_id'];
 
-$pending  = (int) (mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) c FROM applications WHERE assigned_evaluator_id = $uid AND status = 'under_review'"))['c'] ?? 0);
-$approved = (int) (mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) c FROM evaluations WHERE evaluator_id = $uid AND decision = 'approved'"))['c'] ?? 0);
-$rejected = (int) (mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) c FROM evaluations WHERE evaluator_id = $uid AND decision = 'rejected'"))['c'] ?? 0);
-$returned = (int) (mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) c FROM evaluations WHERE evaluator_id = $uid AND decision = 'returned'"))['c'] ?? 0);
-
 $tabCounts = mysqli_fetch_assoc(mysqli_query($conn, "
     SELECT
         COUNT(*) AS all_c,
@@ -38,35 +33,28 @@ $tabCounts = mysqli_fetch_assoc(mysqli_query($conn, "
     WHERE assigned_evaluator_id = $uid
 ")) ?: ['all_c' => 0, 'review_c' => 0, 'eval_c' => 0, 'ret_c' => 0, 'app_c' => 0, 'rej_c' => 0];
 
+$evalCounts = mysqli_fetch_assoc(mysqli_query($conn, "
+    SELECT
+        COALESCE(SUM(decision = 'approved'), 0) AS approved_c,
+        COALESCE(SUM(decision = 'rejected'), 0) AS rejected_c,
+        COALESCE(SUM(decision = 'returned'), 0) AS returned_c
+    FROM evaluations
+    WHERE evaluator_id = $uid
+")) ?: ['approved_c' => 0, 'rejected_c' => 0, 'returned_c' => 0];
+
+$pending  = (int) ($tabCounts['review_c'] ?? 0);
+$approved = (int) ($evalCounts['approved_c'] ?? 0);
+$rejected = (int) ($evalCounts['rejected_c'] ?? 0);
+$returned = (int) ($evalCounts['returned_c'] ?? 0);
+
 $totalAssigned = (int) ($tabCounts['all_c'] ?? 0);
-$completedAssigned = max(0, $totalAssigned - (int) ($tabCounts['review_c'] ?? 0));
+$completedAssigned = max(0, $totalAssigned - $pending);
 
 // Active categories dropdown
 $catOptions = [];
 $catRes = @mysqli_query($conn, "SELECT type_id, type_name FROM application_types WHERE is_active = 1 ORDER BY type_name ASC");
 while ($catRes && ($cr = mysqli_fetch_assoc($catRes))) {
     $catOptions[] = $cr;
-}
-
-// Next oldest pending application spotlight (only when $pending > 0)
-$nextPendingRow = null;
-if ($pending > 0) {
-    $npStmt = mysqli_prepare($conn, "
-        SELECT a.application_id, a.tracking_code, a.title, a.submitted_at, a.custom_category,
-               t.type_name, u.first_name, u.middle_initial, u.last_name, c.college_code
-        FROM applications a
-        JOIN applicants ap ON ap.applicant_id = a.applicant_id
-        JOIN users u ON u.user_id = ap.user_id
-        JOIN application_types t ON t.type_id = a.type_id
-        LEFT JOIN colleges c ON c.college_id = a.college_id
-        WHERE a.assigned_evaluator_id = ? AND a.status = 'under_review'
-        ORDER BY a.submitted_at ASC
-        LIMIT 1
-    ");
-    mysqli_stmt_bind_param($npStmt, 'i', $uid);
-    mysqli_stmt_execute($npStmt);
-    $nextPendingRow = mysqli_fetch_assoc(mysqli_stmt_get_result($npStmt)) ?: null;
-    mysqli_stmt_close($npStmt);
 }
 
 $filterStatus = sanitize_input($_GET['status'] ?? '');
@@ -279,32 +267,7 @@ require_once __DIR__ . '/../includes/header.php';
 </div>
 <?php endif; ?>
 
-<!-- 4. Next Pending Evaluation Spotlight (when >= 1 awaits review) -->
-<?php if ($nextPendingRow): ?>
-<section class="dash-spotlight" aria-label="Next pending evaluation">
-    <div style="padding:14px 20px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;">
-        <div style="min-width:0;flex:1;">
-            <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;flex-wrap:wrap;">
-                <span style="font-family:var(--font-mono);font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;color:var(--color-accent-600);">Up Next in Queue</span>
-                <span class="tracking-chip"><?= clean($nextPendingRow['tracking_code']) ?></span>
-                <span class="badge badge-secondary"><?= clean(get_application_category_label($nextPendingRow)) ?></span>
-            </div>
-            <div style="font-size:14.5px;font-weight:700;color:var(--color-text);"><?= clean($nextPendingRow['title']) ?></div>
-            <div style="font-size:12px;color:var(--color-text-muted);margin-top:2px;">
-                Inventor: <span style="font-family:var(--font-mono);font-weight:600;"><?= clean(format_user_row_name($nextPendingRow)) ?></span>
-                <?= !empty($nextPendingRow['college_code']) ? ' &middot; ' . clean($nextPendingRow['college_code']) : '' ?>
-                &middot; Filed <?= format_date($nextPendingRow['submitted_at'], 'M d, Y') ?>
-            </div>
-        </div>
-        <a href="<?= BASE_URL ?>evaluator/evaluation_view.php?id=<?= (int) $nextPendingRow['application_id'] ?>" class="btn btn-primary btn-sm">
-            <i data-lucide="file-check" style="width:14px;height:14px;"></i>
-            <span>Start Evaluation</span>
-        </a>
-    </div>
-</section>
-<?php endif; ?>
-
-<!-- 5. Unified Toolbar: Status Tabs + Category Dropdown + Sort + Live Search -->
+<!-- 4. Unified Toolbar: Status Tabs + Category Dropdown + Sort + Live Search -->
 <div class="dash-toolbar">
     <div class="dash-toolbar-row">
         <div class="category-pill-tabs" role="tablist" aria-label="Filter assigned applications by status">

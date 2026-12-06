@@ -276,46 +276,80 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if (empty($errors)) {
+        $storedDiskPaths = [];
+        $submitUid = (int) $_SESSION['user_id'];
+        $trackingCode = '';
+        $newAppId = 0;
+
         mysqli_begin_transaction($conn);
         try {
-            $trackingCode = generate_tracking_code($conn);
-
+            // Retry briefly if two concurrent submissions ever generate the same tracking code (MySQL 1062)
+            $inserted = false;
             $ins = mysqli_prepare($conn, "
                 INSERT INTO applications (tracking_code, applicant_id, type_id, custom_category, title, description, co_authors, college_id, department_id, status)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
             ");
-            mysqli_stmt_bind_param($ins, 'siissssii', $trackingCode, $applicantId, $typeId, $customCategory, $title, $finalDescription, $coAuthorsJson, $profile['college_id'], $profile['department_id']);
-            mysqli_stmt_execute($ins);
-            $newAppId = mysqli_insert_id($conn);
-            mysqli_stmt_close($ins);
+            try {
+                for ($attempt = 0; $attempt < 3; $attempt++) {
+                    $trackingCode = generate_tracking_code($conn);
+                    mysqli_stmt_bind_param($ins, 'siissssii', $trackingCode, $applicantId, $typeId, $customCategory, $title, $finalDescription, $coAuthorsJson, $profile['college_id'], $profile['department_id']);
+                    if (@mysqli_stmt_execute($ins)) {
+                        $newAppId = (int) mysqli_insert_id($conn);
+                        $inserted = true;
+                        break;
+                    }
+                    if (mysqli_stmt_errno($ins) !== 1062) {
+                        throw new RuntimeException('Application insert failed: ' . mysqli_stmt_error($ins));
+                    }
+                }
+            } finally {
+                mysqli_stmt_close($ins);
+            }
+            if (!$inserted || $newAppId <= 0) {
+                throw new RuntimeException('Unable to allocate a unique tracking code.');
+            }
 
             record_status_history(
                 $conn,
-                (int) $newAppId,
+                $newAppId,
                 null,
                 'pending',
                 'Application submitted with technical disclosure.',
-                (int) $_SESSION['user_id']
+                $submitUid
             );
 
-            foreach ($validatedFiles as $vf) {
-                $stored = store_upload($vf['file'], $vf['ext'], 'documents');
-                if ($stored) {
-                    $version = next_document_version($conn, $newAppId, $vf['file']['name']);
-                    $docIns = mysqli_prepare($conn, "
-                        INSERT INTO documents (application_id, uploaded_by, file_name, stored_name, file_path, file_type, file_size, version)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                    ");
-                    mysqli_stmt_bind_param($docIns, 'iisssssi', $newAppId, $_SESSION['user_id'], $vf['file']['name'], $stored['stored_name'], $stored['file_path'], $vf['ext'], $vf['file']['size'], $version);
-                    mysqli_stmt_execute($docIns);
-                    mysqli_stmt_close($docIns);
+            // Reuse one prepared statement & compute version in-memory for a brand-new application
+            $docIns = mysqli_prepare($conn, "
+                INSERT INTO documents (application_id, uploaded_by, file_name, stored_name, file_path, file_type, file_size, version)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ");
+            $seenNames = [];
+            try {
+                foreach ($validatedFiles as $vf) {
+                    $stored = store_upload($vf['file'], $vf['ext'], 'documents');
+                    if (!$stored) {
+                        throw new RuntimeException('Failed to store uploaded PDF: ' . $vf['file']['name']);
+                    }
+                    $storedDiskPaths[] = __DIR__ . '/../' . $stored['file_path'];
+                    $fname = (string) $vf['file']['name'];
+                    $seenNames[$fname] = ($seenNames[$fname] ?? 0) + 1;
+                    $version = $seenNames[$fname];
+                    $fsize = (int) $vf['file']['size'];
+                    mysqli_stmt_bind_param($docIns, 'iissssii', $newAppId, $submitUid, $fname, $stored['stored_name'], $stored['file_path'], $vf['ext'], $fsize, $version);
+                    if (!mysqli_stmt_execute($docIns)) {
+                        throw new RuntimeException('Document insert failed: ' . mysqli_stmt_error($docIns));
+                    }
                 }
+            } finally {
+                mysqli_stmt_close($docIns);
             }
+
+            mysqli_commit($conn);
 
             $notificationCat = ($selectedTypeName === 'Others' && $customCategory !== '') ? $customCategory : $selectedTypeName;
             $submitterFormatted = format_person_name($_SESSION['last_name'] ?? '', $_SESSION['first_name'] ?? '', $_SESSION['middle_initial'] ?? '');
 
-            // Notify all active Staff / Administrator accounts (§4.1 consolidated role)
+            // Single-query bulk notification for all active Staff / Administrators + audit log
             notify_role(
                 $conn,
                 ROLE_ADMIN,
@@ -323,18 +357,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 "New {$notificationCat} filing ({$trackingCode}) by {$submitterFormatted}: \"{$title}\".",
                 'admin/application_view.php?id=' . $newAppId
             );
-
-            log_audit($conn, $_SESSION['user_id'], 'submit_application', "Submitted application #$newAppId ($trackingCode) under $selectedTypeName");
-            mysqli_commit($conn);
-
-            // Dispatch post-commit emails: applicant confirmation + admin new-filing alert
-            dispatch_application_submitted_emails($conn, (int) $newAppId, (int) $_SESSION['user_id']);
+            log_audit($conn, $submitUid, 'submit_application', "Submitted application #{$newAppId} ({$trackingCode}) under {$selectedTypeName}");
 
             $_SESSION['clear_submit_draft'] = 1;
-            set_flash('success', "Application $trackingCode ($selectedTypeName) submitted successfully! You will receive updates as it progresses through formality verification.");
-            redirect('applicant/application_view.php?id=' . $newAppId);
-        } catch (Exception $e) {
+            set_flash('success', "Application {$trackingCode} ({$selectedTypeName}) submitted successfully! You will receive updates as it progresses through formality verification.");
+
+            // Redirect immediately; dispatch pooled confirmation/admin emails right after response flush
+            redirect_and_run('applicant/application_view.php?id=' . $newAppId, static function () use ($conn, $newAppId, $submitUid): void {
+                dispatch_application_submitted_emails($conn, $newAppId, $submitUid);
+            });
+        } catch (Throwable $e) {
             mysqli_rollback($conn);
+            foreach ($storedDiskPaths as $orphan) {
+                if (is_file($orphan)) {
+                    @unlink($orphan);
+                }
+            }
+            error_log('[ZPPSU-IPO] submit_application failed: ' . $e->getMessage());
             $errors[] = 'Something went wrong while submitting your application. Please try again.';
         }
     }

@@ -16,9 +16,12 @@ Official web-based Intellectual Property (IP) filing, tracking, evaluation, and 
   - Side-by-side split institutional sign-in portal and centered 3-step registration wizard (`1. Verify email via 6-digit OTP` → `2. Personal info` → `3. Password & review`).
   - Newly registered accounts require **Staff / Administrator verification** (`is_verified = 1`) before signing in and receive an automated approval email once verified.
 - **Three Consolidated Role Portals (Strict RBAC)**
-  1. **Staff / Administrator (`admin/`):** 9-column filterable applications directory, two-step **Ready to Assign** evaluator workflow (`application_view.php` → `assign_evaluator.php`) with post-assignment read-only lock and dual email notifications (evaluator + applicant), final executive sign-off, user verification/approval management, announcements manager with image uploads & categories, audit logs, Chart.js analytics, CSV export, printable reports, and SMTP/email routing settings.
-  2. **Technical Evaluator (`evaluator/`):** Isolated queue of assigned applications, editorial examination docket with inline PDF preview modal, and two-step **Ready to Evaluate** workflow (`evaluation_view.php` → `evaluate_application.php`) offering three formal determinations (*Recommending Approval*, *Return for Revision*, *Disqualify / Reject* with mandatory RA 8293 legal reference) and post-evaluation read-only lock.
-  3. **Applicant (`applicant/`):** Status-tabbed filings dashboard, dedicated filing guide + 4-step **Submit Application** modal wizard with mandatory `.pdf` upload validation across all steps, inline document preview, personal analytics tab, and printable Certificate of Approval (`certificate.php`).
+  1. **Staff / Administrator (`admin/`):** 9-column filterable applications directory, two-step **Ready to Assign** evaluator workflow (`application_view.php` → `assign_evaluator.php`) with post-assignment read-only lock and dual email notifications (evaluator + applicant), final executive sign-off, **3-step guided account provisioning modal** (`admin/users.php`) with custom password setup, hairline progress tracking bar, CSPRNG password generator + copy, single-color strength bar & 4-item checklist, **reversible soft account deletion & restore** (`Deleted / Archived` tab with mid-session logout ejection), announcements manager with image uploads & categories, audit logs, Chart.js analytics, CSV export, printable reports, profile picture uploads, and SMTP/email routing settings.
+  2. **Technical Evaluator (`evaluator/`):** Isolated, streamlined queue of assigned applications (with live workload progress bar, status tabs, category filter, column sorting, and search), editorial examination docket with inline PDF preview modal, and two-step **Ready to Evaluate** workflow (`evaluation_view.php` → `evaluate_application.php`) offering three formal determinations (*Recommending Approval*, *Return for Revision*, *Disqualify / Reject* with mandatory RA 8293 legal reference) and post-evaluation read-only lock.
+  3. **Applicant (`applicant/`):** Status-tabbed filings dashboard, dedicated filing guide + 4-step **Submit Application** modal wizard with mandatory `.pdf` upload validation across all steps, inline document preview, revision editing & atomic resubmission, personal analytics tab, one-time first-login profile photo onboarding modal (`Skip for now`), and printable Certificate of Approval (`certificate.php`).
+- **Optimized Submission Pipeline (`v5.3`):**
+  - **Pooled SMTP & Non-Blocking Redirects:** Multi-recipient emails reuse a single authenticated TLS SMTP connection via RFC 5321 `RSET` (`Mailer::beginBatch()` / `endBatch()`) with a per-batch circuit breaker for unreachable hosts, and execute post-redirect via `redirect_and_run()` after releasing the PHP session file lock (`session_write_close()`), so form submissions return immediately instead of waiting on serial SMTP handshakes.
+  - **Atomic Guards & Cleanup:** Conditional `UPDATE ... WHERE status = ?` locks across application assignment, evaluation, final sign-off, and applicant resubmission block duplicate clicks/race conditions; single-query bulk `notify_role()` (`INSERT ... SELECT`), single-query `information_schema` guards, composite DB indexes, duplicate tracking-code retry (`1062`), and orphan PDF file cleanup on transaction rollback keep data consistent.
 - **Accessibility & Dark Mode**
   - Light and warm graphite dark theme toggle persisted via `localStorage`, WAI-ARIA dialogs/alertdialogs with focus trapping and keyboard navigation, skip-to-content links, and WCAG AA/AAA verified contrast tokens (documented in [`DESIGN_SYSTEM.md`](DESIGN_SYSTEM.md)).
 
@@ -57,32 +60,38 @@ Open the **XAMPP Control Panel** and start both **Apache** and **MySQL**.
 
 ---
 
-### 3. Create & Import the Database
+### 3. Create & Import the Clean Database (Admin-Only Seed)
 
-Create a database named `zppsu_ipo` (`utf8mb4_unicode_ci`), then import the base schema **and** the email/OTP migration:
+For a **fresh installation**, import the single all-in-one file **`database/zppsu_ipo_clean.sql`**. It includes all **17 tables**, every migration up to `v5.3`, composite performance indexes, official reference lookups (`roles`, 15 ZPPSU `colleges`, `departments`, 6 `application_types`, default `system_settings`), and **only the primary `admin` account** (all test/evaluator/applicant accounts and sample records are cleaned out).
+
+*(Note: `database/full_schema.sql`, `database/schema.sql`, and `database/zppsu_ipo.sql` are kept identically synced to `database/zppsu_ipo_clean.sql`.)*
 
 #### Option A — phpMyAdmin (Browser)
 1. Visit `http://localhost/phpmyadmin`.
 2. Click **New**, create database **`zppsu_ipo`** with collation `utf8mb4_unicode_ci`.
-3. Select `zppsu_ipo` → **Import** → choose **`database/full_schema.sql`** → click **Import / Go**.
-4. Import **`database/migrations/2026_12_email_and_otp.sql`**.
-5. Import **`database/migrations/2026_12_security_hardening.sql`** *(adds `rate_limits` table for login & API throttling; also auto-created idempotently on first use)*.
-6. Import **`database/migrations/2026_12_avatar_onboarding.sql`** *(adds `users.avatar_prompt_seen` for the one-time first-login profile photo modal; also auto-created idempotently on first login)*.
-7. Import **`database/migrations/2026_12_user_soft_delete.sql`** *(adds `users.deleted_at` and `users.deleted_by` for reversible soft deletion of accounts while preserving IP filings and audit trails; also auto-created idempotently on first use)*.
+3. Select `zppsu_ipo` → **Import** → choose **`database/zppsu_ipo_clean.sql`** → click **Import / Go**.
+4. Done — no extra migration imports are needed for a fresh install.
 
-#### Option B — Command Line (PowerShell / Bash)
+#### Option B — Command Line (PowerShell)
 
 ```powershell
-# Windows XAMPP example (adjust drive letter if installed on C:\)
-& "C:\xampp\mysql\bin\mysql.exe" -u root -e "CREATE DATABASE IF NOT EXISTS zppsu_ipo CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-Get-Content "database\full_schema.sql" -Raw | & "C:\xampp\mysql\bin\mysql.exe" -u root zppsu_ipo
+# Windows XAMPP example (adjust drive letter if installed on D:\)
+Get-Content "database\zppsu_ipo_clean.sql" -Raw | & "C:\xampp\mysql\bin\mysql.exe" -u root
+```
+
+#### Upgrading an Existing Database (Incremental Migrations)
+
+If you are upgrading an older live database **without** wiping existing records, apply only the migrations you haven't run yet (all are idempotent on MariaDB 10.4+):
+
+```powershell
 Get-Content "database\migrations\2026_12_email_and_otp.sql" -Raw | & "C:\xampp\mysql\bin\mysql.exe" -u root zppsu_ipo
 Get-Content "database\migrations\2026_12_security_hardening.sql" -Raw | & "C:\xampp\mysql\bin\mysql.exe" -u root zppsu_ipo
 Get-Content "database\migrations\2026_12_avatar_onboarding.sql" -Raw | & "C:\xampp\mysql\bin\mysql.exe" -u root zppsu_ipo
 Get-Content "database\migrations\2026_12_user_soft_delete.sql" -Raw | & "C:\xampp\mysql\bin\mysql.exe" -u root zppsu_ipo
+Get-Content "database\migrations\2026_12_submission_indexes.sql" -Raw | & "C:\xampp\mysql\bin\mysql.exe" -u root zppsu_ipo
 ```
 
-*(If your local MySQL `root` user has a password, add `-p` to each command. On fresh clones upgrading an older `zppsu_ipo.sql` dump, also verify `announcements` has a `category` column: `ALTER TABLE announcements ADD COLUMN IF NOT EXISTS category VARCHAR(60) NOT NULL DEFAULT 'Official Notice' AFTER title;`.)*
+*(If your local MySQL `root` user has a password, add `-p` to each command.)*
 
 ---
 
@@ -178,17 +187,20 @@ Visit:
 
 ---
 
-## Default Starter Accounts (`full_schema.sql`)
+## Default Administrator Account (`database/zppsu_ipo_clean.sql`)
 
-If you imported `database/full_schema.sql`, three pre-verified starter accounts are created with the password **`password`**:
+The clean database ships with **only the primary Staff / Administrator account** (zero leftover evaluator, applicant, or test accounts):
 
-| Role | Username | Email | Password |
+| Role | Username | Email | Starter Password |
 | :--- | :--- | :--- | :--- |
 | **Staff / Administrator** | `admin` | `admin@zppsu.edu.ph` | `password` |
-| **Technical Evaluator** | `evaluator` | `evaluator@zppsu.edu.ph` | `password` |
-| **Applicant** | `applicant` | `applicant@zppsu.edu.ph` | `password` |
 
-> **Important:** Change all starter passwords immediately after logging in. For emergency password recovery, `database/emergency_reset_admin.php` is locked to **CLI-only** (HTTP requests return `403 Forbidden`):
+After signing in as **`admin`**:
+- Change the starter password right away via **Profile → Security** (or the CLI tool below).
+- Provision **Staff / Administrator** and **Technical Evaluator** accounts (with custom password setup) under **Admin → User Management → `+ New Account`**.
+- **Applicants** self-register at `register.php` via 6-digit email OTP and await admin approval.
+
+> **Emergency CLI Password Recovery:** `database/emergency_reset_admin.php` is locked to **CLI-only** (HTTP requests return `403 Forbidden`):
 > ```powershell
 > php database/emergency_reset_admin.php admin YourNewStrongPassword
 > ```
@@ -232,13 +244,17 @@ zppsu_ipo/
 │   ├── js/                    # main.js, public.js
 │   └── images/                # Official seal, wordmark, campus ICT photo, president banner
 ├── database/
-│   ├── full_schema.sql        # Base tables, starter roles, colleges, & default accounts
-│   ├── migrations/            # 2026_12_email_and_otp.sql (OTP + email audit logs)
+│   ├── zppsu_ipo_clean.sql    # Clean all-in-one 17-table DB (admin account ONLY)
+│   ├── zppsu_ipo.sql          # Synced copy of clean admin-only DB
+│   ├── full_schema.sql        # Synced copy of clean admin-only DB
+│   ├── schema.sql             # Synced copy of clean admin-only DB
+│   ├── migrations/            # Incremental idempotent SQL migrations (email/OTP, rate_limits, avatar, soft-delete, indexes)
 │   └── emergency_reset_admin.php
 └── uploads/
     ├── .htaccess              # Disables script execution inside uploads/
-    ├── documents/             # Runtime applicant PDFs (gitignored)
-    └── announcements/         # Runtime announcement banner uploads (gitignored)
+    ├── documents/             # Runtime applicant PDFs (gitignored, blocked via .htaccess)
+    ├── announcements/         # Runtime announcement banner uploads (gitignored)
+    └── avatars/               # Runtime user profile pictures (gitignored)
 ```
 
 ---
@@ -265,8 +281,8 @@ Built-in backend protections include:
 
 Before deploying publicly:
 - [ ] Set `APP_ENV=production` and a fresh 64-char `OTP_SECRET` in `.env`.
-- [ ] Replace all starter account passwords (`admin`, `evaluator`, `applicant`).
+- [ ] Replace the starter **`admin`** account password immediately after importing `database/zppsu_ipo_clean.sql`.
 - [ ] Delete or move `database/emergency_reset_admin.php` outside the web root.
 - [ ] Keep `MAIL_VERIFY_PEER=true` in `.env`.
-- [ ] Confirm `/.env`, `/database/full_schema.sql`, `/database/emergency_reset_admin.php`, and `/uploads/documents/` return **403 Forbidden**.
+- [ ] Confirm `/.env`, `/database/zppsu_ipo_clean.sql`, `/database/emergency_reset_admin.php`, and `/uploads/documents/` return **403 Forbidden**.
 - [ ] Serve the application over **HTTPS** and update `APP_URL` in `.env`.

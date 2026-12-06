@@ -54,24 +54,31 @@ function email_trigger_enabled(mysqli $conn, string $settingKey): bool
  */
 function email_fetch_user_recipient(mysqli $conn, int $userId, bool $requireOptIn = true): ?array
 {
+    static $cache = [];
     if ($userId <= 0) {
         return null;
     }
-    ensure_email_schema($conn);
-    $stmt = mysqli_prepare(
-        $conn,
-        "SELECT u.user_id, u.email, u.first_name, u.middle_initial, u.last_name,
-                u.status, u.email_notifications, r.role_name
-         FROM users u
-         JOIN roles r ON r.role_id = u.role_id
-         WHERE u.user_id = ?
-         LIMIT 1"
-    );
-    mysqli_stmt_bind_param($stmt, 'i', $userId);
-    mysqli_stmt_execute($stmt);
-    $row = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
-    mysqli_stmt_close($stmt);
+    if (!array_key_exists($userId, $cache)) {
+        ensure_email_schema($conn);
+        $softDel = (function_exists('ensure_user_soft_delete_columns') && ensure_user_soft_delete_columns($conn))
+            ? ' AND u.deleted_at IS NULL'
+            : '';
+        $stmt = mysqli_prepare(
+            $conn,
+            "SELECT u.user_id, u.email, u.first_name, u.middle_initial, u.last_name,
+                    u.status, u.email_notifications, r.role_name
+             FROM users u
+             JOIN roles r ON r.role_id = u.role_id
+             WHERE u.user_id = ?{$softDel}
+             LIMIT 1"
+        );
+        mysqli_stmt_bind_param($stmt, 'i', $userId);
+        mysqli_stmt_execute($stmt);
+        $cache[$userId] = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt)) ?: null;
+        mysqli_stmt_close($stmt);
+    }
 
+    $row = $cache[$userId];
     if (!$row || $row['status'] !== 'active') {
         return null;
     }
@@ -83,10 +90,11 @@ function email_fetch_user_recipient(mysqli $conn, int $userId, bool $requireOptI
         return null;
     }
     return [
-        'user_id' => (int) $row['user_id'],
-        'email'   => $email,
-        'name'    => format_user_row_name($row),
-        'role'    => normalize_role_name($row['role_name']),
+        'user_id'             => (int) $row['user_id'],
+        'email'               => $email,
+        'name'                => format_user_row_name($row),
+        'role'                => normalize_role_name($row['role_name']),
+        'email_notifications' => !isset($row['email_notifications']) || (int) $row['email_notifications'] !== 0,
     ];
 }
 
@@ -331,6 +339,7 @@ function dispatch_application_submitted_emails(mysqli $conn, int $applicationId,
         return $summary;
     }
 
+    Mailer::beginBatch();
     try {
         $app = email_load_application_context($conn, $applicationId);
         if (!$app) {
@@ -409,6 +418,8 @@ function dispatch_application_submitted_emails(mysqli $conn, int $applicationId,
     } catch (Throwable $e) {
         error_log('[ZPPSU-IPO Email] dispatch_application_submitted_emails error: ' . $e->getMessage());
         $summary['failed']++;
+    } finally {
+        Mailer::endBatch();
     }
     return $summary;
 }
@@ -430,16 +441,17 @@ function dispatch_application_assigned_email(
         return $summary;
     }
 
+    Mailer::beginBatch();
     try {
         $app = email_load_application_context($conn, $applicationId);
         if (!$app) {
             return $summary;
         }
         $evalInfo = email_fetch_user_recipient($conn, $evaluatorId, false);
-        $evalOptIn = email_fetch_user_recipient($conn, $evaluatorId, true);
         if (!$evalInfo) {
             return $summary;
         }
+        $evalOptIn = !empty($evalInfo['email_notifications']) ? $evalInfo : null;
 
         $brand = email_get_brand($conn);
         $assignedBy = email_actor_display_name($conn, $actorUserId, 'IPO Administrator');
@@ -522,6 +534,8 @@ function dispatch_application_assigned_email(
     } catch (Throwable $e) {
         error_log('[ZPPSU-IPO Email] dispatch_application_assigned_email error: ' . $e->getMessage());
         $summary['failed']++;
+    } finally {
+        Mailer::endBatch();
     }
     return $summary;
 }
@@ -628,6 +642,7 @@ function dispatch_application_status_changed_emails(
         return $summary;
     }
 
+    Mailer::beginBatch();
     try {
         $app = email_load_application_context($conn, $applicationId);
         if (!$app) {
@@ -797,6 +812,8 @@ function dispatch_application_status_changed_emails(
     } catch (Throwable $e) {
         error_log('[ZPPSU-IPO Email] dispatch_application_status_changed_emails error: ' . $e->getMessage());
         $summary['failed']++;
+    } finally {
+        Mailer::endBatch();
     }
 
     return $summary;

@@ -674,9 +674,7 @@ $authVer  = @filemtime(__DIR__ . '/assets/css/auth.css') ?: time();
             </div>
         </div>
 
-        <p class="reg-gov-footnote">
-            Email ownership is confirmed via 6-digit OTP during Step 1. Sign-in unlocks after ZPPSU-IPO Administrator approval.
-        </p>
+       
     </main>
 
     <footer class="reg-gov-footer">

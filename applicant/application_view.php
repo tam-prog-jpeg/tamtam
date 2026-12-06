@@ -34,26 +34,23 @@ mysqli_stmt_close($stmt);
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf($_POST['csrf_token'] ?? '');
 
-    $own = mysqli_prepare($conn, "SELECT application_id FROM applications WHERE application_id = ? AND applicant_id = ?");
+    // Single combined ownership + status lookup (avoids duplicate SELECT per action)
+    $own = mysqli_prepare($conn, "SELECT application_id, status, tracking_code FROM applications WHERE application_id = ? AND applicant_id = ? LIMIT 1");
     mysqli_stmt_bind_param($own, 'ii', $applicationId, $applicantId);
     mysqli_stmt_execute($own);
-    $owns = mysqli_num_rows(mysqli_stmt_get_result($own)) > 0;
+    $ownedRow = mysqli_fetch_assoc(mysqli_stmt_get_result($own));
     mysqli_stmt_close($own);
 
-    if (!$owns) {
+    if (!$ownedRow) {
         set_flash('error', 'You do not have access to that application.');
         redirect('applicant/my_applications.php');
     }
 
-    $postAction = $_POST['action'] ?? 'upload';
+    $currentStatus = (string) ($ownedRow['status'] ?? '');
+    $actorUid      = (int) $_SESSION['user_id'];
+    $postAction    = $_POST['action'] ?? 'upload';
 
     if ($postAction === 'edit_details') {
-        $current = mysqli_prepare($conn, "SELECT status FROM applications WHERE application_id = ?");
-        mysqli_stmt_bind_param($current, 'i', $applicationId);
-        mysqli_stmt_execute($current);
-        $currentStatus = mysqli_fetch_assoc(mysqli_stmt_get_result($current))['status'] ?? null;
-        mysqli_stmt_close($current);
-
         if ($currentStatus !== 'returned') {
             set_flash('error', 'This application can only be edited while it is "Needs Revision".');
             redirect('applicant/application_view.php?id=' . $applicationId);
@@ -62,63 +59,57 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $newTitle = sanitize_input($_POST['title'] ?? '');
         $newDescription = sanitize_input($_POST['description'] ?? '');
 
-        if ($newTitle === '') {
-            set_flash('error', 'Title cannot be empty.');
+        if ($newTitle === '' || mb_strlen($newTitle) < 5) {
+            set_flash('error', 'Title must be at least 5 characters long.');
+            redirect('applicant/application_view.php?id=' . $applicationId);
+        }
+        if (mb_strlen($newTitle) > 255) {
+            set_flash('error', 'Title is too long (max 255 characters).');
             redirect('applicant/application_view.php?id=' . $applicationId);
         }
 
-        $upd = mysqli_prepare($conn, "UPDATE applications SET title = ?, description = ? WHERE application_id = ?");
-        mysqli_stmt_bind_param($upd, 'ssi', $newTitle, $newDescription, $applicationId);
+        $upd = mysqli_prepare($conn, "UPDATE applications SET title = ?, description = ? WHERE application_id = ? AND applicant_id = ? AND status = 'returned'");
+        mysqli_stmt_bind_param($upd, 'ssii', $newTitle, $newDescription, $applicationId, $applicantId);
         mysqli_stmt_execute($upd);
         mysqli_stmt_close($upd);
 
-        log_audit($conn, $_SESSION['user_id'], 'edit_application', "Applicant edited application #$applicationId while revising");
+        log_audit($conn, $actorUid, 'edit_application', "Applicant edited application #{$applicationId} while revising");
         set_flash('success', 'Application details updated. You can now upload/replace PDF documents and resubmit when ready.');
         redirect('applicant/application_view.php?id=' . $applicationId);
     }
 
     if ($postAction === 'delete_document') {
-        $current = mysqli_prepare($conn, "SELECT status FROM applications WHERE application_id = ?");
-        mysqli_stmt_bind_param($current, 'i', $applicationId);
-        mysqli_stmt_execute($current);
-        $currentStatus = mysqli_fetch_assoc(mysqli_stmt_get_result($current))['status'] ?? null;
-        mysqli_stmt_close($current);
-
         if ($currentStatus !== 'returned') {
             set_flash('error', 'Documents can only be removed while the application is "Needs Revision".');
             redirect('applicant/application_view.php?id=' . $applicationId);
         }
 
         $docId = (int) ($_POST['document_id'] ?? 0);
-        $docStmt = mysqli_prepare($conn, "SELECT file_path FROM documents WHERE document_id = ? AND application_id = ?");
+        $docStmt = mysqli_prepare($conn, "SELECT file_path FROM documents WHERE document_id = ? AND application_id = ? LIMIT 1");
         mysqli_stmt_bind_param($docStmt, 'ii', $docId, $applicationId);
         mysqli_stmt_execute($docStmt);
         $doc = mysqli_fetch_assoc(mysqli_stmt_get_result($docStmt));
         mysqli_stmt_close($docStmt);
 
         if ($doc) {
-            $fullPath = __DIR__ . '/../' . $doc['file_path'];
-            if (is_file($fullPath)) { @unlink($fullPath); }
-
-            $del = mysqli_prepare($conn, "DELETE FROM documents WHERE document_id = ? AND application_id = ?");
+            $del = mysqli_prepare($conn, "DELETE FROM documents WHERE document_id = ? AND application_id = ? LIMIT 1");
             mysqli_stmt_bind_param($del, 'ii', $docId, $applicationId);
             mysqli_stmt_execute($del);
+            $deleted = mysqli_stmt_affected_rows($del);
             mysqli_stmt_close($del);
 
-            log_audit($conn, $_SESSION['user_id'], 'delete_document', "Applicant removed a document from application #$applicationId while revising");
-            set_flash('success', 'Document removed.');
+            if ($deleted === 1) {
+                $fullPath = __DIR__ . '/../' . $doc['file_path'];
+                if (is_file($fullPath)) { @unlink($fullPath); }
+                log_audit($conn, $actorUid, 'delete_document', "Applicant removed document #{$docId} from application #{$applicationId} while revising");
+                set_flash('success', 'Document removed.');
+            }
         }
         redirect('applicant/application_view.php?id=' . $applicationId);
     }
 
     if ($postAction === 'resubmit') {
-        $current = mysqli_prepare($conn, "SELECT status FROM applications WHERE application_id = ?");
-        mysqli_stmt_bind_param($current, 'i', $applicationId);
-        mysqli_stmt_execute($current);
-        $currentRow = mysqli_fetch_assoc(mysqli_stmt_get_result($current));
-        mysqli_stmt_close($current);
-
-        if (!$currentRow || $currentRow['status'] !== 'returned') {
+        if ($currentStatus !== 'returned') {
             set_flash('error', 'Only applications marked "Needs Revision" can be resubmitted.');
             redirect('applicant/application_view.php?id=' . $applicationId);
         }
@@ -127,12 +118,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $historyId = 0;
         mysqli_begin_transaction($conn);
         try {
-            $upd = mysqli_prepare($conn, "UPDATE applications SET status = 'pending' WHERE application_id = ?");
-            mysqli_stmt_bind_param($upd, 'i', $applicationId);
+            // Atomic conditional guard prevents duplicate resubmissions on double-click
+            $upd = mysqli_prepare($conn, "UPDATE applications SET status = 'pending' WHERE application_id = ? AND applicant_id = ? AND status = 'returned'");
+            mysqli_stmt_bind_param($upd, 'ii', $applicationId, $applicantId);
             mysqli_stmt_execute($upd);
+            $affected = mysqli_stmt_affected_rows($upd);
             mysqli_stmt_close($upd);
 
-            $historyId = record_status_history($conn, $applicationId, 'returned', 'pending', $resubmitRemark, (int) $_SESSION['user_id']);
+            if ($affected !== 1) {
+                mysqli_rollback($conn);
+                set_flash('info', 'This application has already been resubmitted.');
+                redirect('applicant/application_view.php?id=' . $applicationId);
+            }
+
+            $historyId = record_status_history($conn, $applicationId, 'returned', 'pending', $resubmitRemark, $actorUid);
             mysqli_commit($conn);
         } catch (Throwable $e) {
             mysqli_rollback($conn);
@@ -141,49 +140,100 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect('applicant/application_view.php?id=' . $applicationId);
         }
 
+        $tCode = (string) ($ownedRow['tracking_code'] ?? ('#' . $applicationId));
         notify_role(
             $conn,
             ROLE_ADMIN,
-            'Application Resubmitted',
-            'An applicant resubmitted a revised application for re-verification.',
+            "Application Resubmitted ({$tCode})",
+            "An applicant resubmitted revised application {$tCode} for re-verification.",
             'admin/application_view.php?id=' . $applicationId
         );
-
-        dispatch_application_status_changed_emails($conn, $applicationId, 'returned', 'pending', $resubmitRemark, (int) $_SESSION['user_id'], $historyId);
-
-        log_audit($conn, $_SESSION['user_id'], 'resubmit_application', "Application #$applicationId resubmitted after revision (returned -> pending)");
+        log_audit($conn, $actorUid, 'resubmit_application', "Application #{$applicationId} ({$tCode}) resubmitted after revision (returned -> pending)");
         set_flash('success', 'Your application has been resubmitted for review.');
-        redirect('applicant/application_view.php?id=' . $applicationId);
+
+        redirect_and_run('applicant/application_view.php?id=' . $applicationId, static function () use ($conn, $applicationId, $resubmitRemark, $actorUid, $historyId): void {
+            dispatch_application_status_changed_emails($conn, $applicationId, 'returned', 'pending', $resubmitRemark, $actorUid, $historyId);
+        });
     }
 
     if ($postAction === 'upload' && !empty($_FILES['documents']['name'][0])) {
+        if (in_array($currentStatus, ['approved', 'rejected'], true)) {
+            set_flash('error', 'Documents cannot be uploaded to a finalized application.');
+            redirect('applicant/application_view.php?id=' . $applicationId);
+        }
+
         $uploadConfig = get_upload_config($conn);
-        $anyUploaded = false;
+        $validBatch = [];
+        $uploadErrs = [];
         foreach ($_FILES['documents']['name'] as $i => $name) {
             if ($_FILES['documents']['error'][$i] === UPLOAD_ERR_NO_FILE) continue;
             $file = [
-                'name' => $name, 'type' => $_FILES['documents']['type'][$i],
+                'name'     => $name,
+                'type'     => $_FILES['documents']['type'][$i],
                 'tmp_name' => $_FILES['documents']['tmp_name'][$i],
-                'error' => $_FILES['documents']['error'][$i], 'size' => $_FILES['documents']['size'][$i],
+                'error'    => $_FILES['documents']['error'][$i],
+                'size'     => $_FILES['documents']['size'][$i],
             ];
             $check = validate_upload($file, $uploadConfig['allowed_types'], $uploadConfig['max_mb']);
             if ($check['ok']) {
-                $stored = store_upload($file, $check['ext'], 'documents');
-                if ($stored) {
-                    $version = next_document_version($conn, $applicationId, $name);
-                    $docIns = mysqli_prepare($conn, "INSERT INTO documents (application_id, uploaded_by, file_name, stored_name, file_path, file_type, file_size, version) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-                    mysqli_stmt_bind_param($docIns, 'iisssssi', $applicationId, $_SESSION['user_id'], $file['name'], $stored['stored_name'], $stored['file_path'], $check['ext'], $file['size'], $version);
-                    mysqli_stmt_execute($docIns);
-                    mysqli_stmt_close($docIns);
-                    $anyUploaded = true;
-                }
+                $validBatch[] = ['file' => $file, 'ext' => $check['ext']];
             } else {
-                set_flash('error', $file['name'] . ': ' . $check['error']);
+                $uploadErrs[] = $file['name'] . ': ' . $check['error'];
             }
         }
-        if ($anyUploaded) {
-            log_audit($conn, $_SESSION['user_id'], 'upload_document', "Applicant uploaded additional document(s) to application #$applicationId");
-            set_flash('success', 'Document(s) uploaded successfully.');
+
+        if (!empty($validBatch)) {
+            $storedDiskPaths = [];
+            mysqli_begin_transaction($conn);
+            try {
+                // Pre-fetch existing max version per filename in 1 query
+                $verMap = [];
+                $vStmt = mysqli_prepare($conn, "SELECT file_name, MAX(version) AS max_v FROM documents WHERE application_id = ? GROUP BY file_name");
+                mysqli_stmt_bind_param($vStmt, 'i', $applicationId);
+                mysqli_stmt_execute($vStmt);
+                $vRes = mysqli_stmt_get_result($vStmt);
+                while ($vr = mysqli_fetch_assoc($vRes)) {
+                    $verMap[$vr['file_name']] = (int) $vr['max_v'];
+                }
+                mysqli_stmt_close($vStmt);
+
+                $docIns = mysqli_prepare($conn, "INSERT INTO documents (application_id, uploaded_by, file_name, stored_name, file_path, file_type, file_size, version) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+                try {
+                    foreach ($validBatch as $item) {
+                        $stored = store_upload($item['file'], $item['ext'], 'documents');
+                        if (!$stored) {
+                            throw new RuntimeException('Could not save ' . $item['file']['name']);
+                        }
+                        $storedDiskPaths[] = __DIR__ . '/../' . $stored['file_path'];
+                        $fn = (string) $item['file']['name'];
+                        $verMap[$fn] = ($verMap[$fn] ?? 0) + 1;
+                        $ver = $verMap[$fn];
+                        $fsz = (int) $item['file']['size'];
+                        mysqli_stmt_bind_param($docIns, 'iissssii', $applicationId, $actorUid, $fn, $stored['stored_name'], $stored['file_path'], $item['ext'], $fsz, $ver);
+                        mysqli_stmt_execute($docIns);
+                    }
+                } finally {
+                    mysqli_stmt_close($docIns);
+                }
+
+                mysqli_commit($conn);
+                $cnt = count($validBatch);
+                log_audit($conn, $actorUid, 'upload_document', "Applicant uploaded {$cnt} document(s) to application #{$applicationId}");
+                if (!empty($uploadErrs)) {
+                    set_flash('warning', "{$cnt} PDF document(s) uploaded. Skipped: " . implode(' ', $uploadErrs));
+                } else {
+                    set_flash('success', $cnt === 1 ? 'Document uploaded successfully.' : "{$cnt} documents uploaded successfully.");
+                }
+            } catch (Throwable $e) {
+                mysqli_rollback($conn);
+                foreach ($storedDiskPaths as $orphan) {
+                    if (is_file($orphan)) { @unlink($orphan); }
+                }
+                error_log('[ZPPSU-IPO] Document upload failed: ' . $e->getMessage());
+                set_flash('error', 'Failed to save uploaded document(s). Please try again.');
+            }
+        } elseif (!empty($uploadErrs)) {
+            set_flash('error', implode(' ', $uploadErrs));
         }
     }
     redirect('applicant/application_view.php?id=' . $applicationId);

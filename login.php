@@ -202,11 +202,6 @@ $authVer  = @filemtime(__DIR__ . '/assets/css/auth.css') ?: time();
                         New registrations require email OTP verification and ZPPSU-IPO Administrator approval before signing in.
                     </p>
                 </div>
-
-                <p class="auth-roles-note">
-                    Authorized gateway for <strong>Applicants</strong> (Students, Faculty &amp; Staff),
-                    <strong>Technical Evaluators</strong>, and <strong>Staff / Administrators</strong>.
-                </p>
             </main>
 
             <footer class="auth-split-foot">

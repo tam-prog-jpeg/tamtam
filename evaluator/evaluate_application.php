@@ -191,12 +191,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 );
             }
 
-            // Post-commit email notifications (applicant + relevant admin / handling staff)
-            dispatch_application_status_changed_emails($conn, $applicationId, $prevStatus, $newStatus, $historyRemark, $uid, $historyId);
-
             log_audit($conn, $uid, 'evaluate_application', "Application #{$applicationId} ({$code}) evaluated: {$decisionInput} ({$prevStatus} -> {$newStatus}); docket locked read-only");
             set_flash('success', "Formal technical evaluation recorded for {$code}. This docket is now locked in read-only mode.");
-            redirect('evaluator/evaluation_view.php?id=' . $applicationId);
+
+            // Instant redirect; pooled status emails send asynchronously after flushing the response
+            redirect_and_run('evaluator/evaluation_view.php?id=' . $applicationId, static function () use ($conn, $applicationId, $prevStatus, $newStatus, $historyRemark, $uid, $historyId): void {
+                dispatch_application_status_changed_emails($conn, $applicationId, $prevStatus, $newStatus, $historyRemark, $uid, $historyId);
+            });
         }
     }
 }

@@ -176,18 +176,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'applicant/application_view.php?id=' . $applicationId
             );
 
-            // Dedicated branded emails to BOTH Evaluator and Applicant (post-commit, non-blocking)
-            $assignKey = $historyId > 0 ? ('h' . $historyId) : date('YmdHis');
-            $mailSummary = dispatch_application_assigned_email(
-                $conn,
-                $applicationId,
-                $selectedEvalId,
-                $staffSelfId,
-                $assignKey,
-                $finalRemark,
-                true
-            );
-
             log_audit(
                 $conn,
                 $staffSelfId,
@@ -195,19 +183,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 "Assigned application #{$applicationId} ({$code}) to evaluator #{$selectedEvalId} ({$evalFormatted}); status {$prevStatus} -> under_review; dossier locked read-only"
             );
 
-            $mailNote = '';
-            if (($mailSummary['sent'] ?? 0) >= 2) {
-                $mailNote = ' Email notifications were sent to both the evaluator and applicant.';
-            } elseif (($mailSummary['sent'] ?? 0) === 1) {
-                $mailNote = ' 1 email notification was sent (check Email Logs in Settings for details).';
-            } elseif (($mailSummary['failed'] ?? 0) > 0) {
-                $mailNote = ' Assignment saved, but email delivery failed (see Settings → Email Logs).';
-            } else {
-                $mailNote = ' In-app notifications created (outbound SMTP disabled or skipped).';
-            }
+            $assignKey = $historyId > 0 ? ('h' . $historyId) : date('YmdHis');
+            $smtpReady = email_trigger_enabled($conn, 'email_notify_on_assign') && !empty(Mailer::getPublicStatus($conn)['ready']);
+            $mailNote = $smtpReady
+                ? ' Email notifications are being dispatched to both the evaluator and applicant (see Settings → Email Logs).'
+                : ' In-app notifications created (outbound SMTP disabled or not configured).';
 
             set_flash('success', "Assigned {$evalFormatted} to {$code}. This dossier is now read-only while under technical review.{$mailNote}");
-            redirect('admin/application_view.php?id=' . $applicationId);
+
+            // Instant redirect; pooled emails send asynchronously after flushing the response
+            redirect_and_run('admin/application_view.php?id=' . $applicationId, static function () use ($conn, $applicationId, $selectedEvalId, $staffSelfId, $assignKey, $finalRemark): void {
+                dispatch_application_assigned_email(
+                    $conn,
+                    $applicationId,
+                    $selectedEvalId,
+                    $staffSelfId,
+                    $assignKey,
+                    $finalRemark,
+                    true
+                );
+            });
         }
     }
 }

@@ -84,7 +84,65 @@ function get_flash()
 
 function redirect($path)
 {
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        @session_write_close();
+    }
     header('Location: ' . BASE_URL . ltrim($path, '/'));
+    exit;
+}
+
+/**
+ * Send an HTTP 302 redirect immediately after releasing the session file lock,
+ * then execute optional non-critical post-commit work (such as outbound SMTP
+ * emails) without blocking the user's browser navigation.
+ *
+ * IMPORTANT: Call `set_flash()` and finish all `$_SESSION` writes BEFORE this.
+ */
+function redirect_and_run($path, ?callable $afterResponse = null)
+{
+    $url = BASE_URL . ltrim((string) $path, '/');
+
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        @session_write_close();
+    }
+
+    if ($afterResponse === null) {
+        if (!headers_sent()) {
+            header('Location: ' . $url, true, 302);
+        }
+        exit;
+    }
+
+    $isWebSapi = !in_array(PHP_SAPI, ['cli', 'phpdbg'], true);
+    if ($isWebSapi) {
+        if (function_exists('ignore_user_abort')) {
+            @ignore_user_abort(true);
+        }
+        @set_time_limit(60);
+
+        if (!headers_sent()) {
+            while (ob_get_level() > 0) {
+                @ob_end_clean();
+            }
+            header('Location: ' . $url, true, 302);
+            header('Content-Length: 0');
+            header('Connection: close');
+        }
+
+        if (function_exists('fastcgi_finish_request')) {
+            @fastcgi_finish_request();
+        } else {
+            @flush();
+        }
+    } elseif (!headers_sent()) {
+        header('Location: ' . $url, true, 302);
+    }
+
+    try {
+        $afterResponse();
+    } catch (Throwable $e) {
+        error_log('[ZPPSU-IPO] Post-redirect task error: ' . $e->getMessage());
+    }
     exit;
 }
 
@@ -122,14 +180,18 @@ function notify_role($conn, $roleName, $title, $message, $link = null)
         return;
     }
     $softDelClause = ensure_user_soft_delete_columns($conn) ? ' AND deleted_at IS NULL' : '';
-    $stmt = mysqli_prepare($conn, "SELECT user_id FROM users WHERE role_id = ? AND status = 'active'{$softDelClause}");
-    mysqli_stmt_bind_param($stmt, 'i', $roleId);
-    mysqli_stmt_execute($stmt);
-    $res = mysqli_stmt_get_result($stmt);
-    while ($row = mysqli_fetch_assoc($res)) {
-        create_notification($conn, (int) $row['user_id'], $title, $message, $link);
+    $stmt = mysqli_prepare(
+        $conn,
+        "INSERT INTO notifications (user_id, title, message, link)
+         SELECT user_id, ?, ?, ?
+         FROM users
+         WHERE role_id = ? AND status = 'active'{$softDelClause}"
+    );
+    if ($stmt) {
+        mysqli_stmt_bind_param($stmt, 'sssi', $title, $message, $link, $roleId);
+        mysqli_stmt_execute($stmt);
+        mysqli_stmt_close($stmt);
     }
-    mysqli_stmt_close($stmt);
 }
 
 // ===========================================================
@@ -287,9 +349,9 @@ function get_upload_config($conn)
 
     $maxMb = 10;
     if ($conn) {
-        $res = @mysqli_query($conn, "SELECT setting_value FROM system_settings WHERE setting_key = 'max_upload_mb' LIMIT 1");
-        if ($res && ($row = mysqli_fetch_assoc($res)) && is_numeric($row['setting_value'])) {
-            $maxMb = max(1, min(100, (int) $row['setting_value']));
+        $settings = get_system_settings_map($conn);
+        if (isset($settings['max_upload_mb']) && is_numeric($settings['max_upload_mb'])) {
+            $maxMb = max(1, min(100, (int) $settings['max_upload_mb']));
         }
     }
 
@@ -345,6 +407,33 @@ function ensure_email_schema($conn): void
     static $done = false;
     if ($done || !$conn) {
         return;
+    }
+
+    // Fast single-query metadata check avoids 5 DDL round-trips on migrated databases
+    $metaRes = @mysqli_query($conn, "
+        SELECT
+            (SELECT COUNT(*) FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'application_status_history' AND COLUMN_NAME = 'previous_status') AS has_prev,
+            (SELECT COUNT(*) FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'email_verified_at') AS has_evat,
+            (SELECT COUNT(*) FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'email_notifications') AS has_enotif,
+            (SELECT COUNT(*) FROM information_schema.TABLES
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'email_verifications') AS has_evtbl,
+            (SELECT COUNT(*) FROM information_schema.TABLES
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'email_logs') AS has_eltbl
+    ");
+    if ($metaRes && ($meta = mysqli_fetch_assoc($metaRes))) {
+        if (
+            (int) $meta['has_prev'] > 0
+            && (int) $meta['has_evat'] > 0
+            && (int) $meta['has_enotif'] > 0
+            && (int) $meta['has_evtbl'] > 0
+            && (int) $meta['has_eltbl'] > 0
+        ) {
+            $done = true;
+            return;
+        }
     }
 
     $chkPrev = @mysqli_query($conn, "SHOW COLUMNS FROM application_status_history LIKE 'previous_status'");
@@ -846,6 +935,20 @@ function ensure_application_schema($conn)
         return;
     }
 
+    // Fast single-query check skips DDL on already-migrated databases
+    $metaRes = @mysqli_query($conn, "
+        SELECT
+            (SELECT COUNT(*) FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'applications' AND COLUMN_NAME IN ('custom_category','co_authors')) AS col_cnt,
+            (SELECT COUNT(*) FROM application_types WHERE type_name = 'Others') AS has_others
+    ");
+    if ($metaRes && ($meta = mysqli_fetch_assoc($metaRes))) {
+        if ((int) $meta['col_cnt'] === 2 && (int) $meta['has_others'] > 0) {
+            $ensured = true;
+            return;
+        }
+    }
+
     $checkCol = @mysqli_query($conn, "SHOW COLUMNS FROM applications LIKE 'custom_category'");
     if ($checkCol && mysqli_num_rows($checkCol) === 0) {
         @mysqli_query($conn, "ALTER TABLE applications ADD COLUMN custom_category VARCHAR(150) DEFAULT NULL AFTER type_id");
@@ -885,12 +988,15 @@ function get_application_category_label($row)
 function generate_tracking_code($conn, $year = null)
 {
     $yr = $year ? preg_replace('/[^0-9]/', '', (string) $year) : date('Y');
+    $likePrefix = $yr . '-%';
+    // LIKE prefix uses the UNIQUE B-tree index on tracking_code before REGEXP filtering
     $sql = "SELECT MAX(CAST(SUBSTRING_INDEX(tracking_code, '-', -1) AS UNSIGNED)) AS max_seq
             FROM applications
-            WHERE tracking_code REGEXP CONCAT('^', ?, '-[0-9]+$')
+            WHERE tracking_code LIKE ?
+              AND tracking_code REGEXP CONCAT('^', ?, '-[0-9]+$')
             FOR UPDATE";
     $stmt = mysqli_prepare($conn, $sql);
-    mysqli_stmt_bind_param($stmt, 's', $yr);
+    mysqli_stmt_bind_param($stmt, 'ss', $likePrefix, $yr);
     mysqli_stmt_execute($stmt);
     $row = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
     mysqli_stmt_close($stmt);

@@ -124,11 +124,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         mysqli_begin_transaction($conn);
         try {
-            // Preserve prior assigned_staff_id when another admin takes final action so handling staff gets notified
-            $stmt = mysqli_prepare($conn, "UPDATE applications SET status = ?, assigned_staff_id = COALESCE(assigned_staff_id, ?) WHERE application_id = ?");
-            mysqli_stmt_bind_param($stmt, 'sii', $newStatus, $uid, $applicationId);
+            // Atomic conditional update prevents concurrent duplicate status transitions & emails
+            $assignGuard = ($action === 'update_status') ? ' AND assigned_evaluator_id IS NULL' : '';
+            $stmt = mysqli_prepare($conn, "UPDATE applications SET status = ?, assigned_staff_id = COALESCE(assigned_staff_id, ?) WHERE application_id = ? AND status = ?{$assignGuard}");
+            mysqli_stmt_bind_param($stmt, 'siis', $newStatus, $uid, $applicationId, $prevStatus);
             mysqli_stmt_execute($stmt);
+            $affected = mysqli_stmt_affected_rows($stmt);
             mysqli_stmt_close($stmt);
+
+            if ($affected !== 1) {
+                mysqli_rollback($conn);
+                set_flash('info', 'This application status was already updated by another session. No duplicate notification was sent.');
+                redirect('admin/application_view.php?id=' . $applicationId);
+            }
 
             $historyId = record_status_history($conn, $applicationId, $prevStatus, $newStatus, $remarks, $uid);
 
@@ -140,13 +148,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $notifBody = 'Status changed to ' . status_label($newStatus) . ($remarks !== '' ? ': ' . $remarks : '.');
             create_notification($conn, $applicantUserId, $notifTitle, $notifBody, 'applicant/application_view.php?id=' . $applicationId);
 
-            // Post-commit email notifications (applicant + relevant assigned staff/admin inbox)
-            dispatch_application_status_changed_emails($conn, $applicationId, $prevStatus, $newStatus, $remarks, $uid, $historyId);
-
             log_audit($conn, $uid, 'update_status', "Application #{$applicationId} ({$code}) {$prevStatus} -> {$newStatus}");
             set_flash('success', $newStatus === 'approved'
                 ? "Application {$code} granted final approval and locked as read-only."
                 : 'Status updated to ' . status_label($newStatus) . '.');
+
+            // Instant redirect; pooled status emails send asynchronously after flushing the response
+            redirect_and_run('admin/application_view.php?id=' . $applicationId, static function () use ($conn, $applicationId, $prevStatus, $newStatus, $remarks, $uid, $historyId): void {
+                dispatch_application_status_changed_emails($conn, $applicationId, $prevStatus, $newStatus, $remarks, $uid, $historyId);
+            });
         } catch (Throwable $e) {
             mysqli_rollback($conn);
             error_log('Status update failed: ' . $e->getMessage());

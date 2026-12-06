@@ -1,4 +1,4 @@
-# ZPPSU-IPO Management Portal — Design System (`v5.2`)
+# ZPPSU-IPO Management Portal — Design System (`v5.3`)
 
 - **Surface Profile (Step 1):** Multi-surface institutional system:
   - **Public Website (`v4.0`–`v4.2`):** Hybrid **Public Institutional Landing (`§B1`)** + **Editorial Gazette / Docs Archive (`§B6`)** (`index.php`, `about.php`, `services.php`, `announcements.php`, `announcement.php`, styled exclusively via `assets/css/public.css` + `assets/js/public.js`).
@@ -281,3 +281,10 @@ All charts adapt dynamically via `zppsu:themechange` and refine point-style lege
   - Non-text bar fills (vs `#E6E8E4` light / `#2B312D` dark, all `≥ 3.0:1`): Light **5.67:1** / **4.31:1** / **5.06:1** / **7.30:1**; Dark **4.71:1** / **5.52:1** / **5.51:1** / **4.49:1**.
 - **Adversarial Review Note (`v5.2` — `ui-ux-kit` §4.5):**
   - *Caught & fixed before sign-off:* aligned Step 3 strength bar fill width with its label for 8–9 character passwords meeting all 4 character classes (`level=3` / `75%` `Good` until `≥ 10` chars triggers `level=4` / `100%` `Strong`), and cleared password values + reset visibility & step state automatically via `MutationObserver` whenever `#addUserModal` closes. Live visual rendering remains unverified via Chrome DevTools (`DevToolsActivePort ENOENT`).
+
+---
+
+## 10. Evaluator Dashboard Streamlining & Submission Optimizations (`v5.3`)
+
+- **Evaluator Dashboard (`evaluator/dashboard.php`):** Removed the **Up Next in Queue** (`.dash-spotlight`) banner card and its SQL query so evaluators transition directly from the KPI strip and workload bar into the filterable/sortable applications table; consolidated 5 redundant `COUNT(*)` queries into 2 aggregate queries.
+- **Submission Responsiveness (All Roles):** Added `redirect_and_run()` (releases session lock before sending `302`, flushes response headers immediately, and runs post-commit email dispatch), RFC 5321 `RSET` SMTP connection pooling (`Mailer::beginBatch()` / `endBatch()`) with a per-batch transport/auth circuit breaker, single-query bulk `notify_role()`, single-query `information_schema` schema checks, atomic conditional `UPDATE` locks on resubmission and final status changes, duplicate tracking-code `1062` retry with indexed `LIKE` prefix lookups, orphan PDF cleanup on transaction rollback, and composite B-tree indexes (`2026_12_submission_indexes.sql`).
