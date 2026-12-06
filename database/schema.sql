@@ -90,7 +90,8 @@ CREATE TABLE `users` (
     `recovery_email` VARCHAR(150) DEFAULT NULL,
     `status`         ENUM('active','inactive','suspended') NOT NULL DEFAULT 'active',
     `is_verified`    TINYINT(1)   NOT NULL DEFAULT 1,
-    `avatar`         VARCHAR(255) DEFAULT NULL,
+    `avatar`             VARCHAR(255) DEFAULT NULL,
+    `avatar_prompt_seen` TINYINT(1) NOT NULL DEFAULT 0,
     `created_at`     TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     `updated_at`     TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT `fk_users_role` FOREIGN KEY (`role_id`)

@@ -68,7 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'toggl
 }
 
 $stmt = mysqli_prepare($conn, "
-    SELECT ap.*, u.first_name, u.middle_initial, u.last_name, u.email, u.contact_number, u.status, u.is_verified, u.username, u.created_at,
+    SELECT ap.*, u.first_name, u.middle_initial, u.last_name, u.email, u.contact_number, u.status, u.is_verified, u.avatar, u.username, u.created_at,
            c.college_name, d.department_name
     FROM applicants ap
     JOIN users u ON u.user_id = ap.user_id
@@ -156,9 +156,10 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
         </div>
         <div class="card-body" style="padding:20px;">
+            <?php $apHasAvatar = user_avatar_url($applicant['avatar'] ?? null) !== null; ?>
             <div style="display:flex;align-items:center;gap:14px;padding-bottom:16px;margin-bottom:14px;border-bottom:1px solid var(--color-border-subtle);">
-                <div style="width:48px;height:48px;border-radius:50%;background:var(--color-primary-50);color:var(--color-primary-600);font-weight:700;font-size:16px;display:flex;align-items:center;justify-content:center;border:1px solid var(--color-primary-100);flex-shrink:0;">
-                    <?= $initials ?>
+                <div class="table-avatar-circle is-lg<?= $apHasAvatar ? ' has-avatar-img' : '' ?>">
+                    <?= render_avatar_inner($applicant['avatar'] ?? null, $initials, 56, $apHasAvatar ? format_user_row_name($applicant) : '') ?>
                 </div>
                 <div style="min-width:0;">
                     <div style="font-weight:700;font-family:var(--font-mono);font-size:13.5px;color:var(--color-text);word-break:break-word;"><?= clean(format_user_row_name($applicant)) ?></div>

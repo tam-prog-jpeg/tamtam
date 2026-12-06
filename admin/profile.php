@@ -2,10 +2,11 @@
 /**
  * admin/profile.php
  * -----------------------------------------------------------------
- * Administrator's own account settings: name/contact/recovery email,
- * and change password (current password required). The recovery
- * email is a separate address used only for account recovery — it
- * is NOT the login email.
+ * Staff / Administrator Account Settings (v5.1 Master-Detail UI):
+ * Adapted from Linear / GitHub settings structure — sticky identity
+ * rail & vertical nav paired with hairline-divided setting sections.
+ * Preserves profile photo, name/contact/recovery email, email
+ * notification switch, and password update with live strength meter.
  * -----------------------------------------------------------------
  */
 require_once __DIR__ . '/../database.php';
@@ -17,7 +18,6 @@ $pageTitle   = 'My Profile';
 $currentPage = 'profile';
 $errors = [];
 
-// ---- Active tab selection ----
 $activeTab = sanitize_input($_GET['tab'] ?? 'account');
 if (!in_array($activeTab, ['account', 'security'], true)) {
     $activeTab = 'account';
@@ -114,239 +114,249 @@ mysqli_stmt_bind_param($stmt, 'i', $_SESSION['user_id']);
 mysqli_stmt_execute($stmt);
 $me = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
 mysqli_stmt_close($stmt);
-$_SESSION['email'] = $me['email']; // keep session aware of login email for the duplicate-check above
+$_SESSION['email'] = $me['email'];
+
+$railInitials = person_initials($me['first_name'] ?? '', $me['last_name'] ?? '');
+$railName     = format_user_row_name($me);
+$railHasImg   = user_avatar_url($me['avatar'] ?? null) !== null;
 
 require_once __DIR__ . '/../includes/header.php';
 ?>
 
-<!-- Centered Profile Layout Container -->
-<div style="max-width:920px;margin:0 auto;width:100%;">
-
-    <!-- 1. Sub-Header Bar -->
-    <div class="sub-header-bar">
+<div class="pset-shell">
+    <!-- Clean Hairline Page Header -->
+    <div class="pset-head">
         <div>
-            <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--color-primary-600);margin-bottom:2px;">Account Center</div>
-            <h1 style="font-size:20px;margin:0 0 4px;">Staff / Administrator Profile &amp; Security</h1>
-            <div style="font-size:13px;color:var(--color-text-muted);">Manage your standardized profile information, recovery email address, and password.</div>
+            <div class="pset-eyebrow">Account Settings</div>
+            <h1 class="pset-title">Profile &amp; Security</h1>
+            <p class="pset-subtitle">Manage your administrator identity, profile picture, notifications, and password.</p>
         </div>
-        <div class="action-controls-group">
-            <span class="badge badge-primary" style="font-size:12px;padding:6px 12px;">
-                <i data-lucide="shield-check" style="width:14px;height:14px;margin-right:4px;"></i>
-                Staff / Administrator
-            </span>
-        </div>
-    </div>
-
-    <!-- 2. Segmented Navigation Tabs (Personal Information vs Password & Security) -->
-    <div class="filter-card" style="margin-bottom:20px;padding:6px;border-radius:var(--radius-lg);background:var(--color-surface);border:1px solid var(--color-border);">
-        <div class="segmented-control" style="display:flex;gap:4px;border:none;background:transparent;padding:0;">
-            <a href="?tab=account" class="segment-btn <?= $activeTab === 'account' ? 'active' : '' ?>" style="flex:1;justify-content:center;padding:10px 16px;font-size:13.5px;font-weight:600;display:inline-flex;align-items:center;gap:8px;">
-                <i data-lucide="user" style="width:16px;height:16px;"></i>
-                Personal Information
-            </a>
-            <a href="?tab=security" class="segment-btn <?= $activeTab === 'security' ? 'active' : '' ?>" style="flex:1;justify-content:center;padding:10px 16px;font-size:13.5px;font-weight:600;display:inline-flex;align-items:center;gap:8px;">
-                <i data-lucide="key-round" style="width:16px;height:16px;"></i>
-                Password &amp; Security
-            </a>
+        <div class="pset-head-badges">
+            <span class="badge badge-primary">Staff / Administrator</span>
         </div>
     </div>
 
     <?php if (!empty($errors)): ?>
-        <div class="alert alert-danger" style="margin-bottom:18px;">
-            <i data-lucide="alert-circle" style="width:16px;height:16px;flex-shrink:0;"></i>
+        <div class="alert alert-danger" role="alert" style="margin-bottom:20px;">
+            <i data-lucide="alert-circle" aria-hidden="true" style="width:16px;height:16px;flex-shrink:0;"></i>
             <ul style="margin:0;padding-left:18px;"><?php foreach ($errors as $e): ?><li><?= clean($e) ?></li><?php endforeach; ?></ul>
         </div>
     <?php endif; ?>
 
-    <?php if ($activeTab === 'account'): ?>
-    <?php require __DIR__ . '/../includes/profile_avatar_card.php'; ?>
-    <!-- TAB 1: Profile Information Card -->
-    <div class="card" style="box-shadow:var(--shadow-sm);border:1px solid var(--color-border);border-radius:var(--radius-lg);">
-        <div class="card-header" style="padding:16px 20px;border-bottom:1px solid var(--color-border);background:var(--color-surface);display:flex;align-items:center;gap:10px;">
-            <div style="width:34px;height:34px;border-radius:10px;background:var(--color-primary-50);color:var(--color-primary-600);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-                <i data-lucide="user" style="width:18px;height:18px;"></i>
+    <!-- Two-Column Master-Detail Settings Grid -->
+    <div class="pset-grid">
+        <!-- LEFT RAIL: Identity Snapshot + Section Navigation -->
+        <aside class="pset-rail" aria-label="Account summary and navigation">
+            <div class="pset-id-card">
+                <div class="pset-id-top">
+                    <div class="pset-rail-avatar<?= $railHasImg ? ' has-avatar-img' : '' ?>" id="psetRailAvatar">
+                        <?= render_avatar_inner($me['avatar'] ?? null, $railInitials, 56, $railHasImg ? $railName : '') ?>
+                    </div>
+                    <div class="pset-id-text">
+                        <div class="pset-id-name"><?= clean($railName) ?></div>
+                        <div class="pset-id-email"><?= clean($me['email']) ?></div>
+                    </div>
+                </div>
+                <div class="pset-id-meta">
+                    <span class="pset-id-handle">@<?= clean($me['username']) ?></span>
+                    <span class="verified-pill"><i data-lucide="check-circle-2" aria-hidden="true" style="width:11px;height:11px;"></i> Verified</span>
+                </div>
+                <div class="pset-id-foot">
+                    <span>Member since</span>
+                    <span class="tabular" style="font-family:var(--font-mono);"><?= format_date($me['created_at'], 'M Y') ?></span>
+                </div>
             </div>
-            <div>
-                <h3 style="font-size:15px;margin:0;font-weight:700;">Personal Information</h3>
-                <div style="font-size:12px;color:var(--color-text-muted);">Manage your name, primary contact, and recovery mailbox.</div>
-            </div>
-        </div>
-        <div class="card-body" style="padding:24px;">
-            <form method="POST">
-                <?php csrf_field(); ?>
-                <input type="hidden" name="form" value="profile">
-                
-                <div style="display:grid;grid-template-columns:1.15fr 1.15fr 0.6fr;gap:14px;margin-bottom:16px;">
-                    <div class="form-group" style="margin-bottom:0;">
-                        <label class="form-label" for="adminProfLast">Family Name <span class="required-mark" aria-hidden="true">*</span></label>
-                        <input type="text" id="adminProfLast" name="last_name" data-uppercase class="form-control uppercase-input" value="<?= clean($me['last_name']) ?>" autocomplete="family-name" spellcheck="false" required>
-                    </div>
-                    <div class="form-group" style="margin-bottom:0;">
-                        <label class="form-label" for="adminProfFirst">First Name <span class="required-mark" aria-hidden="true">*</span></label>
-                        <input type="text" id="adminProfFirst" name="first_name" data-uppercase class="form-control uppercase-input" value="<?= clean($me['first_name']) ?>" autocomplete="given-name" spellcheck="false" required>
-                    </div>
-                    <div class="form-group" style="margin-bottom:0;">
-                        <label class="form-label" for="adminProfMI">Middle Initial</label>
-                        <input type="text" id="adminProfMI" name="middle_initial" data-uppercase class="form-control uppercase-input" maxlength="3" placeholder="e.g. S." value="<?= clean($me['middle_initial'] ?? '') ?>" autocomplete="additional-name" spellcheck="false">
-                    </div>
-                </div>
 
-                <div class="form-group">
-                    <div class="form-label-row">
-                        <label class="form-label" for="adminProfEmail">Institutional Login Email</label>
-                        <span class="optional-badge">System Key</span>
-                    </div>
-                    <div class="input-icon-wrap has-left-icon">
-                        <i data-lucide="lock" aria-hidden="true" class="input-icon-left"></i>
-                        <input type="email" id="adminProfEmail" class="form-control" value="<?= clean($me['email']) ?>" autocomplete="email" spellcheck="false" aria-describedby="adminProfEmailHint" disabled>
-                    </div>
-                    <div class="form-hint" id="adminProfEmailHint">
-                        <i data-lucide="info" aria-hidden="true"></i>
-                        <span>Primary authentication handle. Cannot be altered from this panel for security auditing.</span>
-                    </div>
-                </div>
+            <nav class="pset-nav" aria-label="Account sections">
+                <a href="?tab=account" class="pset-nav-link<?= $activeTab === 'account' ? ' is-active' : '' ?>"<?= $activeTab === 'account' ? ' aria-current="page"' : '' ?>>
+                    <i data-lucide="user" aria-hidden="true" style="width:16px;height:16px;"></i>
+                    <span>Profile &amp; Photo</span>
+                </a>
+                <a href="?tab=security" class="pset-nav-link<?= $activeTab === 'security' ? ' is-active' : '' ?>"<?= $activeTab === 'security' ? ' aria-current="page"' : '' ?>>
+                    <i data-lucide="key-round" aria-hidden="true" style="width:16px;height:16px;"></i>
+                    <span>Password &amp; Security</span>
+                </a>
+            </nav>
+        </aside>
 
-                <div class="form-group">
-                    <div class="form-label-row">
-                        <label class="form-label" for="adminProfRecovery">Account Recovery Email</label>
-                        <span class="optional-badge">Optional</span>
-                    </div>
-                    <div class="input-icon-wrap has-left-icon">
-                        <i data-lucide="mail" aria-hidden="true" class="input-icon-left"></i>
-                        <input type="email" id="adminProfRecovery" name="recovery_email" class="form-control" value="<?= clean($me['recovery_email'] ?? '') ?>" placeholder="recovery.admin@zppsu.edu.ph" autocomplete="email" spellcheck="false" autocapitalize="none" inputmode="email" aria-describedby="adminProfRecoveryHint">
-                    </div>
-                    <div class="form-hint" id="adminProfRecoveryHint">
-                        <i data-lucide="info" aria-hidden="true"></i>
-                        <span>Secondary address for emergency password reset notifications.</span>
-                    </div>
-                </div>
+        <!-- RIGHT DETAIL PANE -->
+        <div class="pset-main">
+            <?php if ($activeTab === 'account'): ?>
+            <div class="pset-panel">
+                <?php require __DIR__ . '/../includes/profile_avatar_card.php'; ?>
 
-                <div class="form-group">
-                    <div class="form-label-row">
-                        <label class="form-label" for="adminProfContact">Contact Hotline / Mobile</label>
-                        <span class="optional-badge">Optional</span>
-                    </div>
-                    <div class="input-icon-wrap has-left-icon">
-                        <i data-lucide="phone" aria-hidden="true" class="input-icon-left"></i>
-                        <input type="tel" id="adminProfContact" name="contact_number" class="form-control" value="<?= clean($me['contact_number']) ?>" placeholder="+63 9..." autocomplete="tel" inputmode="tel">
-                    </div>
-                </div>
+                <form method="POST" id="adminProfileForm">
+                    <?php csrf_field(); ?>
+                    <input type="hidden" name="form" value="profile">
 
-                <div class="form-group" style="margin-bottom:24px;padding:12px 14px;border-radius:10px;background:var(--color-surface-subtle);border:1px solid var(--color-border);">
-                    <label for="adminProfEmailNotif" style="display:flex;align-items:flex-start;gap:10px;cursor:pointer;margin:0;">
-                        <input type="checkbox" id="adminProfEmailNotif" name="email_notifications" value="1" <?= !isset($me['email_notifications']) || (int) $me['email_notifications'] === 1 ? 'checked' : '' ?> style="margin-top:2px;width:16px;height:16px;accent-color:#105430;flex-shrink:0;">
-                        <span>
-                            <strong style="display:block;font-size:13px;color:var(--color-text);">Receive Administrative Email Notifications</strong>
-                            <span style="font-size:12px;color:var(--color-text-muted);">Receive automated email alerts for new IP applications, evaluator recommendations, and relevant status updates at <?= clean($me['email']) ?>.</span>
-                        </span>
-                    </label>
-                </div>
-
-                <button type="submit" class="btn btn-primary" style="padding:9px 24px;">
-                    <i data-lucide="check" style="width:14px;height:14px;"></i>
-                    Save Profile Changes
-                </button>
-            </form>
-        </div>
-    </div>
-
-    <?php elseif ($activeTab === 'security'): ?>
-    <!-- TAB 2: Security & Password Update Card -->
-    <div class="card" id="password" style="box-shadow:var(--shadow-sm);border:1px solid var(--color-border);border-radius:var(--radius-lg);">
-        <div class="card-header" style="padding:16px 20px;border-bottom:1px solid var(--color-border);background:var(--color-surface);display:flex;align-items:center;gap:10px;">
-            <div style="width:34px;height:34px;border-radius:10px;background:var(--color-warning-bg);color:var(--color-warning);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-                <i data-lucide="key-round" style="width:18px;height:18px;"></i>
-            </div>
-            <div>
-                <h3 style="font-size:15px;margin:0;font-weight:700;">Password Management</h3>
-                <div style="font-size:12px;color:var(--color-text-muted);">Change your administrator master password securely.</div>
-            </div>
-        </div>
-        <div class="card-body" style="padding:24px;">
-            <form method="POST">
-                <?php csrf_field(); ?>
-                <input type="hidden" name="form" value="password">
-
-                <!-- Current Password -->
-                <div class="form-group">
-                    <label class="form-label" for="currentPass">
-                        Current Password
-                        <span class="required-mark" aria-hidden="true">*</span>
-                    </label>
-                    <div class="input-icon-wrap has-left-icon has-right-icon">
-                        <i data-lucide="key" class="input-icon-left"></i>
-                        <input type="password" id="currentPass" name="current_password" class="form-control" autocomplete="current-password" spellcheck="false" required placeholder="Enter current master password">
-                        <button type="button" class="password-toggle-btn" data-password-target="#currentPass" aria-label="Toggle password visibility">
-                            <i data-lucide="eye"></i>
-                        </button>
-                    </div>
-                </div>
-
-                <!-- New Password with live strength meter -->
-                <div class="form-group">
-                    <label class="form-label" for="profileNewPass">
-                        New Password (minimum 8 characters)
-                        <span class="required-mark" aria-hidden="true">*</span>
-                    </label>
-                    <div class="input-icon-wrap has-left-icon has-right-icon">
-                        <i data-lucide="lock" class="input-icon-left"></i>
-                        <input type="password" id="profileNewPass" name="new_password" class="form-control" 
-                               minlength="8" autocomplete="new-password" spellcheck="false" required placeholder="Enter new strong password"
-                               data-strength-meter="#profileStrengthWrap" aria-describedby="profileStrengthWrap">
-                        <button type="button" class="password-toggle-btn" data-password-target="#profileNewPass" aria-label="Toggle password visibility">
-                            <i data-lucide="eye"></i>
-                        </button>
-                    </div>
-                    
-                    <!-- Live Strength Meter -->
-                    <div class="password-strength-wrap" id="profileStrengthWrap">
-                        <div class="password-strength-track">
-                            <span class="password-strength-segment"></span>
-                            <span class="password-strength-segment"></span>
-                            <span class="password-strength-segment"></span>
-                            <span class="password-strength-segment"></span>
+                    <div class="pset-section">
+                        <div class="pset-section-meta">
+                            <h2 class="pset-section-title">Personal details</h2>
+                            <p class="pset-section-desc">Standardized legal name format used on audit logs and official sign-offs.</p>
                         </div>
-                        <div class="password-strength-status">
-                            <span>Strength: <strong class="strength-text">Enter password</strong></span>
-                            <span>Min. 8 characters</span>
+                        <div class="pset-section-body">
+                            <div class="pset-name-grid">
+                                <div class="form-group" style="margin-bottom:0;">
+                                    <label class="form-label" for="adminProfLast">Family Name <span class="required-mark" aria-hidden="true">*</span></label>
+                                    <input type="text" id="adminProfLast" name="last_name" data-uppercase class="form-control uppercase-input" value="<?= clean($me['last_name']) ?>" autocomplete="family-name" spellcheck="false" required>
+                                </div>
+                                <div class="form-group" style="margin-bottom:0;">
+                                    <label class="form-label" for="adminProfFirst">First Name <span class="required-mark" aria-hidden="true">*</span></label>
+                                    <input type="text" id="adminProfFirst" name="first_name" data-uppercase class="form-control uppercase-input" value="<?= clean($me['first_name']) ?>" autocomplete="given-name" spellcheck="false" required>
+                                </div>
+                                <div class="form-group" style="margin-bottom:0;">
+                                    <label class="form-label" for="adminProfMI">M.I.</label>
+                                    <input type="text" id="adminProfMI" name="middle_initial" data-uppercase class="form-control uppercase-input" maxlength="3" placeholder="S." value="<?= clean($me['middle_initial'] ?? '') ?>" autocomplete="additional-name" spellcheck="false">
+                                </div>
+                            </div>
+
+                            <div class="form-group" style="margin-top:16px;">
+                                <div class="form-label-row">
+                                    <label class="form-label" for="adminProfEmail">Login Email</label>
+                                    <span class="optional-badge">System Key</span>
+                                </div>
+                                <input type="email" id="adminProfEmail" class="form-control" value="<?= clean($me['email']) ?>" autocomplete="email" spellcheck="false" aria-describedby="adminProfEmailHint" disabled>
+                                <div class="form-hint" id="adminProfEmailHint">
+                                    <span>Primary authentication handle. Fixed for security auditing.</span>
+                                </div>
+                            </div>
+
+                            <div class="pset-two-col">
+                                <div class="form-group" style="margin-bottom:0;">
+                                    <div class="form-label-row">
+                                        <label class="form-label" for="adminProfRecovery">Recovery Email</label>
+                                        <span class="optional-badge">Optional</span>
+                                    </div>
+                                    <input type="email" id="adminProfRecovery" name="recovery_email" class="form-control" value="<?= clean($me['recovery_email'] ?? '') ?>" placeholder="recovery@zppsu.edu.ph" autocomplete="email" spellcheck="false" autocapitalize="none" inputmode="email">
+                                </div>
+                                <div class="form-group" style="margin-bottom:0;">
+                                    <div class="form-label-row">
+                                        <label class="form-label" for="adminProfContact">Contact Number</label>
+                                        <span class="optional-badge">Optional</span>
+                                    </div>
+                                    <input type="tel" id="adminProfContact" name="contact_number" class="form-control" value="<?= clean($me['contact_number']) ?>" placeholder="+63 917 000 0000" autocomplete="tel" inputmode="tel">
+                                </div>
+                            </div>
                         </div>
                     </div>
-                </div>
 
-                <!-- Confirm Password with live match validator -->
-                <div class="form-group" style="margin-bottom:24px;">
-                    <label class="form-label" for="profileConfirmPass">
-                        Confirm New Password
-                        <span class="required-mark" aria-hidden="true">*</span>
-                    </label>
-                    <div class="input-icon-wrap has-left-icon has-right-icon">
-                        <i data-lucide="lock" class="input-icon-left"></i>
-                        <input type="password" id="profileConfirmPass" name="confirm_password" class="form-control" 
-                               minlength="8" autocomplete="new-password" spellcheck="false" required placeholder="Re-enter new password"
-                               data-match-target="#profileNewPass" aria-describedby="profileConfirmErr">
-                        <button type="button" class="password-toggle-btn" data-password-target="#profileConfirmPass" aria-label="Toggle password visibility">
-                            <i data-lucide="eye"></i>
+                    <div class="pset-section">
+                        <div class="pset-section-meta">
+                            <h2 class="pset-section-title">Notifications</h2>
+                            <p class="pset-section-desc">Control automated administrative alerts sent to your inbox.</p>
+                        </div>
+                        <div class="pset-section-body">
+                            <div class="pset-toggle-row">
+                                <div>
+                                    <label for="adminProfEmailNotif" class="pset-toggle-title">Administrative email alerts</label>
+                                    <p class="pset-toggle-desc">Receive emails for new IP filings, evaluator recommendations, and status updates at <strong><?= clean($me['email']) ?></strong>.</p>
+                                </div>
+                                <label class="ui-switch" for="adminProfEmailNotif" title="Toggle email alerts">
+                                    <input type="checkbox" id="adminProfEmailNotif" name="email_notifications" value="1" <?= !isset($me['email_notifications']) || (int) $me['email_notifications'] === 1 ? 'checked' : '' ?>>
+                                    <span class="ui-switch-slider"></span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="pset-foot">
+                        <span class="pset-foot-meta">Last updated <?= format_date($me['updated_at'] ?? $me['created_at'], 'M d, Y') ?></span>
+                        <button type="submit" class="btn btn-primary btn-sm" style="height:38px;padding:0 18px;">
+                            <i data-lucide="check" aria-hidden="true" style="width:14px;height:14px;"></i>
+                            Save changes
                         </button>
                     </div>
-                    <div class="invalid-feedback" id="profileConfirmErr" role="alert">
-                        <i data-lucide="alert-circle"></i>
-                        <span>Passwords do not match.</span>
-                    </div>
-                    <div class="valid-feedback">
-                        <i data-lucide="check-circle-2"></i>
-                        <span>Passwords match!</span>
-                    </div>
-                </div>
+                </form>
+            </div>
 
-                <button type="submit" class="btn btn-accent" style="padding:9px 24px;">
-                    <i data-lucide="shield-check" style="width:14px;height:14px;"></i>
-                    Update Master Password
-                </button>
-            </form>
+            <?php elseif ($activeTab === 'security'): ?>
+            <div class="pset-panel" id="password">
+                <form method="POST">
+                    <?php csrf_field(); ?>
+                    <input type="hidden" name="form" value="password">
+
+                    <div class="pset-section">
+                        <div class="pset-section-meta">
+                            <h2 class="pset-section-title">Change password</h2>
+                            <p class="pset-section-desc">Use a strong, unique password with at least 8 characters to safeguard the IP registry.</p>
+                        </div>
+                        <div class="pset-section-body">
+                            <div class="form-group">
+                                <label class="form-label" for="currentPass">Current Password <span class="required-mark" aria-hidden="true">*</span></label>
+                                <div class="input-icon-wrap has-right-icon">
+                                    <input type="password" id="currentPass" name="current_password" class="form-control" autocomplete="current-password" spellcheck="false" required placeholder="Enter current password">
+                                    <button type="button" class="password-toggle-btn" data-password-target="#currentPass" aria-label="Toggle current password visibility">
+                                        <i data-lucide="eye" aria-hidden="true"></i>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label" for="profileNewPass">New Password <span class="required-mark" aria-hidden="true">*</span></label>
+                                <div class="input-icon-wrap has-right-icon">
+                                    <input type="password" id="profileNewPass" name="new_password" class="form-control"
+                                           minlength="8" autocomplete="new-password" spellcheck="false" required placeholder="Minimum 8 characters"
+                                           data-strength-meter="#profileStrengthWrap" aria-describedby="profileStrengthWrap">
+                                    <button type="button" class="password-toggle-btn" data-password-target="#profileNewPass" aria-label="Toggle new password visibility">
+                                        <i data-lucide="eye" aria-hidden="true"></i>
+                                    </button>
+                                </div>
+                                <div class="password-strength-wrap" id="profileStrengthWrap">
+                                    <div class="password-strength-track">
+                                        <span class="password-strength-segment"></span>
+                                        <span class="password-strength-segment"></span>
+                                        <span class="password-strength-segment"></span>
+                                        <span class="password-strength-segment"></span>
+                                    </div>
+                                    <div class="password-strength-status">
+                                        <span>Strength: <strong class="strength-text">Enter password</strong></span>
+                                        <span>Min. 8 characters</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="form-group" style="margin-bottom:0;">
+                                <label class="form-label" for="profileConfirmPass">Confirm New Password <span class="required-mark" aria-hidden="true">*</span></label>
+                                <div class="input-icon-wrap has-right-icon">
+                                    <input type="password" id="profileConfirmPass" name="confirm_password" class="form-control"
+                                           minlength="8" autocomplete="new-password" spellcheck="false" required placeholder="Re-enter new password"
+                                           data-match-target="#profileNewPass" aria-describedby="profileConfirmErr">
+                                    <button type="button" class="password-toggle-btn" data-password-target="#profileConfirmPass" aria-label="Toggle confirm password visibility">
+                                        <i data-lucide="eye" aria-hidden="true"></i>
+                                    </button>
+                                </div>
+                                <div class="invalid-feedback" id="profileConfirmErr" role="alert">
+                                    <i data-lucide="alert-circle" aria-hidden="true"></i>
+                                    <span>Passwords do not match.</span>
+                                </div>
+                                <div class="valid-feedback">
+                                    <i data-lucide="check-circle-2" aria-hidden="true"></i>
+                                    <span>Passwords match.</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="pset-foot">
+                        <span class="pset-foot-meta">Requires your current password to confirm</span>
+                        <button type="submit" class="btn btn-primary btn-sm" style="height:38px;padding:0 18px;">
+                            <i data-lucide="shield-check" aria-hidden="true" style="width:14px;height:14px;"></i>
+                            Update password
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <div class="pset-note">
+                <i data-lucide="shield" aria-hidden="true" style="width:16px;height:16px;flex-shrink:0;margin-top:2px;color:var(--color-primary-600);"></i>
+                <div>
+                    <strong>Security reminder</strong>
+                    <p>Active sessions expire automatically after inactivity. Always sign out from the account menu when using shared office terminals.</p>
+                </div>
+            </div>
+            <?php endif; ?>
         </div>
     </div>
-    <?php endif; ?>
-
-</div><!-- /.max-width container -->
+</div>
 
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>

@@ -155,7 +155,7 @@ mysqli_stmt_close($countStmt);
 $p = paginate($totalRows, $perPage, $page);
 
 $listStmt = mysqli_prepare($conn, "
-    SELECT ap.applicant_id, ap.applicant_type, u.user_id, u.first_name, u.middle_initial, u.last_name, u.email, u.contact_number, u.status, u.is_verified,
+    SELECT ap.applicant_id, ap.applicant_type, u.user_id, u.first_name, u.middle_initial, u.last_name, u.email, u.contact_number, u.status, u.is_verified, u.avatar,
            c.college_name, c.college_code, d.department_name,
            (SELECT COUNT(*) FROM applications a WHERE a.applicant_id = ap.applicant_id) AS total_applications
     FROM applicants ap
@@ -341,16 +341,18 @@ require_once __DIR__ . '/../includes/header.php';
             </thead>
             <tbody>
                 <?php while ($a = mysqli_fetch_assoc($applicants)): 
-                    $initials = strtoupper(substr($a['first_name'] ?? 'U', 0, 1) . substr($a['last_name'] ?? '', 0, 1));
+                    $initials = person_initials($a['first_name'] ?? '', $a['last_name'] ?? '');
+                    $aHasImg  = user_avatar_url($a['avatar'] ?? null) !== null;
+                    $aFmtName = format_user_row_name($a);
                 ?>
                 <tr>
                     <td>
                         <div style="display:flex;align-items:center;gap:10px;">
-                            <div style="width:34px;height:34px;border-radius:50%;background:var(--color-primary-50);color:var(--color-primary-600);font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center;border:1px solid var(--color-border);flex-shrink:0;">
-                                <?= $initials ?>
+                            <div class="table-avatar-circle<?= $aHasImg ? ' has-avatar-img' : '' ?>">
+                                <?= render_avatar_inner($a['avatar'] ?? null, $initials, 34, $aHasImg ? $aFmtName : '') ?>
                             </div>
                             <div>
-                                <div style="font-weight:700;font-family:var(--font-mono);font-size:12px;color:var(--color-text);"><?= clean(format_user_row_name($a)) ?></div>
+                                <div style="font-weight:700;font-family:var(--font-mono);font-size:12px;color:var(--color-text);"><?= clean($aFmtName) ?></div>
                                 <div style="font-size:11.5px;color:var(--color-text-muted);"><?= clean($a['email']) ?></div>
                             </div>
                         </div>

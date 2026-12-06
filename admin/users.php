@@ -497,7 +497,9 @@ document.addEventListener('DOMContentLoaded', function() {
             </thead>
             <tbody>
                 <?php foreach ($userList as $u): 
-                    $initials = strtoupper(substr($u['first_name'] ?? 'U', 0, 1) . substr($u['last_name'] ?? '', 0, 1));
+                    $initials = person_initials($u['first_name'] ?? '', $u['last_name'] ?? '');
+                    $uHasImg  = user_avatar_url($u['avatar'] ?? null) !== null;
+                    $uFmtName = format_user_row_name($u);
                     $isSelf = (int)$u['user_id'] === (int)$_SESSION['user_id'];
                     $roleBadgeClass = match ($u['role_name']) {
                         ROLE_ADMIN     => 'badge-primary',
@@ -509,12 +511,12 @@ document.addEventListener('DOMContentLoaded', function() {
                 <tr>
                     <td>
                         <div style="display:flex;align-items:center;gap:10px;">
-                            <div style="width:34px;height:34px;border-radius:50%;background:var(--color-primary-50);color:var(--color-primary-600);font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center;border:1px solid var(--color-border);flex-shrink:0;">
-                                <?= $initials ?>
+                            <div class="table-avatar-circle<?= $uHasImg ? ' has-avatar-img' : '' ?>">
+                                <?= render_avatar_inner($u['avatar'] ?? null, $initials, 34, $uHasImg ? $uFmtName : '') ?>
                             </div>
                             <div>
                                 <div style="font-weight:700;font-family:var(--font-mono);font-size:12px;color:var(--color-text);">
-                                    <?= clean(format_user_row_name($u)) ?>
+                                    <?= clean($uFmtName) ?>
                                     <?php if ($isSelf): ?>
                                         <span class="badge badge-primary" style="font-size:10px;margin-left:4px;">You</span>
                                     <?php endif; ?>

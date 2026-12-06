@@ -17,6 +17,9 @@ $flash = get_flash();
 if (empty($suppressSubmitModal) && normalize_role_name($_SESSION['role_name'] ?? '') === ROLE_APPLICANT && isset($conn)) {
     require_once __DIR__ . '/submit_application_modal.php';
 }
+if (!empty($_SESSION['show_avatar_onboarding']) && is_logged_in() && user_avatar_url($_SESSION['avatar'] ?? null) === null) {
+    require_once __DIR__ . '/avatar_onboarding_modal.php';
+}
 ?>
 
 <?php if ($flash): ?>

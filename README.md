@@ -67,6 +67,7 @@ Create a database named `zppsu_ipo` (`utf8mb4_unicode_ci`), then import the base
 3. Select `zppsu_ipo` → **Import** → choose **`database/full_schema.sql`** → click **Import / Go**.
 4. Import **`database/migrations/2026_12_email_and_otp.sql`**.
 5. Import **`database/migrations/2026_12_security_hardening.sql`** *(adds `rate_limits` table for login & API throttling; also auto-created idempotently on first use)*.
+6. Import **`database/migrations/2026_12_avatar_onboarding.sql`** *(adds `users.avatar_prompt_seen` for the one-time first-login profile photo modal; also auto-created idempotently on first login)*.
 
 #### Option B — Command Line (PowerShell / Bash)
 

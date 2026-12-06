@@ -2,9 +2,11 @@
 /**
  * applicant/profile.php
  * -----------------------------------------------------------------
- * Lets the applicant view/edit their own profile (name, contact,
- * address, applicant type, college/department) and change their
- * password (requires current password verification).
+ * Applicant Account Settings (v5.1 Master-Detail UI):
+ * Combines Linear / GitHub two-column settings structure with a
+ * clean GOV.UK Summary List for RA 8293 locked legal identity fields,
+ * interactive profile picture dropzone, editable contact details,
+ * and unified password strength / match validation.
  * -----------------------------------------------------------------
  */
 require_once __DIR__ . '/../database.php';
@@ -14,11 +16,8 @@ require_role(['Applicant']);
 
 $pageTitle   = 'My Profile';
 $currentPage = 'profile';
-
 $errors = [];
-$success = null;
 
-// ---- Active tab selection ----
 $activeTab = sanitize_input($_GET['tab'] ?? 'account');
 if (!in_array($activeTab, ['account', 'security'], true)) {
     $activeTab = 'account';
@@ -31,16 +30,13 @@ if (!empty($avatarErrors)) {
     $activeTab = 'account';
 }
 
-// ---- Handle profile update ----
+// ---- Handle profile contact update (legal name/affiliation locked under RA 8293) ----
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['form'] ?? '') === 'profile') {
     verify_csrf($_POST['csrf_token'] ?? '');
     $activeTab = 'account';
 
     $contact_number = sanitize_input($_POST['contact_number'] ?? '');
 
-    // Sensitive institutional data (first_name, last_name, applicant_type, college_id)
-    // are strictly locked and read-only for applicants to comply with Republic Act No. 8293
-    // and university intellectual property legal attributions. Only contact details can be modified.
     $u = mysqli_prepare($conn, "UPDATE users SET contact_number = ? WHERE user_id = ?");
     mysqli_stmt_bind_param($u, 'si', $contact_number, $_SESSION['user_id']);
     mysqli_stmt_execute($u);
@@ -89,10 +85,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['form'] ?? '') === 'passwor
 
 // ---- Load current profile ----
 $stmt = mysqli_prepare($conn, "
-    SELECT u.*, ap.applicant_id, ap.applicant_type, ap.college_id, c.college_name
-    FROM users u 
+    SELECT u.*, ap.applicant_id, ap.applicant_type, ap.college_id, ap.address,
+           c.college_name, c.college_code, d.department_name
+    FROM users u
     JOIN applicants ap ON ap.user_id = u.user_id
     LEFT JOIN colleges c ON c.college_id = ap.college_id
+    LEFT JOIN departments d ON d.department_id = ap.department_id
     WHERE u.user_id = ?
 ");
 mysqli_stmt_bind_param($stmt, 'i', $_SESSION['user_id']);
@@ -100,419 +98,264 @@ mysqli_stmt_execute($stmt);
 $me = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
 mysqli_stmt_close($stmt);
 
-$collegeOffices = [
-    'College of Engineering and Technology (CET)',
-    'College of Teacher Education (CTE) / College of Technical Vocational Teacher Education',
-    'School of Business Administration',
-    'College of Arts, Humanities, and Social Sciences (CAHSS)',
-    'College of Information and Computing Sciences (CICS)',
-    'College of Physical Education and Sports (CPES)',
-    'Office of the University President',
-    'Office of the University Registrar',
-    'Office of Student Affairs and Services (OSAS)',
-    'Admission Office',
-    'Public Information Office (PIO)',
-    'Learning Commons Center / ZPPSU Library',
-    'Alumni Affairs Office',
-    'Professional Continuing Education (PCE)',
-    'Innovation Hub / Research and Extension Offices',
-];
+$railInitials = person_initials($me['first_name'] ?? '', $me['last_name'] ?? '');
+$railName     = format_user_row_name($me);
+$railHasImg   = user_avatar_url($me['avatar'] ?? null) !== null;
+$unitLabel    = ($me['college_name'] ?: 'Not Specified') . (!empty($me['department_name']) ? ' · ' . $me['department_name'] : '');
 
 require_once __DIR__ . '/../includes/header.php';
 ?>
 
-<!-- Centered Profile Layout Container -->
-<div style="max-width:920px;margin:0 auto;width:100%;">
-
-    <!-- 1. Deli-Prop Sub-Header Bar -->
-    <div class="sub-header-bar" style="margin-bottom:20px;">
+<div class="pset-shell">
+    <!-- Clean Hairline Page Header -->
+    <div class="pset-head">
         <div>
-            <div class="form-label-eyebrow" style="color:var(--color-primary-600);margin-bottom:2px;">Applicant Portal</div>
-            <h1 style="font-size:19px;margin:0 0 4px;">Account Settings &amp; Security</h1>
-            <div style="font-size:13px;color:var(--color-text-muted);">Manage your institutional account details, contact reachability, and portal security credentials.</div>
+            <div class="pset-eyebrow">Account Settings</div>
+            <h1 class="pset-title">Profile &amp; Security</h1>
+            <p class="pset-subtitle">Manage your profile picture, contact reachability, verified attribution record, and password.</p>
         </div>
-        <div class="action-controls-group" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <?php if (!empty($me['is_verified'])): ?>
-                <span class="verified-pill"><i data-lucide="check-circle-2" style="width:13px;height:13px;"></i> Verified Account</span>
-            <?php else: ?>
-                <span class="unverified-pill"><i data-lucide="clock" style="width:13px;height:13px;"></i> Pending Verification</span>
-            <?php endif; ?>
-            <span class="badge badge-primary" style="font-size:12px;padding:6px 12px;">
-                <i data-lucide="badge-check" style="width:14px;height:14px;margin-right:4px;"></i>
-                <?= clean($me['applicant_type']) ?> Account
-            </span>
+        <div class="pset-head-badges">
+            <span class="badge badge-secondary"><?= clean($me['applicant_type']) ?> Account</span>
         </div>
     </div>
 
     <?php if (!empty($errors)): ?>
-        <div class="alert alert-danger" style="margin-bottom:20px;">
-            <i data-lucide="alert-circle" style="width:16px;height:16px;flex-shrink:0;"></i>
-            <ul style="margin:0;padding-left:18px;">
-                <?php foreach ($errors as $e): ?><li><?= clean($e) ?></li><?php endforeach; ?>
-            </ul>
+        <div class="alert alert-danger" role="alert" style="margin-bottom:20px;">
+            <i data-lucide="alert-circle" aria-hidden="true" style="width:16px;height:16px;flex-shrink:0;"></i>
+            <ul style="margin:0;padding-left:18px;"><?php foreach ($errors as $e): ?><li><?= clean($e) ?></li><?php endforeach; ?></ul>
         </div>
     <?php endif; ?>
 
-    <!-- 2. Segmented Navigation Tabs (Separates Account from Password to Avoid Confusion) -->
-    <div class="category-pill-tabs" style="margin-bottom:24px;width:fit-content;">
-        <button 
-            type="button" 
-            class="category-pill <?= $activeTab === 'account' ? 'active' : '' ?>" 
-            id="tabBtnAccount" 
-            onclick="switchProfileTab('account')"
-        >
-            <i data-lucide="user" style="width:14px;height:14px;margin-right:6px;vertical-align:-2px;"></i>
-            Account Information
-        </button>
-        <button 
-            type="button" 
-            class="category-pill <?= $activeTab === 'security' ? 'active' : '' ?>" 
-            id="tabBtnSecurity" 
-            onclick="switchProfileTab('security')"
-        >
-            <i data-lucide="shield-check" style="width:14px;height:14px;margin-right:6px;vertical-align:-2px;"></i>
-            Security &amp; Password
-        </button>
-    </div>
-
-    <!-- =====================================================================
-         TAB 1: ACCOUNT INFORMATION (WITH READ-ONLY PROTECTED SENSITIVE DATA)
-         ===================================================================== -->
-    <div id="section-account" style="<?= $activeTab === 'account' ? '' : 'display:none;' ?>">
-        <?php require __DIR__ . '/../includes/profile_avatar_card.php'; ?>
-        <div class="card">
-            <div class="card-header" style="display:flex;align-items:center;justify-content:space-between;padding:16px 20px;">
-                <div style="display:flex;align-items:center;gap:10px;">
-                    <div style="width:34px;height:34px;border-radius:8px;background:var(--color-primary-50);color:var(--color-primary-600);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-                        <i data-lucide="user-check" style="width:17px;height:17px;"></i>
+    <!-- Two-Column Master-Detail Settings Grid -->
+    <div class="pset-grid">
+        <!-- LEFT RAIL: Identity Snapshot + Section Navigation -->
+        <aside class="pset-rail" aria-label="Account summary and navigation">
+            <div class="pset-id-card">
+                <div class="pset-id-top">
+                    <div class="pset-rail-avatar<?= $railHasImg ? ' has-avatar-img' : '' ?>" id="psetRailAvatar">
+                        <?= render_avatar_inner($me['avatar'] ?? null, $railInitials, 56, $railHasImg ? $railName : '') ?>
                     </div>
-                    <div>
-                        <h3 style="font-size:15px;margin:0;">Official Institutional Profile</h3>
-                        <div style="font-size:12px;color:var(--color-text-muted);">Verified identity and contact information for intellectual property filings</div>
+                    <div class="pset-id-text">
+                        <div class="pset-id-name"><?= clean($railName) ?></div>
+                        <div class="pset-id-email"><?= clean($me['email']) ?></div>
                     </div>
                 </div>
-                <span class="badge badge-secondary" style="font-size:11.5px;">
-                    <i data-lucide="shield" style="width:12px;height:12px;margin-right:3px;"></i>
-                    Protected Record
-                </span>
+                <div class="pset-id-meta">
+                    <span class="pset-id-handle">@<?= clean($me['username']) ?></span>
+                    <?php if (!empty($me['is_verified'])): ?>
+                        <span class="verified-pill"><i data-lucide="check-circle-2" aria-hidden="true" style="width:11px;height:11px;"></i> Verified</span>
+                    <?php else: ?>
+                        <span class="unverified-pill"><i data-lucide="clock" aria-hidden="true" style="width:11px;height:11px;"></i> Pending</span>
+                    <?php endif; ?>
+                </div>
+                <div class="pset-id-foot">
+                    <span>Member since</span>
+                    <span class="tabular" style="font-family:var(--font-mono);"><?= format_date($me['created_at'], 'M Y') ?></span>
+                </div>
             </div>
 
-            <div class="card-body" style="padding:22px 24px;">
+            <nav class="pset-nav" aria-label="Account sections">
+                <a href="?tab=account" class="pset-nav-link<?= $activeTab === 'account' ? ' is-active' : '' ?>"<?= $activeTab === 'account' ? ' aria-current="page"' : '' ?>>
+                    <i data-lucide="user" aria-hidden="true" style="width:16px;height:16px;"></i>
+                    <span>Profile &amp; Photo</span>
+                </a>
+                <a href="?tab=security" class="pset-nav-link<?= $activeTab === 'security' ? ' is-active' : '' ?>"<?= $activeTab === 'security' ? ' aria-current="page"' : '' ?>>
+                    <i data-lucide="key-round" aria-hidden="true" style="width:16px;height:16px;"></i>
+                    <span>Password &amp; Security</span>
+                </a>
+            </nav>
+        </aside>
+
+        <!-- RIGHT DETAIL PANE -->
+        <div class="pset-main">
+            <?php if ($activeTab === 'account'): ?>
+            <div class="pset-panel">
+                <?php require __DIR__ . '/../includes/profile_avatar_card.php'; ?>
+
+                <!-- GOV.UK-Style Summary List for RA 8293 Locked Legal Identity -->
+                <div class="pset-section">
+                    <div class="pset-section-meta">
+                        <h2 class="pset-section-title">Official identity</h2>
+                        <p class="pset-section-desc">Locked legal attribution printed on IP dossiers and issued certificates.</p>
+                        <span class="optional-badge" style="margin-top:8px;display:inline-flex;align-items:center;gap:4px;">
+                            <i data-lucide="lock" aria-hidden="true" style="width:10px;height:10px;"></i>
+                            RA 8293 Protected
+                        </span>
+                    </div>
+                    <div class="pset-section-body">
+                        <div class="dossier-summary-box" style="margin:0;">
+                            <dl class="dossier-summary-list pset-dl">
+                                <div class="dossier-summary-row">
+                                    <dt>Indexed Author Name</dt>
+                                    <dd style="font-family:var(--font-mono);font-weight:700;"><?= clean($railName) ?></dd>
+                                </div>
+                                <div class="dossier-summary-row">
+                                    <dt>Name Parts</dt>
+                                    <dd style="font-family:var(--font-mono);font-size:12.5px;">
+                                        <?= clean($me['last_name']) ?> &middot; <?= clean($me['first_name']) ?><?= !empty($me['middle_initial']) ? ' &middot; ' . clean($me['middle_initial']) : '' ?>
+                                    </dd>
+                                </div>
+                                <div class="dossier-summary-row">
+                                    <dt>Portal Username</dt>
+                                    <dd style="font-family:var(--font-mono);font-size:12.5px;">@<?= clean($me['username']) ?></dd>
+                                </div>
+                                <div class="dossier-summary-row">
+                                    <dt>Institutional Email</dt>
+                                    <dd style="font-size:13px;"><?= clean($me['email']) ?></dd>
+                                </div>
+                                <div class="dossier-summary-row">
+                                    <dt>Classification</dt>
+                                    <dd><span class="badge badge-secondary"><?= clean($me['applicant_type']) ?></span></dd>
+                                </div>
+                                <div class="dossier-summary-row">
+                                    <dt>College / Office</dt>
+                                    <dd style="font-size:13px;"><?= clean($unitLabel) ?></dd>
+                                </div>
+                            </dl>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Editable Contact Details Form -->
                 <form method="POST">
                     <?php csrf_field(); ?>
                     <input type="hidden" name="form" value="profile">
 
-                    <!-- Standardized UPPERCASE Legal Identity (Family, First, M.I.) -->
-                    <div class="auth-name-grid" style="display:grid;grid-template-columns:1.15fr 1.15fr 0.6fr;gap:14px;margin-bottom:8px;">
-                        <div class="form-group" style="margin-bottom:0;">
-                            <div class="form-label-row">
-                                <label for="last_name" class="form-label">Family Name</label>
-                                <span class="optional-badge"><i data-lucide="lock" style="width:10px;height:10px;margin-right:2px;"></i>Locked</span>
-                            </div>
-                            <input type="text" id="last_name" class="form-control uppercase-input" value="<?= clean($me['last_name']) ?>" readonly>
+                    <div class="pset-section">
+                        <div class="pset-section-meta">
+                            <h2 class="pset-section-title">Contact details</h2>
+                            <p class="pset-section-desc">Used by examiners and IPO staff for urgent filing or revision queries.</p>
                         </div>
-
-                        <div class="form-group" style="margin-bottom:0;">
-                            <div class="form-label-row">
-                                <label for="first_name" class="form-label">First Name</label>
-                                <span class="optional-badge"><i data-lucide="lock" style="width:10px;height:10px;margin-right:2px;"></i>Locked</span>
-                            </div>
-                            <input type="text" id="first_name" class="form-control uppercase-input" value="<?= clean($me['first_name']) ?>" readonly>
-                        </div>
-
-                        <div class="form-group" style="margin-bottom:0;">
-                            <div class="form-label-row">
-                                <label for="middle_initial" class="form-label">Middle Initial</label>
-                            </div>
-                            <input type="text" id="middle_initial" class="form-control uppercase-input" value="<?= clean($me['middle_initial'] ?? '') ?>" placeholder="—" readonly>
-                        </div>
-                    </div>
-                    <div class="name-index-preview" style="margin-bottom:18px;">
-                        <i data-lucide="badge-check" style="width:15px;height:15px;color:var(--color-primary-600);"></i>
-                        <span>Indexed Author Citation:</span>
-                        <strong><?= clean(format_user_row_name($me)) ?></strong>
-                    </div>
-
-                    <!-- Username & Institutional Email (Protected Credentials) -->
-                    <div class="form-row">
-                        <div class="form-group">
-                            <div class="form-label-row">
-                                <label for="username" class="form-label">Portal Username</label>
-                                <span class="optional-badge">System ID</span>
-                            </div>
-                            <div class="input-icon-wrap has-left-icon">
-                                <i data-lucide="at-sign" class="input-icon-left"></i>
-                                <input 
-                                    type="text" 
-                                    id="username" 
-                                    class="form-control" 
-                                    value="<?= clean($me['username']) ?>" 
-                                    readonly
-                                >
-                            </div>
-                        </div>
-
-                        <div class="form-group">
-                            <div class="form-label-row">
-                                <label for="email" class="form-label">Institutional Email</label>
-                                <span class="optional-badge">Protected Record</span>
-                            </div>
-                            <div class="input-icon-wrap has-left-icon">
-                                <i data-lucide="mail" class="input-icon-left"></i>
-                                <input 
-                                    type="email" 
-                                    id="email" 
-                                    class="form-control" 
-                                    value="<?= clean($me['email']) ?>" 
-                                    readonly
+                        <div class="pset-section-body">
+                            <div class="form-group" style="margin-bottom:0;">
+                                <div class="form-label-row">
+                                    <label for="contact_number" class="form-label">Telephone / Mobile Number</label>
+                                    <span class="badge badge-success" style="font-size:10.5px;padding:2px 8px;">Editable</span>
+                                </div>
+                                <input
+                                    type="tel"
+                                    id="contact_number"
+                                    name="contact_number"
+                                    class="form-control"
+                                    value="<?= clean($me['contact_number']) ?>"
+                                    placeholder="e.g. 0917-123-4567"
+                                    autocomplete="tel"
+                                    inputmode="tel"
                                 >
                             </div>
                         </div>
                     </div>
 
-                    <!-- Institutional Classification & College / Office (Protected Institutional Affiliation) -->
-                    <div class="form-row">
-                        <div class="form-group">
-                            <div class="form-label-row">
-                                <label for="applicant_type" class="form-label">Applicant Classification</label>
-                                <span class="optional-badge">HR Verified</span>
-                            </div>
-                            <div class="input-icon-wrap has-left-icon">
-                                <i data-lucide="badge-check" class="input-icon-left"></i>
-                                <input 
-                                    type="text" 
-                                    id="applicant_type" 
-                                    class="form-control" 
-                                    value="<?= clean($me['applicant_type']) ?>" 
-                                    readonly
-                                >
-                            </div>
-                        </div>
-
-                        <div class="form-group">
-                            <div class="form-label-row">
-                                <label for="college_office" class="form-label">College / Office Affiliation</label>
-                                <span class="optional-badge">Unit Verified</span>
-                            </div>
-                            <div class="input-icon-wrap has-left-icon">
-                                <i data-lucide="building-2" class="input-icon-left"></i>
-                                <input 
-                                    type="text" 
-                                    id="college_office" 
-                                    class="form-control" 
-                                    value="<?= clean($me['college_name'] ?: 'Not Specified') ?>" 
-                                    readonly
-                                >
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Contact Number (Editable by Applicant) -->
-                    <div class="form-group">
-                        <div class="form-label-row">
-                            <label for="contact_number" class="form-label">Contact Telephone / Mobile Number</label>
-                            <span class="badge badge-success" style="font-size:11px;padding:2px 8px;">Editable</span>
-                        </div>
-                        <div class="input-icon-wrap has-left-icon">
-                            <i data-lucide="phone" class="input-icon-left"></i>
-                            <input 
-                                type="text" 
-                                id="contact_number" 
-                                name="contact_number" 
-                                class="form-control" 
-                                value="<?= clean($me['contact_number']) ?>" 
-                                placeholder="e.g. 0917-123-4567"
-                            >
-                        </div>
-                        <div class="form-hint">
-                            <i data-lucide="info"></i>
-                            <span>Used by examiners and office staff for urgent technical notifications or filing queries.</span>
-                        </div>
-                    </div>
-
-                    <!-- Action Controls -->
-                    <div style="padding-top:16px;border-top:1px solid var(--color-border);margin-top:22px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
-                        <button type="submit" class="btn btn-primary" style="height:40px;padding:0 22px;">
-                            <i data-lucide="check" style="width:15px;height:15px;"></i>
-                            Save Contact Details
+                    <div class="pset-foot">
+                        <span class="pset-foot-meta">Last updated <?= format_date($me['updated_at'] ?? $me['created_at'], 'M d, Y') ?></span>
+                        <button type="submit" class="btn btn-primary btn-sm" style="height:38px;padding:0 18px;">
+                            <i data-lucide="check" aria-hidden="true" style="width:14px;height:14px;"></i>
+                            Save contact details
                         </button>
-                        <span style="font-size:12px;color:var(--color-text-muted);">
-                            Last profile verification: <?= format_date($me['updated_at'] ?? $me['created_at'], 'M d, Y') ?>
-                        </span>
                     </div>
                 </form>
             </div>
-        </div>
 
-        <!-- Legal Integrity & Compliance Callout -->
-        <div style="background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-lg);padding:18px 22px;margin-top:20px;box-shadow:var(--shadow-xs);">
-            <div style="display:flex;align-items:flex-start;gap:14px;">
-                <div style="color:var(--color-primary-600);flex-shrink:0;margin-top:2px;">
-                    <i data-lucide="shield-alert" style="width:20px;height:20px;"></i>
-                </div>
-                <div style="font-size:12.5px;color:var(--color-text-muted);line-height:1.65;">
-                    <strong style="color:var(--color-text);display:block;font-size:13.5px;margin-bottom:4px;">
-                        Legal Compliance &amp; Institutional Record Integrity Notice
-                    </strong>
-                    In strict compliance with <strong>Republic Act No. 8293 (Intellectual Property Code of the Philippines)</strong> and university IP policies, personal identity records (legal name, username, official classification, and college/office affiliation) are permanently locked on active applicant accounts. This safeguard protects against fraudulent authorship claims, guarantees the legal validity of issued certificates, and preserves the university's official patent and copyright registers.
-                    <span style="display:block;margin-top:6px;color:var(--color-text);">
-                        To request a legal name correction or update an institutional appointment, please submit a formal endorsement or affidavit to the <strong>ZPPSU Intellectual Property Office</strong>.
-                    </span>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- =====================================================================
-         TAB 2: SECURITY & PASSWORD (STANDALONE CARD TO PREVENT CONFUSION)
-         ===================================================================== -->
-    <div id="section-security" style="<?= $activeTab === 'security' ? '' : 'display:none;' ?>">
-        <div class="card" id="password">
-            <div class="card-header" style="display:flex;align-items:center;gap:10px;padding:16px 20px;">
-                <div style="width:34px;height:34px;border-radius:8px;background:var(--color-warning-bg);color:var(--color-warning);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-                    <i data-lucide="lock" style="width:17px;height:17px;"></i>
-                </div>
+            <div class="pset-note">
+                <i data-lucide="shield-check" aria-hidden="true" style="width:16px;height:16px;flex-shrink:0;margin-top:2px;color:var(--color-primary-600);"></i>
                 <div>
-                    <h3 style="font-size:15px;margin:0;">Change Security Password</h3>
-                    <div style="font-size:12px;color:var(--color-text-muted);">Ensure your account credentials remain private and secure</div>
+                    <strong>Legal attribution &amp; record integrity (RA 8293)</strong>
+                    <p>Legal name, username, classification, and college/office affiliation are locked on active applicant accounts to protect authorship integrity on issued certificates. Submit a formal request to the <strong>ZPPSU Intellectual Property Office</strong> for official corrections.</p>
                 </div>
             </div>
-            <div class="card-body" style="padding:22px 24px;">
+
+            <?php elseif ($activeTab === 'security'): ?>
+            <div class="pset-panel" id="password">
                 <form method="POST">
                     <?php csrf_field(); ?>
                     <input type="hidden" name="form" value="password">
 
-                    <div class="form-group">
-                        <label for="current_password" class="form-label">
-                            Current Password <span class="required-mark">*</span>
-                        </label>
-                        <div class="input-icon-wrap has-left-icon has-right-icon">
-                            <i data-lucide="lock" class="input-icon-left"></i>
-                            <input 
-                                type="password" 
-                                id="current_password" 
-                                name="current_password" 
-                                class="form-control" 
-                                required 
-                                placeholder="Enter your current password"
-                            >
-                            <button type="button" class="password-toggle-btn" tabindex="-1" onclick="togglePass('current_password', this)" title="Show/hide password">
-                                <i data-lucide="eye" style="width:15px;height:15px;"></i>
-                            </button>
+                    <div class="pset-section">
+                        <div class="pset-section-meta">
+                            <h2 class="pset-section-title">Change password</h2>
+                            <p class="pset-section-desc">Keep your account protected to safeguard confidential invention disclosures.</p>
                         </div>
-                    </div>
-
-                    <div class="form-row">
-                        <div class="form-group">
-                            <label for="new_password" class="form-label">
-                                New Password <span class="required-mark">*</span>
-                            </label>
-                            <div class="input-icon-wrap has-left-icon has-right-icon">
-                                <i data-lucide="key-round" class="input-icon-left"></i>
-                                <input 
-                                    type="password" 
-                                    id="new_password" 
-                                    name="new_password" 
-                                    class="form-control" 
-                                    minlength="8" 
-                                    required 
-                                    placeholder="Minimum 8 characters"
-                                >
-                                <button type="button" class="password-toggle-btn" tabindex="-1" onclick="togglePass('new_password', this)" title="Show/hide password">
-                                    <i data-lucide="eye" style="width:15px;height:15px;"></i>
-                                </button>
+                        <div class="pset-section-body">
+                            <div class="form-group">
+                                <label for="current_password" class="form-label">Current Password <span class="required-mark" aria-hidden="true">*</span></label>
+                                <div class="input-icon-wrap has-right-icon">
+                                    <input type="password" id="current_password" name="current_password" class="form-control" autocomplete="current-password" spellcheck="false" required placeholder="Enter current password">
+                                    <button type="button" class="password-toggle-btn" data-password-target="#current_password" aria-label="Toggle current password visibility">
+                                        <i data-lucide="eye" aria-hidden="true"></i>
+                                    </button>
+                                </div>
                             </div>
-                            <div class="form-hint">
-                                <i data-lucide="info"></i>
-                                <span>Minimum 8 characters.</span>
-                            </div>
-                        </div>
 
-                        <div class="form-group">
-                            <label for="confirm_password" class="form-label">
-                                Confirm New Password <span class="required-mark">*</span>
-                            </label>
-                            <div class="input-icon-wrap has-left-icon has-right-icon">
-                                <i data-lucide="shield-check" class="input-icon-left"></i>
-                                <input 
-                                    type="password" 
-                                    id="confirm_password" 
-                                    name="confirm_password" 
-                                    class="form-control" 
-                                    minlength="8" 
-                                    required 
-                                    placeholder="Re-type your new password"
-                                >
-                                <button type="button" class="password-toggle-btn" tabindex="-1" onclick="togglePass('confirm_password', this)" title="Show/hide password">
-                                    <i data-lucide="eye" style="width:15px;height:15px;"></i>
-                                </button>
+                            <div class="form-group">
+                                <label for="new_password" class="form-label">New Password <span class="required-mark" aria-hidden="true">*</span></label>
+                                <div class="input-icon-wrap has-right-icon">
+                                    <input type="password" id="new_password" name="new_password" class="form-control"
+                                           minlength="8" autocomplete="new-password" spellcheck="false" required placeholder="Minimum 8 characters"
+                                           data-strength-meter="#appStrengthWrap" aria-describedby="appStrengthWrap">
+                                    <button type="button" class="password-toggle-btn" data-password-target="#new_password" aria-label="Toggle new password visibility">
+                                        <i data-lucide="eye" aria-hidden="true"></i>
+                                    </button>
+                                </div>
+                                <div class="password-strength-wrap" id="appStrengthWrap">
+                                    <div class="password-strength-track">
+                                        <span class="password-strength-segment"></span>
+                                        <span class="password-strength-segment"></span>
+                                        <span class="password-strength-segment"></span>
+                                        <span class="password-strength-segment"></span>
+                                    </div>
+                                    <div class="password-strength-status">
+                                        <span>Strength: <strong class="strength-text">Enter password</strong></span>
+                                        <span>Min. 8 characters</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="form-group" style="margin-bottom:0;">
+                                <label for="confirm_password" class="form-label">Confirm New Password <span class="required-mark" aria-hidden="true">*</span></label>
+                                <div class="input-icon-wrap has-right-icon">
+                                    <input type="password" id="confirm_password" name="confirm_password" class="form-control"
+                                           minlength="8" autocomplete="new-password" spellcheck="false" required placeholder="Re-enter new password"
+                                           data-match-target="#new_password" aria-describedby="appConfirmErr">
+                                    <button type="button" class="password-toggle-btn" data-password-target="#confirm_password" aria-label="Toggle confirm password visibility">
+                                        <i data-lucide="eye" aria-hidden="true"></i>
+                                    </button>
+                                </div>
+                                <div class="invalid-feedback" id="appConfirmErr" role="alert">
+                                    <i data-lucide="alert-circle" aria-hidden="true"></i>
+                                    <span>Passwords do not match.</span>
+                                </div>
+                                <div class="valid-feedback">
+                                    <i data-lucide="check-circle-2" aria-hidden="true"></i>
+                                    <span>Passwords match.</span>
+                                </div>
                             </div>
                         </div>
                     </div>
 
-                    <div style="padding-top:16px;border-top:1px solid var(--color-border);margin-top:22px;">
-                        <button type="submit" class="btn btn-accent" style="height:40px;padding:0 22px;">
-                            <i data-lucide="key" style="width:15px;height:15px;"></i>
-                            Update Password
+                    <div class="pset-foot">
+                        <span class="pset-foot-meta">Requires your current password to confirm</span>
+                        <button type="submit" class="btn btn-primary btn-sm" style="height:38px;padding:0 18px;">
+                            <i data-lucide="shield-check" aria-hidden="true" style="width:14px;height:14px;"></i>
+                            Update password
                         </button>
                     </div>
                 </form>
             </div>
-        </div>
 
-        <!-- Security Best Practices Callout -->
-        <div style="background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-lg);padding:18px 22px;margin-top:20px;box-shadow:var(--shadow-xs);">
-            <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;color:var(--color-text);">
-                <i data-lucide="shield" style="width:16px;height:16px;color:var(--color-warning);"></i>
-                <strong style="font-size:13px;">Security Best Practices</strong>
+            <div class="pset-note">
+                <i data-lucide="shield" aria-hidden="true" style="width:16px;height:16px;flex-shrink:0;margin-top:2px;color:var(--color-primary-600);"></i>
+                <div>
+                    <strong>Security guidelines</strong>
+                    <ul>
+                        <li>Do not share your credentials with co-authors or third parties.</li>
+                        <li>Your account holds confidential invention disclosures prior to public release.</li>
+                        <li>Always sign out when using shared university laboratory computers.</li>
+                    </ul>
+                </div>
             </div>
-            <ul style="margin:0;padding-left:20px;font-size:12.5px;color:var(--color-text-muted);line-height:1.6;">
-                <li>Do not share your institutional credentials with co-authors or student researchers.</li>
-                <li>Your account provides access to confidential invention disclosures and drafts before public release.</li>
-                <li>Ensure you sign out after using shared university laboratory computers or public workstations.</li>
-            </ul>
+            <?php endif; ?>
         </div>
     </div>
 </div>
-
-<script>
-    function switchProfileTab(tab) {
-        var secAccount = document.getElementById('section-account');
-        var secSecurity = document.getElementById('section-security');
-        var btnAccount = document.getElementById('tabBtnAccount');
-        var btnSecurity = document.getElementById('tabBtnSecurity');
-
-        if (tab === 'security') {
-            if (secAccount) secAccount.style.display = 'none';
-            if (secSecurity) secSecurity.style.display = 'block';
-            if (btnAccount) btnAccount.classList.remove('active');
-            if (btnSecurity) btnSecurity.classList.add('active');
-            if (window.history && window.history.replaceState) {
-                window.history.replaceState(null, '', '?tab=security');
-            }
-        } else {
-            if (secSecurity) secSecurity.style.display = 'none';
-            if (secAccount) secAccount.style.display = 'block';
-            if (btnSecurity) btnSecurity.classList.remove('active');
-            if (btnAccount) btnAccount.classList.add('active');
-            if (window.history && window.history.replaceState) {
-                window.history.replaceState(null, '', '?tab=account');
-            }
-        }
-        if (window.lucide) lucide.createIcons();
-    }
-
-    function togglePass(inputId, btn) {
-        var input = document.getElementById(inputId);
-        if (!input) return;
-        var icon = btn.querySelector('[data-lucide]') || btn.querySelector('svg');
-        var isText = input.type === 'text';
-        input.type = isText ? 'password' : 'text';
-        if (icon) {
-            icon.setAttribute('data-lucide', isText ? 'eye' : 'eye-off');
-            if (window.lucide) lucide.createIcons();
-        }
-    }
-</script>
 
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>

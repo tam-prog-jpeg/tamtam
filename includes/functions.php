@@ -1080,52 +1080,66 @@ function render_avatar_inner(?string $avatarPath, string $initials, int $size = 
 }
 
 /**
- * Handle profile picture upload (`form=avatar_upload`) or removal
- * (`form=avatar_remove`) uniformly across Admin, Evaluator, & Applicant.
- *
- * Returns an array of validation error strings (redirects on success).
- *
- * @return string[]
+ * Idempotently ensure `users.avatar_prompt_seen` exists once per request
+ * so older database dumps upgrade safely without runtime SQL errors.
  */
-function handle_profile_avatar_post(mysqli $conn, int $userId, string $roleLabel, string $redirectPath): array
+function ensure_avatar_onboarding_column(mysqli $conn): bool
 {
-    $form = $_POST['form'] ?? '';
-    if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !in_array($form, ['avatar_upload', 'avatar_remove'], true)) {
-        return [];
+    static $checked = null;
+    if ($checked !== null) {
+        return $checked;
+    }
+    $colRes = @mysqli_query($conn, "SHOW COLUMNS FROM users LIKE 'avatar_prompt_seen'");
+    if ($colRes && mysqli_num_rows($colRes) > 0) {
+        $checked = true;
+        return true;
+    }
+    $added = (bool) @mysqli_query(
+        $conn,
+        "ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_prompt_seen TINYINT(1) NOT NULL DEFAULT 0 AFTER avatar"
+    );
+    if ($added) {
+        @mysqli_query(
+            $conn,
+            "UPDATE users u SET u.avatar_prompt_seen = 1
+             WHERE u.avatar_prompt_seen = 0
+               AND ((u.avatar IS NOT NULL AND u.avatar <> '')
+                    OR EXISTS (SELECT 1 FROM audit_logs al WHERE al.user_id = u.user_id AND al.action = 'login'))"
+        );
+    }
+    $checked = $added;
+    return $checked;
+}
+
+/**
+ * Mark a user's one-time first-login avatar prompt as seen/dismissed.
+ */
+function mark_avatar_prompt_seen(mysqli $conn, int $userId): void
+{
+    if (ensure_avatar_onboarding_column($conn)) {
+        $st = @mysqli_prepare($conn, "UPDATE users SET avatar_prompt_seen = 1 WHERE user_id = ? LIMIT 1");
+        if ($st) {
+            mysqli_stmt_bind_param($st, 'i', $userId);
+            @mysqli_stmt_execute($st);
+            mysqli_stmt_close($st);
+        }
+    }
+    $_SESSION['show_avatar_onboarding'] = false;
+}
+
+/**
+ * Validate, persist, and activate an uploaded user profile picture.
+ * Shared by profile pages (`handle_profile_avatar_post`) and the
+ * first-login onboarding endpoint (`includes/avatar_onboarding.php`).
+ *
+ * @return array{ok:bool,error?:string,rel_path?:string,avatar_url?:string}
+ */
+function process_avatar_file_upload(mysqli $conn, int $userId, ?array $file, string $roleLabel): array
+{
+    if (!is_array($file) || ($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+        return ['ok' => false, 'error' => 'Please select an image file (JPG, PNG, or WebP) to upload.'];
     }
 
-    verify_csrf($_POST['csrf_token'] ?? '');
-
-    // Fetch existing avatar path first so old file can be removed after DB commit
-    $oldAvatar = null;
-    $curStmt = mysqli_prepare($conn, "SELECT avatar FROM users WHERE user_id = ? LIMIT 1");
-    if ($curStmt) {
-        mysqli_stmt_bind_param($curStmt, 'i', $userId);
-        mysqli_stmt_execute($curStmt);
-        $oldAvatar = mysqli_fetch_assoc(mysqli_stmt_get_result($curStmt))['avatar'] ?? null;
-        mysqli_stmt_close($curStmt);
-    }
-
-    if ($form === 'avatar_remove') {
-        $upd = mysqli_prepare($conn, "UPDATE users SET avatar = NULL WHERE user_id = ? LIMIT 1");
-        mysqli_stmt_bind_param($upd, 'i', $userId);
-        mysqli_stmt_execute($upd);
-        mysqli_stmt_close($upd);
-
-        delete_avatar_file($oldAvatar);
-        $_SESSION['avatar'] = null;
-
-        log_audit($conn, $userId, 'remove_avatar', "{$roleLabel} removed their profile picture");
-        set_flash('success', 'Profile picture removed.');
-        redirect($redirectPath);
-    }
-
-    // ---- Upload & strict validation ----
-    if (!isset($_FILES['avatar']) || !is_array($_FILES['avatar']) || ($_FILES['avatar']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
-        return ['Please select an image file (JPG, PNG, or WebP) to upload.'];
-    }
-
-    $file = $_FILES['avatar'];
     $maxBytes = 2 * 1024 * 1024; // 2 MB
     if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
         $errMsg = match ($file['error'] ?? -1) {
@@ -1133,26 +1147,26 @@ function handle_profile_avatar_post(mysqli $conn, int $userId, string $roleLabel
             UPLOAD_ERR_PARTIAL                        => 'Upload was interrupted. Please try again.',
             default                                   => 'Unable to upload profile picture. Please try again.',
         };
-        return [$errMsg];
+        return ['ok' => false, 'error' => $errMsg];
     }
 
     $size = (int) ($file['size'] ?? 0);
     if ($size <= 0) {
-        return ['The selected image file is empty.'];
+        return ['ok' => false, 'error' => 'The selected image file is empty.'];
     }
     if ($size > $maxBytes) {
-        return ['Profile picture must be 2 MB or smaller.'];
+        return ['ok' => false, 'error' => 'Profile picture must be 2 MB or smaller.'];
     }
 
     $tmpPath = (string) ($file['tmp_name'] ?? '');
     if ($tmpPath === '' || !is_uploaded_file($tmpPath)) {
-        return ['Invalid uploaded file submission.'];
+        return ['ok' => false, 'error' => 'Invalid uploaded file submission.'];
     }
 
     $ext = strtolower(pathinfo((string) ($file['name'] ?? ''), PATHINFO_EXTENSION));
     $allowedExts = ['jpg', 'jpeg', 'png', 'webp'];
     if (!in_array($ext, $allowedExts, true)) {
-        return ['Only JPG, PNG, or WebP images are allowed for profile pictures.'];
+        return ['ok' => false, 'error' => 'Only JPG, PNG, or WebP images are allowed for profile pictures.'];
     }
 
     $mimeMap = [
@@ -1170,24 +1184,33 @@ function handle_profile_avatar_post(mysqli $conn, int $userId, string $roleLabel
     }
     $imgInfo = @getimagesize($tmpPath);
     if (!is_array($imgInfo) || empty($imgInfo[0]) || empty($imgInfo[1])) {
-        return ['The selected file is not a valid raster image.'];
+        return ['ok' => false, 'error' => 'The selected file is not a valid raster image.'];
     }
     $infoMime = strtolower((string) ($imgInfo['mime'] ?? ''));
     $mimeToCheck = $detectedMime !== '' ? $detectedMime : $infoMime;
     if (!isset($mimeMap[$mimeToCheck]) || ($infoMime !== '' && !isset($mimeMap[$infoMime]))) {
-        return ['Unsupported image content. Please upload a genuine JPG, PNG, or WebP photo.'];
+        return ['ok' => false, 'error' => 'Unsupported image content. Please upload a genuine JPG, PNG, or WebP photo.'];
     }
     if ((int) $imgInfo[0] < 32 || (int) $imgInfo[1] < 32) {
-        return ['Profile picture must be at least 32 × 32 pixels.'];
+        return ['ok' => false, 'error' => 'Profile picture must be at least 32 × 32 pixels.'];
     }
     if ((int) $imgInfo[0] > 6000 || (int) $imgInfo[1] > 6000) {
-        return ['Profile picture dimensions must not exceed 6000 × 6000 pixels.'];
+        return ['ok' => false, 'error' => 'Profile picture dimensions must not exceed 6000 × 6000 pixels.'];
+    }
+
+    $oldAvatar = null;
+    $curStmt = mysqli_prepare($conn, "SELECT avatar FROM users WHERE user_id = ? LIMIT 1");
+    if ($curStmt) {
+        mysqli_stmt_bind_param($curStmt, 'i', $userId);
+        mysqli_stmt_execute($curStmt);
+        $oldAvatar = mysqli_fetch_assoc(mysqli_stmt_get_result($curStmt))['avatar'] ?? null;
+        mysqli_stmt_close($curStmt);
     }
 
     $canonicalExt = $mimeMap[$mimeToCheck];
     $targetDir = UPLOAD_DIR . 'avatars/';
     if (!is_dir($targetDir) && !@mkdir($targetDir, 0755, true)) {
-        return ['Server storage folder for profile pictures is unavailable.'];
+        return ['ok' => false, 'error' => 'Server storage folder for profile pictures is unavailable.'];
     }
 
     $storedName = bin2hex(random_bytes(16)) . '.' . $canonicalExt;
@@ -1195,23 +1218,81 @@ function handle_profile_avatar_post(mysqli $conn, int $userId, string $roleLabel
     $relPath    = 'uploads/avatars/' . $storedName;
 
     if (!@move_uploaded_file($tmpPath, $destPath)) {
-        return ['Could not save profile picture. Check write permissions on uploads/avatars/.'];
+        return ['ok' => false, 'error' => 'Could not save profile picture. Check write permissions on uploads/avatars/.'];
     }
 
-    $upd = mysqli_prepare($conn, "UPDATE users SET avatar = ? WHERE user_id = ? LIMIT 1");
+    $hasSeenCol = ensure_avatar_onboarding_column($conn);
+    $sql = $hasSeenCol
+        ? "UPDATE users SET avatar = ?, avatar_prompt_seen = 1 WHERE user_id = ? LIMIT 1"
+        : "UPDATE users SET avatar = ? WHERE user_id = ? LIMIT 1";
+    $upd = mysqli_prepare($conn, $sql);
     mysqli_stmt_bind_param($upd, 'si', $relPath, $userId);
     $saved = mysqli_stmt_execute($upd);
     mysqli_stmt_close($upd);
 
     if (!$saved) {
         @unlink($destPath);
-        return ['Failed to save profile picture reference. Please try again.'];
+        return ['ok' => false, 'error' => 'Failed to save profile picture reference. Please try again.'];
     }
 
     delete_avatar_file($oldAvatar);
     $_SESSION['avatar'] = $relPath;
+    $_SESSION['show_avatar_onboarding'] = false;
 
     log_audit($conn, $userId, 'update_avatar', "{$roleLabel} updated their profile picture");
+    return [
+        'ok'         => true,
+        'rel_path'   => $relPath,
+        'avatar_url' => user_avatar_url($relPath) ?: (BASE_URL . $relPath),
+    ];
+}
+
+/**
+ * Handle profile picture upload (`form=avatar_upload`) or removal
+ * (`form=avatar_remove`) uniformly across Admin, Evaluator, & Applicant.
+ *
+ * Returns an array of validation error strings (redirects on success).
+ *
+ * @return string[]
+ */
+function handle_profile_avatar_post(mysqli $conn, int $userId, string $roleLabel, string $redirectPath): array
+{
+    $form = $_POST['form'] ?? '';
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !in_array($form, ['avatar_upload', 'avatar_remove'], true)) {
+        return [];
+    }
+
+    verify_csrf($_POST['csrf_token'] ?? '');
+
+    if ($form === 'avatar_remove') {
+        $oldAvatar = null;
+        $curStmt = mysqli_prepare($conn, "SELECT avatar FROM users WHERE user_id = ? LIMIT 1");
+        if ($curStmt) {
+            mysqli_stmt_bind_param($curStmt, 'i', $userId);
+            mysqli_stmt_execute($curStmt);
+            $oldAvatar = mysqli_fetch_assoc(mysqli_stmt_get_result($curStmt))['avatar'] ?? null;
+            mysqli_stmt_close($curStmt);
+        }
+
+        $upd = mysqli_prepare($conn, "UPDATE users SET avatar = NULL WHERE user_id = ? LIMIT 1");
+        mysqli_stmt_bind_param($upd, 'i', $userId);
+        mysqli_stmt_execute($upd);
+        mysqli_stmt_close($upd);
+
+        delete_avatar_file($oldAvatar);
+        $_SESSION['avatar'] = null;
+        mark_avatar_prompt_seen($conn, $userId);
+
+        log_audit($conn, $userId, 'remove_avatar', "{$roleLabel} removed their profile picture");
+        set_flash('success', 'Profile picture removed.');
+        redirect($redirectPath);
+    }
+
+    $res = process_avatar_file_upload($conn, $userId, $_FILES['avatar'] ?? null, $roleLabel);
+    if (empty($res['ok'])) {
+        return [(string) ($res['error'] ?? 'Unable to upload profile picture.')];
+    }
+
     set_flash('success', 'Profile picture updated successfully.');
     redirect($redirectPath);
 }

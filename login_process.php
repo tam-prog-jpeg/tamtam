@@ -50,10 +50,13 @@ if (!$acctCheck['allowed'] || !$ipCheck['allowed']) {
     redirect('login.php');
 }
 
+$hasPromptCol = ensure_avatar_onboarding_column($conn);
+$promptSelect = $hasPromptCol ? ', u.avatar_prompt_seen' : ', 1 AS avatar_prompt_seen';
+
 $stmt = mysqli_prepare($conn, "
     SELECT u.user_id, u.username, u.email, u.password_hash,
            u.first_name, u.middle_initial, u.last_name,
-           u.status, u.is_verified, u.avatar, r.role_name
+           u.status, u.is_verified, u.avatar{$promptSelect}, r.role_name
     FROM users u
     JOIN roles r ON r.role_id = u.role_id
     WHERE u.username = ? OR u.email = ?
@@ -110,20 +113,35 @@ if (!empty($user['email'])) {
     rl_clear($conn, 'login_acct', rl_hash_key('acct', (string) $user['email']));
 }
 
-session_regenerate_id(true);
-$_SESSION['user_id']        = (int) $user['user_id'];
-$_SESSION['username']       = $user['username'];
-$_SESSION['first_name']     = $user['first_name'];
-$_SESSION['middle_initial'] = $user['middle_initial'] ?? '';
-$_SESSION['last_name']      = $user['last_name'];
-$_SESSION['full_name']      = format_person_name($user['last_name'], $user['first_name'], $user['middle_initial'] ?? '');
-$_SESSION['role_name']      = $canonicalRole;
-$_SESSION['is_verified']    = (int) ($user['is_verified'] ?? 1);
-$_SESSION['avatar']         = $user['avatar'] ?? null;
-$_SESSION['last_regen']     = time();
-$_SESSION['last_activity']  = time();
+// Detect brand-new account's first login BEFORE recording this login audit row
+$uidInt = (int) $user['user_id'];
+$priorLogins = 0;
+$plStmt = @mysqli_prepare($conn, "SELECT COUNT(*) AS cnt FROM audit_logs WHERE user_id = ? AND action = 'login'");
+if ($plStmt) {
+    mysqli_stmt_bind_param($plStmt, 'i', $uidInt);
+    mysqli_stmt_execute($plStmt);
+    $priorLogins = (int) (mysqli_fetch_assoc(mysqli_stmt_get_result($plStmt))['cnt'] ?? 0);
+    mysqli_stmt_close($plStmt);
+}
+$promptSeen  = (int) ($user['avatar_prompt_seen'] ?? 0);
+$hasAvatar   = user_avatar_url($user['avatar'] ?? null) !== null;
+$showOnboard = (!$hasAvatar && $promptSeen === 0 && $priorLogins === 0);
 
-log_audit($conn, (int) $user['user_id'], 'login', 'User logged in (' . $canonicalRole . ')');
+session_regenerate_id(true);
+$_SESSION['user_id']                = $uidInt;
+$_SESSION['username']               = $user['username'];
+$_SESSION['first_name']             = $user['first_name'];
+$_SESSION['middle_initial']         = $user['middle_initial'] ?? '';
+$_SESSION['last_name']              = $user['last_name'];
+$_SESSION['full_name']              = format_person_name($user['last_name'], $user['first_name'], $user['middle_initial'] ?? '');
+$_SESSION['role_name']              = $canonicalRole;
+$_SESSION['is_verified']            = (int) ($user['is_verified'] ?? 1);
+$_SESSION['avatar']                 = $user['avatar'] ?? null;
+$_SESSION['show_avatar_onboarding'] = $showOnboard;
+$_SESSION['last_regen']             = time();
+$_SESSION['last_activity']          = time();
+
+log_audit($conn, $uidInt, 'login', 'User logged in (' . $canonicalRole . ')');
 
 set_flash('success', 'Welcome back, ' . $_SESSION['full_name'] . '!');
 redirect(role_home($canonicalRole));
