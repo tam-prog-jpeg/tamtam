@@ -1,4 +1,4 @@
-# ZPPSU-IPO Management Portal — Design System (`v4.5`)
+# ZPPSU-IPO Management Portal — Design System (`v4.8`)
 
 - **Surface Profile (Step 1):** Multi-surface institutional system:
   - **Public Website (`v4.0`–`v4.2`):** Hybrid **Public Institutional Landing (`§B1`)** + **Editorial Gazette / Docs Archive (`§B6`)** (`index.php`, `about.php`, `services.php`, `announcements.php`, `announcement.php`, styled exclusively via `assets/css/public.css` + `assets/js/public.js`).
@@ -100,13 +100,14 @@ All primary application listing tables across Admin, Evaluator, and Applicant (`
 
 ---
 
-## 4. Typography (Unified System-Wide in `v4.5`)
+## 4. Typography & Responsive Scaling (Unified System-Wide in `v4.5`–`v4.8`)
 
 Shared across the public website (`public_head.php`), authentication portals (`login.php`, `register.php`), and all authenticated Admin, Applicant, and Evaluator views (`header.php`, `style.css`, `theme.css`, print reports, Chart.js graphs, and transactional emails):
 
-- **Formal Institutional Headings (`--font-serif`):** `Merriweather` (`700`; `900` on public hero, `letter-spacing: -0.012em`, `line-height: 1.28`) — page `<h1>` titles (excluding monospace tracking codes), dossier titles & numbered section headings (`.dossier-section-title`), modal titles (`.modal-head h3`), wizard step titles (`.wiz-head h2`), `admin/report_print.php` `<h1>`, and 403 notice heading.
-- **UI Headings & Body Prose (`--font-heading` / `--font-body`):** `Public Sans` (`400–700`, USWDS neutral government sans-serif) — navigation, compact card headings, buttons, badges, dense tables, KPI numerals, forms, Chart.js labels/tooltips, email templates, and `applicant/certificate.php` UI body (preserving `Cinzel` & `Playfair Display` on the formal certificate document itself). Dossier reading narratives are set at `15px` (`line-height: 1.72`, `max-width: 66ch`).
+- **Formal Institutional Headings (`--font-serif`):** `Merriweather` (`700`; `900` on public hero, `letter-spacing: -0.012em`, `line-height: 1.3`) — semantic page `<h1>` titles (1 per page across Admin & Applicant), `.sub-header-bar h2`, dossier titles & numbered section headings (`.dossier-section-title`), `.card-header h3`, `.pipeline-header h3`, `.filing-cta-band h2`, `.filing-step-card h3`, modal titles (`.modal-head h3`), wizard titles (`.wiz-head h2`, `.wiz-title`), `admin/report_print.php` `<h1>`, and 403/restricted notices.
+- **UI Headings & Body Prose (`--font-heading` / `--font-body`):** `Public Sans` (`400–700`, USWDS neutral government sans-serif; `.topbar-univ-name` normalized to `700` to prevent faux-bold) — navigation, buttons, badges, dense tables, KPI numerals, forms, Chart.js labels/tooltips, email templates, and `applicant/certificate.php` UI body (preserving `Cinzel` & `Playfair Display` on the formal certificate document itself). Dossier reading narratives are set at `15px` (`line-height: 1.72`, `max-width: 66ch`).
 - **Monospace (`--font-mono`):** `IBM Plex Mono` (`400–700`) — tracking codes (`YYYY-NNN`), uppercase author citations (`FAMILY NAME, FIRST NAME M.I.`), uppercase table headers (`10.5px`), tabular KPI numerals (`font-variant-numeric: tabular-nums`), timestamps, and statutory references.
+- **Responsive Breakpoints (`v4.8`):** `overflow-x: clip` + `min-width: 0` containment across `theme.css`, `public.css`, and `auth.css`; small-laptop rules at `≤ 1366px`, `≤ 1280px`, `≤ 1240px`, and short viewport height `max-height: 760px` (1280×720 / 1366×768 / 125%–150% DPI scaling); tablet/split-screen at `≤ 1120px` & `≤ 960px`; mobile at `≤ 680px`, `≤ 640px`, `≤ 480px`, and `≤ 420px`.
 
 ---
 

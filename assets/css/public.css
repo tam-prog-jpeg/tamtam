@@ -2928,8 +2928,42 @@ code {
 }
 
 /* =====================================================================
- * 15. RESPONSIVE BREAKPOINTS (LAPTOP / TABLET / MOBILE)
+ * 15. RESPONSIVE BREAKPOINTS (SMALL LAPTOP / TABLET / MOBILE)
  * ===================================================================== */
+html,
+body.pub-body {
+    overflow-x: clip;
+    max-width: 100%;
+}
+
+@media (max-width: 1280px) {
+    .pub-container { padding-inline: 20px; }
+    .pub-brand-wordmark { width: 136px; }
+    .pub-nav-link,
+    .pub-nav-trigger { padding-inline: 10px; font-size: 0.8125rem; }
+    .pub-hero-band { padding-block: 18px; }
+    .pub-hero-hub {
+        grid-template-columns: minmax(0, 1fr) 300px;
+        gap: 16px;
+    }
+    .pub-slide-split {
+        grid-template-columns: minmax(240px, 340px) minmax(0, 1fr);
+    }
+    .pub-slide-text-pane { padding: 24px 26px; }
+    .pub-carousel-viewport,
+    .pub-carousel-track { min-height: 348px; }
+    .pub-hero-bulletin { max-height: 404px; }
+}
+
+@media (max-height: 760px) and (min-width: 1081px) {
+    .pub-hero-band { padding-block: 14px; }
+    .pub-carousel-viewport,
+    .pub-carousel-track { min-height: 332px; }
+    .pub-hero-bulletin { max-height: 386px; }
+    .pub-slide-text-pane { padding: 20px 24px; }
+    .pub-slide-title { font-size: clamp(1.3rem, 2vw, 1.75rem); }
+}
+
 @media (max-width: 1080px) {
     .pub-brand-wordmark { width: 128px; }
     .pub-nav-link { padding: 10px 9px; font-size: 0.78125rem; }

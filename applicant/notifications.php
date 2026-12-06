@@ -78,8 +78,8 @@ require_once __DIR__ . '/../includes/header.php';
 <!-- 1. Deli-Prop Sub-Header Bar -->
 <div class="sub-header-bar">
     <div>
-        <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--color-primary);margin-bottom:2px;">Applicant Center</div>
-        <h2 style="font-size:18px;margin:0 0 4px;font-weight:700;">Status Updates &amp; Notifications</h2>
+        <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--color-primary-600);margin-bottom:2px;">Applicant Center</div>
+        <h1 style="font-size:19px;margin:0 0 4px;">Status Updates &amp; Notifications</h1>
         <div style="font-size:13px;color:var(--color-text-muted);">Real-time alerts regarding your submitted applications, verification remarks, and evaluation results.</div>
     </div>
     <div class="action-controls-group">

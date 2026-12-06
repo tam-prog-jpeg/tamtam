@@ -86,7 +86,7 @@ require_once __DIR__ . '/../includes/header.php';
 <!-- 1. Sub-Header Bar -->
 <div class="sub-header-bar">
     <div class="sub-header-left">
-        <h2>My Applications Directory</h2>
+        <h1 style="font-size:20px;margin:0 0 4px;">My Applications Directory</h1>
         <p>Monitor your filed IP disclosures, documentary revisions, and formal evaluations.</p>
     </div>
     <div class="sub-header-actions">
@@ -256,12 +256,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 <p style="margin:0;font-size:13px;color:var(--color-text-muted);">
                     <?= $search !== '' || $status !== '' ? 'No submissions match your active filter criteria.' : 'You have not submitted any IP applications yet.' ?>
                 </p>
-                <?php if ($search === '' && $status === ''): ?>
-                    <a href="<?= BASE_URL ?>applicant/submit_application.php" class="btn btn-primary btn-sm" data-open-submit-modal style="margin-top:14px;">
-                        <i data-lucide="plus" style="width:14px;height:14px;"></i>
-                        Submit Your First Application
-                    </a>
-                <?php else: ?>
+                <?php if ($search !== '' || $status !== ''): ?>
                     <a href="<?= BASE_URL ?>applicant/my_applications.php" class="btn btn-outline btn-sm" style="margin-top:10px;">Clear Filter</a>
                 <?php endif; ?>
             </div>

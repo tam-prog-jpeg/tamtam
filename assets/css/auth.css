@@ -1498,7 +1498,41 @@ body.auth-split-body {
 [data-theme="dark"] .auth-dialog-body a { color: #66C48D; }
 [data-theme="dark"] .auth-dialog-foot { border-top-color: #262C28; }
 
-/* ---- Responsive Breakpoints (Preserves Logical DOM Order) ---- */
+/* ---- Responsive Breakpoints (Small Laptops -> Mobile, Logical DOM Order) ---- */
+@media (max-width: 1280px) and (min-width: 921px) {
+    .auth-split-shell {
+        grid-template-columns: minmax(360px, 48%) minmax(0, 52%);
+    }
+    .auth-split-left {
+        padding: 18px 28px 24px;
+    }
+    .auth-split-main {
+        margin-block: 18px;
+    }
+}
+
+@media (max-height: 760px) and (min-width: 921px) {
+    .auth-split-left {
+        padding-block: 14px 18px;
+    }
+    .auth-split-main {
+        margin-block: 12px;
+    }
+    .auth-split-brand {
+        margin-bottom: 14px;
+    }
+    .auth-split-title {
+        font-size: 1.5rem;
+    }
+    .auth-split-field {
+        margin-bottom: 12px;
+    }
+    .auth-split-divider-box {
+        margin-top: 14px;
+        padding-top: 14px;
+    }
+}
+
 @media (max-width: 920px) {
     .auth-split-shell {
         grid-template-columns: 1fr;
@@ -2090,6 +2124,11 @@ body.auth-body.auth-reg-gov {
 [data-theme="dark"] .auth-reg-gov .auth-section-title { border-color: #2A312D; }
 [data-theme="dark"] .reg-gov-card-foot { color: #A9B1AC; }
 
+@media (max-height: 760px) and (min-width: 641px) {
+    .reg-gov-shell { margin: 16px auto 22px; }
+    .reg-gov-card { padding: 22px 26px 20px; }
+}
+
 @media (max-width: 640px) {
     .reg-gov-shell { margin: 18px auto 24px; padding-inline: 14px; }
     .reg-gov-card { padding: 20px 16px 18px; }
@@ -2098,6 +2137,15 @@ body.auth-body.auth-reg-gov {
     .auth-reg-gov .reg-actions { flex-direction: column-reverse; align-items: stretch; }
     .auth-split-submit.is-compact-lg,
     .reg-btn-back { width: 100%; }
+    .auth-reg-gov .auth-name-grid,
+    .auth-reg-gov .form-row-2 { grid-template-columns: 1fr !important; }
+}
+
+@media (max-width: 420px) {
+    .auth-split-wordmark,
+    .reg-gov-wordmark { width: 120px; }
+    .auth-split-left { padding-inline: 14px; }
+    .reg-gov-card { padding-inline: 12px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

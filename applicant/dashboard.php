@@ -112,9 +112,9 @@ require_once __DIR__ . '/../includes/header.php';
         <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;color:var(--color-accent-600);margin-bottom:2px;">
             Applicant Portal
         </div>
-        <h2 style="font-size:21px;margin:0 0 4px;font-weight:800;letter-spacing:-0.025em;">
+        <h1 style="font-size:21px;margin:0 0 4px;">
             Welcome, <?= clean(format_person_name($_SESSION['last_name'] ?? '', $_SESSION['first_name'] ?? '', $_SESSION['middle_initial'] ?? '')) ?>
-        </h2>
+        </h1>
         <div style="font-size:13px;color:var(--color-text-muted);">Track your submitted IP disclosures, PDF attachments, and official determinations.</div>
     </div>
     <div class="action-controls-group" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -333,13 +333,11 @@ require_once __DIR__ . '/../includes/header.php';
             <?php if (mysqli_num_rows($recentApps) === 0): ?>
                 <div class="empty-state" style="padding:44px 20px;text-align:center;">
                     <i data-lucide="file-question" style="width:34px;height:34px;color:var(--color-text-subtle);margin-bottom:8px;"></i>
-                    <p style="margin:0 0 12px;color:var(--color-text-muted);font-size:13.5px;">
+                    <p style="margin:0;color:var(--color-text-muted);font-size:13.5px;">
                         <?= $filterStatus !== '' ? 'No filings with this status.' : "You haven't submitted any applications yet." ?>
                     </p>
                     <?php if ($filterStatus !== ''): ?>
-                        <a href="<?= BASE_URL ?>applicant/dashboard.php" class="btn btn-outline btn-sm">Show All</a>
-                    <?php else: ?>
-                        <a href="<?= BASE_URL ?>applicant/submit_application.php" class="btn btn-primary btn-sm" data-open-submit-modal>Submit Your First Application</a>
+                        <a href="<?= BASE_URL ?>applicant/dashboard.php" class="btn btn-outline btn-sm" style="margin-top:12px;">Show All</a>
                     <?php endif; ?>
                 </div>
             <?php else: ?>
@@ -409,7 +407,7 @@ require_once __DIR__ . '/../includes/header.php';
                 <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(240px, 1fr));gap:16px;">
                     <?php while ($an = mysqli_fetch_assoc($announcements)): ?>
                     <div style="padding:14px 16px;border-radius:11px;background:var(--color-surface-subtle);border:1px solid var(--color-border-subtle);">
-                        <strong style="font-size:13.5px;color:var(--color-text);display:block;margin-bottom:4px;"><?= clean($an['title']) ?></strong>
+                        <strong style="font-family:var(--font-serif);font-size:13.5px;font-weight:700;letter-spacing:-0.01em;color:var(--color-text);display:block;margin-bottom:4px;"><?= clean($an['title']) ?></strong>
                         <p style="font-size:12.5px;color:var(--color-text-muted);margin:0 0 8px;line-height:1.55;"><?= clean($an['content']) ?></p>
                         <span style="font-family:var(--font-mono);font-size:11px;color:var(--color-text-subtle);"><?= format_date($an['posted_at'], 'M d, Y') ?></span>
                     </div>

@@ -121,7 +121,7 @@ require_once __DIR__ . '/../includes/header.php';
     <div class="sub-header-bar" style="margin-bottom:20px;">
         <div>
             <div class="form-label-eyebrow" style="color:var(--color-primary-600);margin-bottom:2px;">Applicant Portal</div>
-            <h2 style="font-size:18px;margin:0 0 4px;font-weight:700;">Account Settings &amp; Security</h2>
+            <h1 style="font-size:19px;margin:0 0 4px;">Account Settings &amp; Security</h1>
             <div style="font-size:13px;color:var(--color-text-muted);">Manage your institutional account details, contact reachability, and portal security credentials.</div>
         </div>
         <div class="action-controls-group" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -179,7 +179,7 @@ require_once __DIR__ . '/../includes/header.php';
                         <i data-lucide="user-check" style="width:17px;height:17px;"></i>
                     </div>
                     <div>
-                        <h3 style="font-size:15px;margin:0;font-weight:600;">Official Institutional Profile</h3>
+                        <h3 style="font-size:15px;margin:0;">Official Institutional Profile</h3>
                         <div style="font-size:12px;color:var(--color-text-muted);">Verified identity and contact information for intellectual property filings</div>
                     </div>
                 </div>
@@ -365,7 +365,7 @@ require_once __DIR__ . '/../includes/header.php';
                     <i data-lucide="lock" style="width:17px;height:17px;"></i>
                 </div>
                 <div>
-                    <h3 style="font-size:15px;margin:0;font-weight:600;">Change Security Password</h3>
+                    <h3 style="font-size:15px;margin:0;">Change Security Password</h3>
                     <div style="font-size:12px;color:var(--color-text-muted);">Ensure your account credentials remain private and secure</div>
                 </div>
             </div>

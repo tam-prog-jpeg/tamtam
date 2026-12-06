@@ -38,7 +38,7 @@ $application = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
 mysqli_stmt_close($stmt);
 
 if (!$application) {
-    die('<div style="font-family:sans-serif;padding:50px;text-align:center;color:#47584E;"><h2>Access Restricted</h2><p>This application is not approved yet, or you do not have permission to view its certificate.</p><p><a href="' . BASE_URL . 'applicant/my_applications.php" style="color:#105430;">&larr; Back to My Applications</a></p></div>');
+    die('<div style="font-family:\'Public Sans\',system-ui,-apple-system,\'Segoe UI\',Arial,sans-serif;padding:50px;text-align:center;color:#47584E;"><h2 style="font-family:\'Merriweather\',Georgia,serif;font-weight:700;color:#105430;">Access Restricted</h2><p>This application is not approved yet, or you do not have permission to view its certificate.</p><p><a href="' . BASE_URL . 'applicant/my_applications.php" style="color:#105430;font-weight:600;">&larr; Back to My Applications</a></p></div>');
 }
 ?>
 <!DOCTYPE html>
