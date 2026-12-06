@@ -2936,32 +2936,55 @@ body.pub-body {
     max-width: 100%;
 }
 
-@media (max-width: 1280px) {
-    .pub-container { padding-inline: 20px; }
-    .pub-brand-wordmark { width: 136px; }
-    .pub-nav-link,
-    .pub-nav-trigger { padding-inline: 10px; font-size: 0.8125rem; }
+/* Relaxed proportional zoom-out on small laptops (1280x720, 1366x768, 1440x900) */
+@media (min-width: 961px) and (max-width: 1480px),
+       (min-width: 961px) and (max-height: 820px) {
+    html { font-size: 14.5px; }
+    .pub-container { padding-inline: 24px; }
     .pub-hero-band { padding-block: 18px; }
     .pub-hero-hub {
-        grid-template-columns: minmax(0, 1fr) 300px;
+        grid-template-columns: minmax(0, 1fr) 306px;
+        gap: 18px;
+    }
+    .pub-slide-split {
+        grid-template-columns: minmax(240px, 344px) minmax(0, 1fr);
+    }
+    .pub-slide-text-pane { padding: 24px 28px; }
+    .pub-carousel-viewport,
+    .pub-carousel-track { min-height: 344px; }
+    .pub-hero-bulletin { max-height: 396px; }
+}
+
+@media (min-width: 961px) and (max-width: 1280px) {
+    html { font-size: 13.75px; }
+    .pub-container { padding-inline: 22px; }
+    .pub-brand-wordmark { width: 132px; }
+    .pub-nav-link,
+    .pub-nav-trigger { padding-inline: 10px; font-size: 0.84rem; }
+    .pub-hero-band { padding-block: 15px; }
+    .pub-hero-hub {
+        grid-template-columns: minmax(0, 1fr) 286px;
         gap: 16px;
     }
     .pub-slide-split {
-        grid-template-columns: minmax(240px, 340px) minmax(0, 1fr);
+        grid-template-columns: minmax(220px, 316px) minmax(0, 1fr);
     }
-    .pub-slide-text-pane { padding: 24px 26px; }
+    .pub-slide-text-pane { padding: 20px 24px; }
     .pub-carousel-viewport,
-    .pub-carousel-track { min-height: 348px; }
-    .pub-hero-bulletin { max-height: 404px; }
+    .pub-carousel-track { min-height: 316px; }
+    .pub-hero-bulletin { max-height: 368px; }
 }
 
-@media (max-height: 760px) and (min-width: 1081px) {
-    .pub-hero-band { padding-block: 14px; }
+@media (max-height: 700px) and (min-width: 1081px) {
+    .pub-hero-band { padding-block: 12px; }
     .pub-carousel-viewport,
-    .pub-carousel-track { min-height: 332px; }
-    .pub-hero-bulletin { max-height: 386px; }
-    .pub-slide-text-pane { padding: 20px 24px; }
-    .pub-slide-title { font-size: clamp(1.3rem, 2vw, 1.75rem); }
+    .pub-carousel-track { min-height: 296px; }
+    .pub-hero-bulletin { max-height: 348px; }
+    .pub-slide-text-pane { padding: 18px 22px; }
+}
+
+@media (max-width: 960px) {
+    html { font-size: 15px; }
 }
 
 @media (max-width: 1080px) {

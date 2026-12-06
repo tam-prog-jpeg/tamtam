@@ -1498,38 +1498,67 @@ body.auth-split-body {
 [data-theme="dark"] .auth-dialog-body a { color: #66C48D; }
 [data-theme="dark"] .auth-dialog-foot { border-top-color: #262C28; }
 
-/* ---- Responsive Breakpoints (Small Laptops -> Mobile, Logical DOM Order) ---- */
-@media (max-width: 1280px) and (min-width: 921px) {
+/* ---- Responsive Breakpoints (Relaxed Small-Laptop Zoom-Out -> Mobile) ---- */
+@media (min-width: 921px) and (max-width: 1480px),
+       (min-width: 921px) and (max-height: 820px) {
+    html {
+        font-size: 14.5px;
+    }
     .auth-split-shell {
-        grid-template-columns: minmax(360px, 48%) minmax(0, 52%);
+        grid-template-columns: minmax(360px, 46%) minmax(0, 54%);
     }
     .auth-split-left {
-        padding: 18px 28px 24px;
+        padding: 16px 28px 20px;
     }
     .auth-split-main {
-        margin-block: 18px;
-    }
-}
-
-@media (max-height: 760px) and (min-width: 921px) {
-    .auth-split-left {
-        padding-block: 14px 18px;
-    }
-    .auth-split-main {
-        margin-block: 12px;
+        max-width: 392px;
+        margin-block: 14px;
     }
     .auth-split-brand {
         margin-bottom: 14px;
     }
+    .auth-split-seal {
+        width: 40px;
+        height: 40px;
+    }
+    .auth-split-wordmark {
+        width: 142px;
+    }
     .auth-split-title {
-        font-size: 1.5rem;
+        font-size: 1.55rem;
     }
     .auth-split-field {
         margin-bottom: 12px;
     }
+    .auth-split-input {
+        height: 40px;
+    }
+    .auth-split-submit {
+        min-height: 41px;
+    }
     .auth-split-divider-box {
         margin-top: 14px;
         padding-top: 14px;
+    }
+}
+
+@media (min-width: 921px) and (max-width: 1280px),
+       (min-width: 921px) and (max-height: 700px) {
+    html {
+        font-size: 13.75px;
+    }
+    .auth-split-left {
+        padding: 12px 24px 16px;
+    }
+    .auth-split-main {
+        max-width: 376px;
+        margin-block: 10px;
+    }
+    .auth-split-input {
+        height: 38px;
+    }
+    .auth-split-submit {
+        min-height: 39px;
     }
 }
 
@@ -2124,9 +2153,18 @@ body.auth-body.auth-reg-gov {
 [data-theme="dark"] .auth-reg-gov .auth-section-title { border-color: #2A312D; }
 [data-theme="dark"] .reg-gov-card-foot { color: #A9B1AC; }
 
-@media (max-height: 760px) and (min-width: 641px) {
-    .reg-gov-shell { margin: 16px auto 22px; }
-    .reg-gov-card { padding: 22px 26px 20px; }
+@media (min-width: 641px) and (max-width: 1480px),
+       (min-width: 641px) and (max-height: 820px) {
+    .reg-gov-shell { max-width: 680px; margin: 16px auto 22px; }
+    .reg-gov-card { padding: 22px 28px 20px; }
+    .reg-gov-wordmark { width: 144px; }
+    .auth-reg-gov .form-control,
+    .auth-reg-gov .form-select { min-height: 40px; }
+}
+
+@media (min-width: 641px) and (max-width: 1280px) {
+    .reg-gov-shell { max-width: 648px; margin: 14px auto 18px; }
+    .reg-gov-card { padding: 18px 24px 18px; }
 }
 
 @media (max-width: 640px) {
