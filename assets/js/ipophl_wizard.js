@@ -293,13 +293,128 @@
         node?.querySelector('input')?.focus();
     });
 
+    // ---- Sticky Step 2 Section Jump Rail (#wizSecNav) ----
+    let activeNavPairs = [];
+    let navRafPending = false;
+    const wizBodyEl = byId('wizBody');
+
+    function shortSectionLabel(cardEl) {
+        const titleEl = cardEl.querySelector('.ipf-card-title');
+        if (!titleEl) return 'Section';
+        // Read direct text nodes only so optional badges are excluded
+        let txt = '';
+        titleEl.childNodes.forEach((n) => {
+            if (n.nodeType === 3) txt += n.textContent;
+        });
+        txt = txt.replace(/\s+/g, ' ').trim();
+        txt = txt.replace(/^Box\s+No\.\s+[IVX]+\s*[—–-]\s*/i, '');
+        txt = txt.replace(/\s*\([^)]*\)\s*$/g, '').trim();
+        if (txt.length > 26) {
+            const cut = txt.slice(0, 26).replace(/\s+\S*$/, '');
+            txt = (cut || txt.slice(0, 24)) + '…';
+        }
+        return txt || 'Section';
+    }
+
+    function syncSectionNavVisibility() {
+        activeNavPairs.forEach((pair) => {
+            pair.btn.hidden = Boolean(pair.card.hidden);
+        });
+        updateActiveSectionPill();
+    }
+
+    function updateActiveSectionPill() {
+        if (!wizBodyEl || activeNavPairs.length === 0) return;
+        const bodyRect = wizBodyEl.getBoundingClientRect();
+        const threshold = bodyRect.top + 110;
+        let currentPair = null;
+        for (let i = 0; i < activeNavPairs.length; i++) {
+            const pair = activeNavPairs[i];
+            if (pair.card.hidden) continue;
+            if (!currentPair) currentPair = pair;
+            const top = pair.card.getBoundingClientRect().top;
+            if (top <= threshold) currentPair = pair;
+        }
+        activeNavPairs.forEach((pair) => {
+            const isCurr = pair === currentPair;
+            pair.btn.classList.toggle('is-current', isCurr);
+            if (isCurr) pair.btn.setAttribute('aria-current', 'location');
+            else pair.btn.removeAttribute('aria-current');
+        });
+    }
+
+    function rebuildSectionNav(catName) {
+        const nav = byId('wizSecNav');
+        if (!nav) return;
+        nav.innerHTML = '';
+        activeNavPairs = [];
+        if (OFFICIAL_CATS.indexOf(catName) === -1) {
+            nav.hidden = true;
+            return;
+        }
+        const panel = overlay.querySelector('[data-wiz-panel="' + CSS.escape(catName) + '"]');
+        if (!panel) {
+            nav.hidden = true;
+            return;
+        }
+        const cards = Array.from(panel.children).filter((el) => el.classList && el.classList.contains('ipf-card'));
+        if (cards.length < 2) {
+            nav.hidden = true;
+            return;
+        }
+        const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        cards.forEach((card, i) => {
+            const numTxt = (card.querySelector('.ipf-card-num')?.textContent || String(i + 1)).trim();
+            const lblTxt = shortSectionLabel(card);
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'wiz-sec-pill';
+            btn.hidden = Boolean(card.hidden);
+
+            const numSpan = document.createElement('span');
+            numSpan.className = 'wiz-sec-pill-num';
+            numSpan.textContent = numTxt;
+
+            const txtSpan = document.createElement('span');
+            txtSpan.textContent = lblTxt;
+
+            btn.appendChild(numSpan);
+            btn.appendChild(txtSpan);
+            btn.addEventListener('click', () => {
+                if (card.hidden) return;
+                card.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
+                activeNavPairs.forEach((p) => {
+                    const hit = p.card === card;
+                    p.btn.classList.toggle('is-current', hit);
+                    if (hit) p.btn.setAttribute('aria-current', 'location');
+                    else p.btn.removeAttribute('aria-current');
+                });
+            });
+            nav.appendChild(btn);
+            activeNavPairs.push({ card, btn });
+        });
+        nav.hidden = false;
+        updateActiveSectionPill();
+    }
+
+    if (wizBodyEl) {
+        wizBodyEl.addEventListener('scroll', () => {
+            if (navRafPending || activeNavPairs.length === 0) return;
+            navRafPending = true;
+            requestAnimationFrame(() => {
+                navRafPending = false;
+                updateActiveSectionPill();
+            });
+        }, { passive: true });
+    }
+
     // ---- Live Listeners ----
     byId('wiz_title')?.addEventListener('input', syncTitleMirror);
     form.addEventListener('change', (e) => {
         const n = e.target?.name || '';
-        if (n.startsWith('cr_')) syncCopyrightUI();
-        else if (n.startsWith('um_')) syncUmUI();
-        else if (n.startsWith('id_')) syncIdUI();
+        if (n.startsWith('cr_')) { syncCopyrightUI(); syncSectionNavVisibility(); }
+        else if (n.startsWith('um_')) { syncUmUI(); syncSectionNavVisibility(); }
+        else if (n.startsWith('id_')) { syncIdUI(); syncSectionNavVisibility(); }
     });
     form.addEventListener('input', (e) => {
         if (e.target && e.target.hasAttribute('data-sheet-group')) {
@@ -319,6 +434,7 @@
         if (catName === 'Industrial Design') syncIdUI();
         updateEmptyHints();
         updateSheetTotals();
+        rebuildSectionNav(catName);
     }
 
     function validateStep(stepNum, catName, markErr) {
@@ -572,6 +688,7 @@
         syncUmUI();
         syncIdUI();
         syncTitleMirror();
+        syncSectionNavVisibility();
     }
 
     function reset() {
@@ -585,6 +702,7 @@
         syncTitleMirror();
         updateEmptyHints();
         updateSheetTotals();
+        rebuildSectionNav('');
     }
 
     window.IPOPHLWizard = {

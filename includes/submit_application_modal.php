@@ -99,86 +99,88 @@ $wizCategoryMeta = [
     data-has-server-errors="<?= !empty($wizErrors) ? '1' : '0' ?>"
     data-clear-draft="<?= $wizClearDraft ? '1' : '0' ?>"
 >
-    <div class="wiz-dialog" role="document">
-        <!-- Pinned Header + Concrete Step Progress Tracker -->
+    <div class="wiz-dialog is-sheet" role="document">
+        <!-- Pinned Single-Plane Editorial Header + Flush Progress Rule -->
         <div class="wiz-header">
-            <div class="wiz-header-top">
-                <div class="wiz-title-group">
-                    <div class="wiz-eyebrow-row">
-                        <span class="wiz-step-counter" id="wizStepCounter">STEP 1 OF 4</span>
-                        <span class="wiz-draft-pill" id="wizDraftBadge" hidden>
-                            <i data-lucide="check" style="width:11px;height:11px;"></i>
-                            <span>Draft saved</span>
-                        </span>
+            <div class="wiz-header-inner">
+                <div class="wiz-header-top">
+                    <div class="wiz-title-group">
+                        <div class="wiz-eyebrow-row">
+                            <span class="wiz-step-counter" id="wizStepCounter">STEP 1 OF 4</span>
+                            <span class="wiz-draft-pill" id="wizDraftBadge" hidden>
+                                <i data-lucide="check" style="width:12px;height:12px;"></i>
+                                <span>Draft saved</span>
+                            </span>
+                        </div>
+                        <h2 class="wiz-title" id="wizModalTitle">File a New IP Application</h2>
                     </div>
-                    <h2 class="wiz-title" id="wizModalTitle">File a New IP Application</h2>
+                    <div class="wiz-header-controls">
+                        <button type="button" class="wiz-text-btn" id="wizClearDraftBtn" hidden title="Reset saved draft fields">
+                            Clear draft
+                        </button>
+                        <button type="button" class="wiz-close-btn" id="wizCloseBtn" aria-label="Close application form" title="Close (Esc)">
+                            <i data-lucide="x" style="width:18px;height:18px;"></i>
+                        </button>
+                    </div>
                 </div>
-                <div class="wiz-header-controls">
-                    <button type="button" class="wiz-text-btn" id="wizClearDraftBtn" hidden title="Reset saved draft fields">
-                        Clear draft
-                    </button>
-                    <button type="button" class="wiz-close-btn" id="wizCloseBtn" aria-label="Close application modal" title="Close (Esc)">
-                        <i data-lucide="x" style="width:18px;height:18px;"></i>
-                    </button>
+
+                <!-- Flat Horizontal 4-Step Text Stepper -->
+                <nav class="wiz-stepper-wrap" aria-label="Application filing progress">
+                    <ol class="wiz-stepper" id="wizStepper">
+                        <li class="wiz-step-item is-active" data-step-indicator="1">
+                            <button type="button" class="wiz-step-btn" data-goto-step="1" aria-current="step">
+                                <span class="wiz-step-dot" aria-hidden="true">
+                                    <span class="wiz-step-num">1</span>
+                                    <i data-lucide="check" class="wiz-step-check" style="width:11px;height:11px;"></i>
+                                </span>
+                                <span class="wiz-step-label">Category &amp; Title</span>
+                            </button>
+                        </li>
+                        <li class="wiz-step-item" data-step-indicator="2">
+                            <button type="button" class="wiz-step-btn" data-goto-step="2" disabled>
+                                <span class="wiz-step-dot" aria-hidden="true">
+                                    <span class="wiz-step-num">2</span>
+                                    <i data-lucide="check" class="wiz-step-check" style="width:11px;height:11px;"></i>
+                                </span>
+                                <span class="wiz-step-label">Filing Form</span>
+                            </button>
+                        </li>
+                        <li class="wiz-step-item" data-step-indicator="3">
+                            <button type="button" class="wiz-step-btn" data-goto-step="3" disabled>
+                                <span class="wiz-step-dot" aria-hidden="true">
+                                    <span class="wiz-step-num">3</span>
+                                    <i data-lucide="check" class="wiz-step-check" style="width:11px;height:11px;"></i>
+                                </span>
+                                <span class="wiz-step-label">PDF Files</span>
+                            </button>
+                        </li>
+                        <li class="wiz-step-item" data-step-indicator="4">
+                            <button type="button" class="wiz-step-btn" data-goto-step="4" disabled>
+                                <span class="wiz-step-dot" aria-hidden="true">
+                                    <span class="wiz-step-num">4</span>
+                                    <i data-lucide="check" class="wiz-step-check" style="width:11px;height:11px;"></i>
+                                </span>
+                                <span class="wiz-step-label">Review &amp; Submit</span>
+                            </button>
+                        </li>
+                    </ol>
+                </nav>
+
+                <!-- Inline Safe Dismissal Safeguard (replaces native confirm dialog) -->
+                <div class="wiz-dismiss-bar" id="wizDismissBar" role="alertdialog" aria-labelledby="wizDismissMsg" hidden>
+                    <div class="wiz-dismiss-text" id="wizDismissMsg">
+                        <i data-lucide="info" style="width:15px;height:15px;flex-shrink:0;"></i>
+                        <span>Close this form? Your typed entries stay saved as a draft in this browser tab.</span>
+                    </div>
+                    <div class="wiz-dismiss-actions">
+                        <button type="button" class="btn btn-outline btn-sm" id="wizKeepEditingBtn">Keep Editing</button>
+                        <button type="button" class="btn btn-outline btn-sm" id="wizCloseKeepDraftBtn">Save &amp; Close</button>
+                        <button type="button" class="btn btn-sm wiz-btn-discard" id="wizDiscardCloseBtn">Discard</button>
+                    </div>
                 </div>
             </div>
-
-            <!-- Numbered Horizontal 4-Step Progress Stepper -->
-            <nav class="wiz-stepper-wrap" aria-label="Application filing progress">
-                <ol class="wiz-stepper" id="wizStepper">
-                    <li class="wiz-step-item is-active" data-step-indicator="1">
-                        <button type="button" class="wiz-step-btn" data-goto-step="1" aria-current="step">
-                            <span class="wiz-step-dot" aria-hidden="true">
-                                <span class="wiz-step-num">1</span>
-                                <i data-lucide="check" class="wiz-step-check" style="width:12px;height:12px;"></i>
-                            </span>
-                            <span class="wiz-step-label">Category &amp; Title</span>
-                        </button>
-                    </li>
-                    <li class="wiz-step-item" data-step-indicator="2">
-                        <button type="button" class="wiz-step-btn" data-goto-step="2" disabled>
-                            <span class="wiz-step-dot" aria-hidden="true">
-                                <span class="wiz-step-num">2</span>
-                                <i data-lucide="check" class="wiz-step-check" style="width:12px;height:12px;"></i>
-                            </span>
-                            <span class="wiz-step-label">Disclosure</span>
-                        </button>
-                    </li>
-                    <li class="wiz-step-item" data-step-indicator="3">
-                        <button type="button" class="wiz-step-btn" data-goto-step="3" disabled>
-                            <span class="wiz-step-dot" aria-hidden="true">
-                                <span class="wiz-step-num">3</span>
-                                <i data-lucide="check" class="wiz-step-check" style="width:12px;height:12px;"></i>
-                            </span>
-                            <span class="wiz-step-label">PDF Files</span>
-                        </button>
-                    </li>
-                    <li class="wiz-step-item" data-step-indicator="4">
-                        <button type="button" class="wiz-step-btn" data-goto-step="4" disabled>
-                            <span class="wiz-step-dot" aria-hidden="true">
-                                <span class="wiz-step-num">4</span>
-                                <i data-lucide="check" class="wiz-step-check" style="width:12px;height:12px;"></i>
-                            </span>
-                            <span class="wiz-step-label">Review &amp; Submit</span>
-                        </button>
-                    </li>
-                </ol>
-                <div class="wiz-progress-track" role="progressbar" aria-valuemin="1" aria-valuemax="4" aria-valuenow="1" aria-label="Filing step progress" id="wizProgressBar">
-                    <div class="wiz-progress-fill" id="wizProgressFill" style="width:25%;"></div>
-                </div>
-            </nav>
-
-            <!-- Inline Safe Dismissal Safeguard (replaces native confirm dialog) -->
-            <div class="wiz-dismiss-bar" id="wizDismissBar" role="alertdialog" aria-labelledby="wizDismissMsg" hidden>
-                <div class="wiz-dismiss-text" id="wizDismissMsg">
-                    <i data-lucide="info" style="width:15px;height:15px;flex-shrink:0;"></i>
-                    <span>Close this wizard? Your typed inputs stay saved as a draft in this browser tab.</span>
-                </div>
-                <div class="wiz-dismiss-actions">
-                    <button type="button" class="btn btn-outline btn-sm" id="wizKeepEditingBtn">Keep Editing</button>
-                    <button type="button" class="btn btn-outline btn-sm" id="wizCloseKeepDraftBtn">Save &amp; Close</button>
-                    <button type="button" class="btn btn-sm wiz-btn-discard" id="wizDiscardCloseBtn">Discard</button>
-                </div>
+            <div class="wiz-progress-track" role="progressbar" aria-valuemin="1" aria-valuemax="4" aria-valuenow="1" aria-label="Filing step progress" id="wizProgressBar">
+                <div class="wiz-progress-fill" id="wizProgressFill" style="width:25%;"></div>
             </div>
         </div>
 
@@ -196,8 +198,9 @@ $wizCategoryMeta = [
         >
             <?php csrf_field(); ?>
 
-            <!-- Scrollable Step Body -->
+            <!-- Scrollable Single-Plane Form Sheet -->
             <div class="wiz-body" id="wizBody">
+            <div class="wiz-inner">
 
                 <?php if (!empty($wizErrors)): ?>
                 <div class="wiz-alert-box" id="wizServerErrors" role="alert">
@@ -235,15 +238,7 @@ $wizCategoryMeta = [
                     </div>
 
                     <div class="wiz-field-group" id="wizCategoryField">
-                        <div class="wiz-section-bar">
-                            <span class="wiz-section-tag">1A</span>
-                            <div>
-                                <div class="wiz-section-heading">Application Category <span class="required-mark">*</span></div>
-                                <div class="wiz-section-sub">Select the intellectual property protection category for your filing.</div>
-                            </div>
-                        </div>
-
-                        <label for="wiz_type_id" class="form-label" style="font-weight:700;">
+                        <label for="wiz_type_id" class="form-label">
                             Application Category <span class="required-mark">*</span>
                         </label>
                         <div class="wiz-select-wrap">
@@ -297,7 +292,7 @@ $wizCategoryMeta = [
 
                     <div class="wiz-field-group">
                         <div class="form-label-row">
-                            <label for="wiz_title" class="form-label" style="font-weight:700;">
+                            <label for="wiz_title" class="form-label">
                                 Title of the Work / Invention <span class="required-mark">*</span>
                             </label>
                             <span class="field-counter" id="wizTitleCounter">0 / 255</span>
@@ -359,6 +354,9 @@ $wizCategoryMeta = [
                         </div>
                         <button type="button" class="wiz-text-btn" data-goto-step="1">Change category</button>
                     </div>
+
+                    <!-- Sticky Quick Section Outline (auto-populated for multi-section IPOPHL forms) -->
+                    <div class="wiz-sec-nav" id="wizSecNav" role="navigation" aria-label="Jump to form section" hidden></div>
 
                     <!-- PATENT -->
                     <div class="wiz-cat-panel" data-wiz-panel="Patent" hidden>
@@ -553,35 +551,35 @@ $wizCategoryMeta = [
                         </div>
                     </div>
 
-                    <!-- Summary Card 1: Overview -->
+                    <!-- Summary 1: Overview -->
                     <div class="wiz-review-group">
                         <div class="wiz-review-group-head">
                             <span>1. Classification &amp; Authorship</span>
                             <button type="button" class="wiz-text-btn" data-goto-step="1">Edit</button>
                         </div>
-                        <div class="dossier-summary-box">
+                        <div class="dossier-summary-box is-flat-summary">
                             <dl class="dossier-summary-list" id="wizReviewOverview"></dl>
                         </div>
                     </div>
 
-                    <!-- Summary Card 2: Disclosure -->
+                    <!-- Summary 2: Disclosure -->
                     <div class="wiz-review-group">
                         <div class="wiz-review-group-head">
-                            <span>2. Technical Disclosure</span>
+                            <span>2. Filing Details</span>
                             <button type="button" class="wiz-text-btn" data-goto-step="2">Edit</button>
                         </div>
-                        <div class="dossier-summary-box">
+                        <div class="dossier-summary-box is-flat-summary">
                             <dl class="dossier-summary-list" id="wizReviewDisclosure"></dl>
                         </div>
                     </div>
 
-                    <!-- Summary Card 3: Attachments -->
+                    <!-- Summary 3: Attachments -->
                     <div class="wiz-review-group">
                         <div class="wiz-review-group-head">
                             <span>3. PDF Attachments</span>
                             <button type="button" class="wiz-text-btn" data-goto-step="3">Edit</button>
                         </div>
-                        <div class="dossier-summary-box">
+                        <div class="dossier-summary-box is-flat-summary">
                             <dl class="dossier-summary-list" id="wizReviewFiles"></dl>
                         </div>
                     </div>
@@ -640,29 +638,32 @@ $wizCategoryMeta = [
                         <div class="wiz-pipe-step"><strong>3. Final Approval</strong><span>Sequential registry certificate</span></div>
                     </div>
                 </section>
+            </div><!-- /.wiz-inner -->
             </div><!-- /.wiz-body -->
 
-            <!-- Pinned Footer Controls (never jump vertically between steps) -->
+            <!-- Pinned Footer Controls (aligned to the same reading axis) -->
             <div class="wiz-footer">
-                <div class="wiz-footer-left">
-                    <button type="button" class="btn btn-outline" id="wizBackBtn" hidden style="display:none;">
-                        <i data-lucide="arrow-left" style="width:15px;height:15px;"></i>
-                        Back
-                    </button>
-                    <button type="button" class="btn btn-outline" id="wizCancelBtn">
-                        Cancel
-                    </button>
-                </div>
-                <div class="wiz-footer-right">
-                    <span class="wiz-footer-hint" id="wizFooterHint">Next: Disclosure</span>
-                    <button type="button" class="btn btn-primary" id="wizNextBtn">
-                        Continue
-                        <i data-lucide="arrow-right" style="width:15px;height:15px;"></i>
-                    </button>
-                    <button type="submit" class="btn btn-primary" id="wizSubmitBtn" hidden style="display:none;">
-                        <i data-lucide="send" style="width:15px;height:15px;"></i>
-                        Submit Application
-                    </button>
+                <div class="wiz-footer-inner">
+                    <div class="wiz-footer-left">
+                        <button type="button" class="btn btn-outline" id="wizBackBtn" hidden style="display:none;">
+                            <i data-lucide="arrow-left" style="width:15px;height:15px;"></i>
+                            Back
+                        </button>
+                        <button type="button" class="btn btn-outline" id="wizCancelBtn">
+                            Cancel
+                        </button>
+                    </div>
+                    <div class="wiz-footer-right">
+                        <span class="wiz-footer-hint" id="wizFooterHint">Next: Filing Form</span>
+                        <button type="button" class="btn btn-primary" id="wizNextBtn">
+                            Continue
+                            <i data-lucide="arrow-right" style="width:15px;height:15px;"></i>
+                        </button>
+                        <button type="submit" class="btn btn-primary" id="wizSubmitBtn" hidden style="display:none;">
+                            <i data-lucide="send" style="width:15px;height:15px;"></i>
+                            Submit Application
+                        </button>
+                    </div>
                 </div>
             </div>
         </form>

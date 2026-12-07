@@ -307,3 +307,23 @@ All charts adapt dynamically via `zppsu:themechange` and refine point-style lege
   - Group head bar (`.ipfd-group-head`): `#2B3B31` on `#F5F6F4` (**10.93:1** AAA) / `#B9CCC0` on `#1C201E` (**9.78:1** AAA).
 - **Adversarial Review Note (`v6.0` — `ui-ux-kit` §4.5):**
   - *Caught & fixed during verification:* (1) `normalize_middle_initial()` accepts up to 2 letters for already-abbreviated initials, so full middle names from `BCRR 2025-2` & `Form 300` (`GOMEZ`, `VILLANUEVA`) produced `GO.`/`VI.` until truncated to 1 letter when `strlen > 2`; (2) added `.ipfd-table.is-multi th/td { display: table-cell; width: auto; white-space: nowrap; }` at `≤ 560px` so multi-column tables scroll horizontally rather than collapsing awkwardly into stacked cells. Live Chrome DevTools rendering remains unavailable (`DevToolsActivePort ENOENT`).
+
+---
+
+## 12. Flat Editorial Full-Sheet Application Form (`v6.1` — `.wiz-dialog.is-sheet`)
+
+- **Surface Profile & Design Concept (`ui-ux-kit` §1c, §2.7):** Hybrid **App / Product UI (`§B3`) + Editorial Form (`§B6`)** redesign. *Concept:* **"An Official IPOPHL Paper Filing Sheet on a Digital Desk"** — replacing nested card-in-card modal boxes with a single-plane, full-sheet official form anchored to a centered **`720px` reading axis** (`~68–72ch`) shared across header, scrollable body, and pinned footer.
+- **References Pulled (`ui-ux-kit` §2.6):**
+  - **GOV.UK Design System** — Constrained `~70ch` single-column reading measure, flush-left high-contrast labels, plain-language contextual hints, and borderless "Check Your Answers" summary rows.
+  - **U.S. Web Design System (USWDS)** — Vertical form momentum over cramped multi-column zigzags (`.ipf-grid-4` widened to 2×2 so no label crushes into a `150px` sliver), `≥ 44px` input touch heights.
+  - **Stripe / Linear Full-Sheet Modal Architecture** — `920px` desktop sheet (`min(94dvh, 920px)`) expanding edge-to-edge (`100dvh`, `border-radius: 0`) at `≤ 980px` width or `≤ 760px` height (small laptops/tablets), flat horizontal text stepper with `2px` bottom active indicator & flush progress rule, zero nested boxes (hairline `1px` rules + surface tint only for conditional insets/repeatable rows).
+  - **Editorial Minimalist Form Navigation** — Slim sticky Step 2 section outline bar (`#wizSecNav`) built dynamically for multi-section IPOPHL forms (`BCRR 2025-1`, `UM Request`, `Form 300`) with rAF-throttled scroll-spy and `prefers-reduced-motion` support.
+- **Verified `v6.1` Sheet Contrast Pairs (sRGB, Light & Warm-Graphite Dark):**
+  - Form labels: `#1E2420` on `#FFFFFF` (**15.81:1** AAA) / `#E8ECE9` on `#161917` (**14.85:1** AAA).
+  - Helper & section subcopy: `#4E5651` on `#FFFFFF` (**7.57:1** AAA) & on `#F4F6F3` (**6.97:1** AA/AAA) / `#A8B0AB` on `#161917` (**7.98:1** AAA) & on `#1C201E` (**7.42:1** AAA).
+  - Inactive stepper tab: `#505752` on `#FAFBF9` (**7.16:1** AAA) / `#9AA29D` on `#131614` (**6.97:1** AA/AAA).
+  - Active section-jump pill & checked chip: `#105430` on `#EBF3EE` (**7.97:1** AAA) / `#7CD4A0` on `#1C2E24` (**8.04:1** AAA).
+  - Class guidance hint: `#1A3326` / `#2E4B3B` on `#EDF4EF` (**12.16:1** / **8.60:1** AAA).
+  - Inline error text: `#9A3810` on `#FFFFFF` (**7.13:1** AAA) / `#F2A884` on `#161917` (**9.03:1** AAA).
+- **Adversarial Review Note (`v6.1` — `ui-ux-kit` §4.5):**
+  - *Caught & fixed before sign-off:* (1) Fixed an out-of-scope `catName` reference inside `IPOPHLWizard.reset()` (`rebuildSectionNav('')`) and added `syncSectionNavVisibility()` after `restoreExtra()` so restored Institutional Copyright drafts reveal the `2C Author` jump pill; (2) separated repeatable cards inside tinted `.ipf-cond-box` blocks (`BCRR 2025-2` parties, `Form 300` priority claims) onto crisp paper fills (`#FFFFFF` / `#141715`) with subtle elevation shadow instead of matching the `#F4F6F3` parent surface; (3) added explicit `:focus-visible` outlines on `.wiz-close-btn` and `.wiz-step-btn`. Live Chrome DevTools rendering remains unavailable (`DevToolsActivePort ENOENT`).

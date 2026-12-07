@@ -1346,7 +1346,7 @@ document.addEventListener('DOMContentLoaded', function () {
         4: 'Review & Submit'
     };
     const STEP_NEXT_HINTS = {
-        1: 'Next: Disclosure',
+        1: 'Next: Filing Form',
         2: 'Next: PDF Files',
         3: 'Next: Review & Submit',
         4: 'Ready to submit'
