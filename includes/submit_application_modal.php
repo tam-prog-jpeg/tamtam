@@ -243,56 +243,28 @@ $wizCategoryMeta = [
                         <label for="wiz_type_id" class="form-label" id="wizCatLabel">
                             Application Category <span class="required-mark">*</span>
                         </label>
-                        <div class="wiz-field-hint" id="wizCatHelp" style="margin-top:0;margin-bottom:12px;">Pick an official ZPPSU-IPO category below to load its matching filing form in Step 2.</div>
-
-                        <!-- Accessible Selectable Category Grid (synced 1:1 with #wiz_type_id) -->
-                        <div class="wiz-cat-grid" role="radiogroup" aria-labelledby="wizCatLabel">
-                            <?php foreach ($appTypesList as $t):
-                                $tId   = (int) $t['type_id'];
-                                $tName = $t['type_name'];
-                                $meta  = $wizCategoryMeta[$tName] ?? ['icon' => 'file-text', 'short' => ($t['description'] ?? 'IP classification'), 'term' => 'IPO review'];
-                                $isSel = ($wizSelectedTypeId === $tId);
-                            ?>
-                                <button
-                                    type="button"
-                                    class="wiz-cat-card<?= $isSel ? ' is-selected' : '' ?>"
-                                    role="radio"
-                                    aria-checked="<?= $isSel ? 'true' : 'false' ?>"
-                                    data-cat-id="<?= $tId ?>"
-                                    data-cat-name="<?= clean($tName) ?>"
-                                >
-                                    <div class="wiz-cat-card-top">
-                                        <span class="wiz-cat-icon" aria-hidden="true">
-                                            <i data-lucide="<?= clean($meta['icon']) ?>" style="width:15px;height:15px;"></i>
-                                        </span>
-                                        <span class="wiz-cat-term"><?= clean($meta['term']) ?></span>
-                                    </div>
-                                    <div class="wiz-cat-name"><?= clean($tName) ?></div>
-                                    <div class="wiz-cat-desc"><?= clean($meta['short']) ?></div>
-                                </button>
-                            <?php endforeach; ?>
+                        <div class="wiz-select-wrap">
+                            <select name="type_id" id="wiz_type_id" class="form-control form-select wiz-cat-select" required aria-describedby="wizCatHelp">
+                                <option value="">Select an application category</option>
+                                <?php foreach ($appTypesList as $t):
+                                    $tId   = (int) $t['type_id'];
+                                    $tName = $t['type_name'];
+                                    $meta  = $wizCategoryMeta[$tName] ?? ['icon' => 'file-text', 'short' => ($t['description'] ?? 'IP classification'), 'term' => 'IPO review'];
+                                    $dbDesc = trim((string) ($t['description'] ?? $meta['short']));
+                                    $dbReq  = trim((string) ($t['requirements'] ?? ''));
+                                ?>
+                                    <option
+                                        value="<?= $tId ?>"
+                                        data-name="<?= clean($tName) ?>"
+                                        data-desc="<?= clean($dbDesc) ?>"
+                                        data-req="<?= clean($dbReq) ?>"
+                                        data-term="<?= clean($meta['term']) ?>"
+                                        <?= $wizSelectedTypeId === $tId ? 'selected' : '' ?>
+                                    ><?= clean($tName) ?> — <?= clean($meta['short']) ?></option>
+                                <?php endforeach; ?>
+                            </select>
                         </div>
-
-                        <!-- Canonical form control posted to applicant/submit_application.php -->
-                        <select name="type_id" id="wiz_type_id" class="sr-only" tabindex="-1" required aria-describedby="wizCatHelp">
-                            <option value="">Select an application category</option>
-                            <?php foreach ($appTypesList as $t):
-                                $tId   = (int) $t['type_id'];
-                                $tName = $t['type_name'];
-                                $meta  = $wizCategoryMeta[$tName] ?? ['icon' => 'file-text', 'short' => ($t['description'] ?? 'IP classification'), 'term' => 'IPO review'];
-                                $dbDesc = trim((string) ($t['description'] ?? $meta['short']));
-                                $dbReq  = trim((string) ($t['requirements'] ?? ''));
-                            ?>
-                                <option
-                                    value="<?= $tId ?>"
-                                    data-name="<?= clean($tName) ?>"
-                                    data-desc="<?= clean($dbDesc) ?>"
-                                    data-req="<?= clean($dbReq) ?>"
-                                    data-term="<?= clean($meta['term']) ?>"
-                                    <?= $wizSelectedTypeId === $tId ? 'selected' : '' ?>
-                                ><?= clean($tName) ?> — <?= clean($dbDesc) ?></option>
-                            <?php endforeach; ?>
-                        </select>
+                        <div class="wiz-field-hint" id="wizCatHelp">Choose an official ZPPSU-IPO category to load its matching filing form in Step 2.</div>
 
                         <div class="wiz-cat-preview" id="wizCatPreview" hidden>
                             <div style="min-width:0;">

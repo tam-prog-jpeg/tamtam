@@ -7593,16 +7593,16 @@ body {
 }
 
 .wiz-dialog.is-sheet .wiz-step-item.is-active .wiz-step-btn {
-    background: #EBF3EE;
+    background: #ECEEEB;
     border: none;
     box-shadow: none;
-    color: #105430;
+    color: #161816;
 }
 
 [data-theme="dark"] .wiz-dialog.is-sheet .wiz-step-item.is-active .wiz-step-btn {
-    background: #1C2E24;
+    background: #232825;
     box-shadow: none;
-    color: #7CD4A0;
+    color: #F2F4F2;
 }
 
 .wiz-dialog.is-sheet .wiz-step-item.is-completed .wiz-step-btn:hover {
@@ -7940,15 +7940,44 @@ body {
 }
 
 .wiz-dialog.is-sheet .wiz-cat-preview {
-    background: #EDF4EF;
-    border: none;
+    background: #F4F6F3;
+    border: 1px solid #DCE1DC;
     border-radius: 10px;
-    padding: 13px 16px;
+    padding: 12px 15px;
     margin-top: 12px;
 }
 
+.wiz-dialog.is-sheet .wiz-cat-preview-title {
+    color: #161816;
+}
+
+.wiz-dialog.is-sheet .wiz-cat-preview-desc {
+    color: #4E5651;
+}
+
+.wiz-dialog.is-sheet .wiz-cat-preview-term {
+    background: #FFFFFF;
+    border-color: #CFD6D0;
+    color: #363E39;
+}
+
 [data-theme="dark"] .wiz-dialog.is-sheet .wiz-cat-preview {
-    background: #18261E;
+    background: #1B1F1D;
+    border-color: #2E3531;
+}
+
+[data-theme="dark"] .wiz-dialog.is-sheet .wiz-cat-preview-title {
+    color: #F0F2F0;
+}
+
+[data-theme="dark"] .wiz-dialog.is-sheet .wiz-cat-preview-desc {
+    color: #A8B0AB;
+}
+
+[data-theme="dark"] .wiz-dialog.is-sheet .wiz-cat-preview-term {
+    background: #141715;
+    border-color: #363E39;
+    color: #C8D0CB;
 }
 
 .wiz-dialog.is-sheet .wiz-coauthor-box {
@@ -8035,12 +8064,12 @@ body {
     border-top: 1.5px solid var(--wiz-rule);
 }
 
-/* Sticky Step 2 Section Jump Strip (Editorial Outline + Live Completion Status) */
+/* Sticky Step 2 Section Jump Strip (Clean top:0 lock — zero vertical clipping) */
 .wiz-sec-nav {
     position: sticky;
-    top: -28px;
+    top: 0;
     z-index: 8;
-    margin: -6px -10px 22px;
+    margin: 0 -10px 22px;
     padding: 10px 10px;
     background: rgba(255, 255, 255, 0.96);
     backdrop-filter: blur(8px);
@@ -8094,8 +8123,8 @@ body {
 }
 
 .wiz-sec-pill.is-current {
-    background: #EBF3EE;
-    color: #105430;
+    background: #EAECE9;
+    color: #161816;
     font-weight: 700;
 }
 
@@ -8110,7 +8139,7 @@ body {
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    background: #105430;
+    background: #4E5651;
     display: none;
     flex-shrink: 0;
 }
@@ -8120,7 +8149,7 @@ body {
 }
 
 [data-theme="dark"] .wiz-sec-done-dot {
-    background: #5BB983;
+    background: #A8B0AB;
 }
 
 .wiz-sec-status {
@@ -8160,8 +8189,8 @@ body {
 }
 
 [data-theme="dark"] .wiz-sec-pill.is-current {
-    background: #1C2E24;
-    color: #7CD4A0;
+    background: #252B27;
+    color: #F2F4F2;
 }
 
 /* Official IPOPHL Form Flow — Pure Flat Hairline Sections (Zero Nested Boxes) */
@@ -8411,18 +8440,19 @@ body {
 .ipf-chip {
     display: inline-flex;
     align-items: center;
+    gap: 7px;
     min-height: 40px;
     padding: 8px 15px;
     border-radius: 8px;
-    border: 1px solid #C6CCC4;
+    border: 1px solid #C9CFC9;
     background: #FFFFFF;
-    color: #242B27;
+    color: #3B423E;
     font-size: 13.5px;
     font-weight: 500;
     cursor: pointer;
     margin: 0;
     line-height: 1.25;
-    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 
 .ipf-chip-group.is-compact .ipf-chip {
@@ -8432,8 +8462,9 @@ body {
 }
 
 .ipf-chip:hover {
-    border-color: #8CA897;
-    background: #F4F8F5;
+    border-color: #9AA39C;
+    background: #F6F7F5;
+    color: #161816;
 }
 
 .ipf-sr-input:focus-visible + .ipf-chip {
@@ -8441,23 +8472,34 @@ body {
     outline-offset: 2px;
 }
 
+/* Calm, Restrained Neutral Selection State (No Flashy Green Box Highlight) */
 .ipf-sr-input:checked + .ipf-chip {
-    background: #EBF3EE;
-    border-color: #105430;
-    box-shadow: inset 0 0 0 1px #105430;
-    color: #105430;
-    font-weight: 700;
+    background: #EAECE9;
+    border-color: #464E49;
+    box-shadow: none;
+    color: #161816;
+    font-weight: 600;
+}
+
+.ipf-sr-input:checked + .ipf-chip::before {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #242B27;
+    flex-shrink: 0;
 }
 
 [data-theme="dark"] .ipf-chip {
     border-color: #343C37;
     background: #121513;
-    color: #DCE2DE;
+    color: #C2C9C4;
 }
 
 [data-theme="dark"] .ipf-chip:hover {
-    border-color: #4D785F;
-    background: #1B2520;
+    border-color: #4E5852;
+    background: #1D211F;
+    color: #F0F2F0;
 }
 
 [data-theme="dark"] .ipf-sr-input:focus-visible + .ipf-chip {
@@ -8465,10 +8507,14 @@ body {
 }
 
 [data-theme="dark"] .ipf-sr-input:checked + .ipf-chip {
-    background: #1C2E24;
-    border-color: #5BB983;
-    box-shadow: inset 0 0 0 1px #5BB983;
-    color: #7CD4A0;
+    background: #262C28;
+    border-color: #6B756F;
+    box-shadow: none;
+    color: #F2F4F2;
+}
+
+[data-theme="dark"] .ipf-sr-input:checked + .ipf-chip::before {
+    background: #DCE2DE;
 }
 
 /* Quiet Surface-Tinted Conditional Reveal Blocks (No Hard Border Box) */
@@ -8576,13 +8622,13 @@ body {
 }
 
 .ipf-check-item.is-recommended {
-    background: #EDF4EF;
-    color: #143825;
+    background: #F3F5F2;
+    color: #161816;
 }
 
 .ipf-check-item:has(input:checked) {
-    background: #EBF3EE;
-    color: #105430;
+    background: #ECEEEB;
+    color: #161816;
     font-weight: 600;
 }
 
@@ -8591,13 +8637,13 @@ body {
 }
 
 [data-theme="dark"] .ipf-check-item.is-recommended {
-    background: #192920;
-    color: #CBE0D2;
+    background: #1E2320;
+    color: #E4E8E5;
 }
 
 [data-theme="dark"] .ipf-check-item:has(input:checked) {
-    background: #1C2E24;
-    color: #7CD4A0;
+    background: #252B28;
+    color: #F2F4F2;
 }
 
 .ipf-inline-check {
@@ -9138,8 +9184,8 @@ body {
         padding: 12px 18px;
     }
     .wiz-sec-nav {
-        top: -20px;
-        margin: -4px -18px 18px;
+        top: 0;
+        margin: 0 -18px 18px;
         padding: 9px 18px;
     }
     .wiz-dialog.is-sheet .wiz-cat-grid {

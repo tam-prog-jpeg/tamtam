@@ -264,19 +264,13 @@ $crClassesJson = htmlspecialchars(json_encode($crClasses, JSON_UNESCAPED_UNICODE
 
             <!-- Institutional Owner Block -->
             <div id="crOwnerInstWrap" <?= $crOwnerKind === 'Institutional' ? '' : 'hidden' ?>>
-                <div style="display:flex;justify-content:flex-end;margin-bottom:8px;">
-                    <button type="button" class="btn btn-outline btn-sm" id="crFillZppsuOwnerBtn">Use ZPPSU Official Details</button>
-                </div>
-                <div class="ipf-grid-2">
-                    <div class="wiz-field-group">
-                        <label for="cr_owner_inst_name" class="form-label">Name of School / Company / Organization / Broadcaster <span class="required-mark">*</span></label>
-                        <input type="text" name="cr_owner_inst_name" id="cr_owner_inst_name" class="form-control" maxlength="200" value="<?= clean($wizOld['cr_owner_inst_name'] ?? '') ?>" placeholder="e.g. Zamboanga Peninsula Polytechnic State University">
-                        <div class="wiz-field-error" data-err-for="cr_owner_inst_name"></div>
+                <div class="wiz-field-group">
+                    <div class="form-label-row" style="margin-bottom:7px;align-items:center;gap:10px;flex-wrap:wrap;">
+                        <label for="cr_owner_inst_name" class="form-label" style="margin-bottom:0;">Name of School / Company / Organization / Broadcaster <span class="required-mark">*</span></label>
+                        <button type="button" class="btn btn-outline btn-sm" id="crFillZppsuOwnerBtn">Use ZPPSU Official Details</button>
                     </div>
-                    <div class="wiz-field-group">
-                        <label for="cr_owner_inst_isni" class="form-label">Institutional ISNI No. <span class="optional-badge">Optional</span></label>
-                        <input type="text" name="cr_owner_inst_isni" id="cr_owner_inst_isni" class="form-control" maxlength="40" value="<?= clean($wizOld['cr_owner_inst_isni'] ?? '') ?>">
-                    </div>
+                    <input type="text" name="cr_owner_inst_name" id="cr_owner_inst_name" class="form-control" maxlength="200" value="<?= clean($wizOld['cr_owner_inst_name'] ?? '') ?>" placeholder="e.g. Zamboanga Peninsula Polytechnic State University">
+                    <div class="wiz-field-error" data-err-for="cr_owner_inst_name"></div>
                 </div>
                 <div class="ipf-grid-2">
                     <div class="wiz-field-group">
@@ -288,11 +282,15 @@ $crClassesJson = htmlspecialchars(json_encode($crClasses, JSON_UNESCAPED_UNICODE
                             <option value="Other" <?= $crOwnerBiz === 'Other' ? 'selected' : '' ?>>Other (specify)</option>
                         </select>
                     </div>
-                    <div class="wiz-field-group" id="crOwnerBizOtherWrap" <?= $crOwnerBiz === 'Other' ? '' : 'hidden' ?>>
-                        <label for="cr_owner_biz_reg_other" class="form-label">Specify Registration <span class="required-mark">*</span></label>
-                        <input type="text" name="cr_owner_biz_reg_other" id="cr_owner_biz_reg_other" class="form-control" maxlength="120" value="<?= clean($wizOld['cr_owner_biz_reg_other'] ?? '') ?>">
-                        <div class="wiz-field-error" data-err-for="cr_owner_biz_reg_other"></div>
+                    <div class="wiz-field-group">
+                        <label for="cr_owner_inst_isni" class="form-label">Institutional ISNI No. <span class="optional-badge">Optional</span></label>
+                        <input type="text" name="cr_owner_inst_isni" id="cr_owner_inst_isni" class="form-control" maxlength="40" value="<?= clean($wizOld['cr_owner_inst_isni'] ?? '') ?>" placeholder="Leave blank if none">
                     </div>
+                </div>
+                <div class="wiz-field-group" id="crOwnerBizOtherWrap" <?= $crOwnerBiz === 'Other' ? '' : 'hidden' ?>>
+                    <label for="cr_owner_biz_reg_other" class="form-label">Specify Business Registration <span class="required-mark">*</span></label>
+                    <input type="text" name="cr_owner_biz_reg_other" id="cr_owner_biz_reg_other" class="form-control" maxlength="120" value="<?= clean($wizOld['cr_owner_biz_reg_other'] ?? '') ?>">
+                    <div class="wiz-field-error" data-err-for="cr_owner_biz_reg_other"></div>
                 </div>
             </div>
 
@@ -900,23 +898,23 @@ $crClassesJson = htmlspecialchars(json_encode($crClasses, JSON_UNESCAPED_UNICODE
                 </div>
             </div>
             <div data-party-inst hidden>
-                <div class="ipf-grid-3">
+                <div class="wiz-field-group">
+                    <label for="cr_p_inst___I__" class="form-label">Name of School / Company / Organization <span class="required-mark">*</span></label>
+                    <input type="text" name="cr_p_inst[]" id="cr_p_inst___I__" class="form-control" maxlength="200">
+                </div>
+                <div class="ipf-grid-2">
                     <div class="wiz-field-group">
-                        <label for="cr_p_inst___I__" class="form-label">Institution Name <span class="required-mark">*</span></label>
-                        <input type="text" name="cr_p_inst[]" id="cr_p_inst___I__" class="form-control" maxlength="200">
-                    </div>
-                    <div class="wiz-field-group">
-                        <label for="cr_p_inst_isni___I__" class="form-label">ISNI No.</label>
-                        <input type="text" name="cr_p_inst_isni[]" id="cr_p_inst_isni___I__" class="form-control" maxlength="40">
-                    </div>
-                    <div class="wiz-field-group">
-                        <label for="cr_p_biz___I__" class="form-label">Business Reg.</label>
+                        <label for="cr_p_biz___I__" class="form-label">Business Registration</label>
                         <select name="cr_p_biz_reg[]" id="cr_p_biz___I__" class="form-control form-select">
                             <option value="Not applicable">Not applicable</option>
                             <option value="Registered with DTI">Registered with DTI</option>
                             <option value="Registered with SEC">Registered with SEC</option>
                             <option value="Other">Other</option>
                         </select>
+                    </div>
+                    <div class="wiz-field-group">
+                        <label for="cr_p_inst_isni___I__" class="form-label">Institutional ISNI No.</label>
+                        <input type="text" name="cr_p_inst_isni[]" id="cr_p_inst_isni___I__" class="form-control" maxlength="40">
                     </div>
                 </div>
                 <input type="hidden" name="cr_p_biz_other[]" value="">

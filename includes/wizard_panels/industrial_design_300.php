@@ -108,16 +108,14 @@ $pfStreet  = $wizPrefill['address'] ?? '';
             </div>
 
             <div class="ipf-cond-box" id="idOrgWrap" <?= $idAppType !== 'Individual' ? '' : 'hidden' ?>>
-                <div class="ipf-grid-2">
-                    <div class="wiz-field-group" style="margin-bottom:0;">
-                        <label for="id_org_name" class="form-label">Name of Company / Corp. / Gov't Agency / School <span class="required-mark">*</span></label>
-                        <input type="text" name="id_org_name" id="id_org_name" class="form-control" maxlength="200" value="<?= clean($wizOld['id_org_name'] ?? '') ?>" placeholder="e.g. Zamboanga Peninsula Polytechnic State University">
-                        <div class="wiz-field-error" data-err-for="id_org_name"></div>
-                    </div>
-                    <div class="wiz-field-group" style="margin-bottom:0;">
-                        <label for="id_position" class="form-label">Position / Title</label>
-                        <input type="text" name="id_position" id="id_position" class="form-control" maxlength="120" value="<?= clean($wizOld['id_position'] ?? '') ?>" placeholder="e.g. Faculty Researcher / President">
-                    </div>
+                <div class="wiz-field-group">
+                    <label for="id_org_name" class="form-label">Name of Company / Corporation / Government Agency / School <span class="required-mark">*</span></label>
+                    <input type="text" name="id_org_name" id="id_org_name" class="form-control" maxlength="200" value="<?= clean($wizOld['id_org_name'] ?? '') ?>" placeholder="e.g. Zamboanga Peninsula Polytechnic State University">
+                    <div class="wiz-field-error" data-err-for="id_org_name"></div>
+                </div>
+                <div class="wiz-field-group" style="margin-bottom:0;">
+                    <label for="id_position" class="form-label">Position / Title <span class="optional-badge">Optional</span></label>
+                    <input type="text" name="id_position" id="id_position" class="form-control" maxlength="120" value="<?= clean($wizOld['id_position'] ?? '') ?>" placeholder="e.g. Faculty Researcher / President">
                 </div>
             </div>
 
