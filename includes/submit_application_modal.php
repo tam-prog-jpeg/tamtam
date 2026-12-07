@@ -77,11 +77,11 @@ $wizPrimaryAuthor = format_person_name(
 $wizSelectedTypeId = (int) ($wizOld['type_id'] ?? 0);
 
 $wizCategoryMeta = [
-    'Copyright'         => ['icon' => 'book-open',   'short' => 'Literary, software & creative works', 'term' => 'Life + 50 yrs'],
-    'Industrial Design' => ['icon' => 'shapes',      'short' => 'Ornamental & 3D aesthetic shapes',    'term' => '5–15 yrs'],
+    'Copyright'         => ['icon' => 'book-open',   'short' => 'Literary, software & creative works', 'term' => 'BCRR 2025-1'],
+    'Industrial Design' => ['icon' => 'shapes',      'short' => 'Ornamental & 3D aesthetic shapes',    'term' => 'Form 300'],
     'Patent'            => ['icon' => 'lightbulb',   'short' => 'Novel inventions & technical methods','term' => '20 yrs'],
     'Trademark'         => ['icon' => 'badge-check', 'short' => 'Brand marks, logos & wordmarks',      'term' => '10 yrs (ren.)'],
-    'Utility Model'     => ['icon' => 'wrench',      'short' => 'Practical devices & new assemblies',  'term' => '7 yrs'],
+    'Utility Model'     => ['icon' => 'wrench',      'short' => 'Practical devices & new assemblies',  'term' => 'UM Rev. 01'],
     'Others'            => ['icon' => 'folder-plus', 'short' => 'Custom or emerging IP classification','term' => 'IPO review'],
 ];
 ?>
@@ -166,6 +166,11 @@ $wizCategoryMeta = [
                     </ol>
                 </nav>
 
+                <!-- Dedicated Non-Overlapping Progress Bar aligned flush with the 4 steps -->
+                <div class="wiz-progress-track" role="progressbar" aria-valuemin="1" aria-valuemax="4" aria-valuenow="1" aria-label="Filing step progress" id="wizProgressBar">
+                    <div class="wiz-progress-fill" id="wizProgressFill" style="width:25%;"></div>
+                </div>
+
                 <!-- Inline Safe Dismissal Safeguard (replaces native confirm dialog) -->
                 <div class="wiz-dismiss-bar" id="wizDismissBar" role="alertdialog" aria-labelledby="wizDismissMsg" hidden>
                     <div class="wiz-dismiss-text" id="wizDismissMsg">
@@ -178,9 +183,6 @@ $wizCategoryMeta = [
                         <button type="button" class="btn btn-sm wiz-btn-discard" id="wizDiscardCloseBtn">Discard</button>
                     </div>
                 </div>
-            </div>
-            <div class="wiz-progress-track" role="progressbar" aria-valuemin="1" aria-valuemax="4" aria-valuenow="1" aria-label="Filing step progress" id="wizProgressBar">
-                <div class="wiz-progress-fill" id="wizProgressFill" style="width:25%;"></div>
             </div>
         </div>
 
@@ -238,31 +240,60 @@ $wizCategoryMeta = [
                     </div>
 
                     <div class="wiz-field-group" id="wizCategoryField">
-                        <label for="wiz_type_id" class="form-label">
+                        <label for="wiz_type_id" class="form-label" id="wizCatLabel">
                             Application Category <span class="required-mark">*</span>
                         </label>
-                        <div class="wiz-select-wrap">
-                            <select name="type_id" id="wiz_type_id" class="form-control wiz-cat-select" required aria-describedby="wizCatHelp">
-                                <option value="">Select an application category</option>
-                                <?php foreach ($appTypesList as $t):
-                                    $tId   = (int) $t['type_id'];
-                                    $tName = $t['type_name'];
-                                    $meta  = $wizCategoryMeta[$tName] ?? ['icon' => 'file-text', 'short' => ($t['description'] ?? 'IP classification'), 'term' => 'IPO review'];
-                                    $dbDesc = trim((string) ($t['description'] ?? $meta['short']));
-                                    $dbReq  = trim((string) ($t['requirements'] ?? ''));
-                                ?>
-                                    <option
-                                        value="<?= $tId ?>"
-                                        data-name="<?= clean($tName) ?>"
-                                        data-desc="<?= clean($dbDesc) ?>"
-                                        data-req="<?= clean($dbReq) ?>"
-                                        data-term="<?= clean($meta['term']) ?>"
-                                        <?= $wizSelectedTypeId === $tId ? 'selected' : '' ?>
-                                    ><?= clean($tName) ?> — <?= clean($dbDesc) ?></option>
-                                <?php endforeach; ?>
-                            </select>
+                        <div class="wiz-field-hint" id="wizCatHelp" style="margin-top:0;margin-bottom:12px;">Pick an official ZPPSU-IPO category below to load its matching filing form in Step 2.</div>
+
+                        <!-- Accessible Selectable Category Grid (synced 1:1 with #wiz_type_id) -->
+                        <div class="wiz-cat-grid" role="radiogroup" aria-labelledby="wizCatLabel">
+                            <?php foreach ($appTypesList as $t):
+                                $tId   = (int) $t['type_id'];
+                                $tName = $t['type_name'];
+                                $meta  = $wizCategoryMeta[$tName] ?? ['icon' => 'file-text', 'short' => ($t['description'] ?? 'IP classification'), 'term' => 'IPO review'];
+                                $isSel = ($wizSelectedTypeId === $tId);
+                            ?>
+                                <button
+                                    type="button"
+                                    class="wiz-cat-card<?= $isSel ? ' is-selected' : '' ?>"
+                                    role="radio"
+                                    aria-checked="<?= $isSel ? 'true' : 'false' ?>"
+                                    data-cat-id="<?= $tId ?>"
+                                    data-cat-name="<?= clean($tName) ?>"
+                                >
+                                    <div class="wiz-cat-card-top">
+                                        <span class="wiz-cat-icon" aria-hidden="true">
+                                            <i data-lucide="<?= clean($meta['icon']) ?>" style="width:15px;height:15px;"></i>
+                                        </span>
+                                        <span class="wiz-cat-term"><?= clean($meta['term']) ?></span>
+                                    </div>
+                                    <div class="wiz-cat-name"><?= clean($tName) ?></div>
+                                    <div class="wiz-cat-desc"><?= clean($meta['short']) ?></div>
+                                </button>
+                            <?php endforeach; ?>
                         </div>
-                        <div class="wiz-field-hint" id="wizCatHelp">Choose from the official ZPPSU-IPO categories to load the matching disclosure questionnaire in Step 2.</div>
+
+                        <!-- Canonical form control posted to applicant/submit_application.php -->
+                        <select name="type_id" id="wiz_type_id" class="sr-only" tabindex="-1" required aria-describedby="wizCatHelp">
+                            <option value="">Select an application category</option>
+                            <?php foreach ($appTypesList as $t):
+                                $tId   = (int) $t['type_id'];
+                                $tName = $t['type_name'];
+                                $meta  = $wizCategoryMeta[$tName] ?? ['icon' => 'file-text', 'short' => ($t['description'] ?? 'IP classification'), 'term' => 'IPO review'];
+                                $dbDesc = trim((string) ($t['description'] ?? $meta['short']));
+                                $dbReq  = trim((string) ($t['requirements'] ?? ''));
+                            ?>
+                                <option
+                                    value="<?= $tId ?>"
+                                    data-name="<?= clean($tName) ?>"
+                                    data-desc="<?= clean($dbDesc) ?>"
+                                    data-req="<?= clean($dbReq) ?>"
+                                    data-term="<?= clean($meta['term']) ?>"
+                                    <?= $wizSelectedTypeId === $tId ? 'selected' : '' ?>
+                                ><?= clean($tName) ?> — <?= clean($dbDesc) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+
                         <div class="wiz-cat-preview" id="wizCatPreview" hidden>
                             <div style="min-width:0;">
                                 <div class="wiz-cat-preview-title" id="wizCatPreviewTitle"></div>
@@ -320,6 +351,12 @@ $wizCategoryMeta = [
                                 <i data-lucide="user-plus" style="width:13px;height:13px;"></i> Add Co-Author
                             </button>
                         </div>
+                        <div class="wiz-coauthor-cols" id="wizCoAuthorCols" hidden aria-hidden="true">
+                            <span>Family Name <span class="required-mark">*</span></span>
+                            <span>First Name <span class="required-mark">*</span></span>
+                            <span>M.I.</span>
+                            <span></span>
+                        </div>
                         <div id="wizCoAuthorsContainer" class="wiz-coauthor-list">
                             <?php
                             $oldCoLast  = $wizOld['co_last'] ?? [];
@@ -330,13 +367,14 @@ $wizCategoryMeta = [
                                     if (trim((string) $cl) === '' && trim((string) ($oldCoFirst[$i] ?? '')) === '') continue;
                             ?>
                             <div class="wiz-coauthor-row">
-                                <input type="text" name="co_last[]" data-uppercase class="form-control uppercase-input" placeholder="FAMILY NAME" maxlength="100" value="<?= clean($cl) ?>">
-                                <input type="text" name="co_first[]" data-uppercase class="form-control uppercase-input" placeholder="FIRST NAME" maxlength="100" value="<?= clean($oldCoFirst[$i] ?? '') ?>">
-                                <input type="text" name="co_mi[]" data-uppercase class="form-control uppercase-input" placeholder="M.I." maxlength="3" value="<?= clean($oldCoMi[$i] ?? '') ?>">
+                                <input type="text" name="co_last[]" data-uppercase class="form-control uppercase-input" placeholder="FAMILY NAME" maxlength="100" aria-label="Co-author family name" value="<?= clean($cl) ?>">
+                                <input type="text" name="co_first[]" data-uppercase class="form-control uppercase-input" placeholder="FIRST NAME" maxlength="100" aria-label="Co-author first name" value="<?= clean($oldCoFirst[$i] ?? '') ?>">
+                                <input type="text" name="co_mi[]" data-uppercase class="form-control uppercase-input" placeholder="M.I." maxlength="3" aria-label="Co-author middle initial" value="<?= clean($oldCoMi[$i] ?? '') ?>">
                                 <button type="button" class="btn btn-outline btn-sm wiz-remove-coauthor" title="Remove co-author" aria-label="Remove co-author">&times;</button>
                             </div>
                             <?php endforeach; endif; ?>
                         </div>
+                        <div class="wiz-coauthor-empty" id="wizCoAuthorEmpty">Sole applicant &mdash; add co-authors only if additional people contributed to this work.</div>
                         <div class="wiz-field-error" data-err-for="wiz_coauthors"></div>
                     </div>
                 </section>
@@ -499,7 +537,11 @@ $wizCategoryMeta = [
                     </div>
                     <div class="wiz-field-error" id="wizFileError" data-err-for="wiz_documents" role="alert"></div>
 
-                    <!-- Live Queued PDF List -->
+                    <!-- Live Queued PDF Summary & List -->
+                    <div class="wiz-file-summary" id="wizFileSummary" hidden>
+                        <span class="wiz-file-summary-text" id="wizFileSummaryText"></span>
+                        <button type="button" class="wiz-text-btn" id="wizAddMoreFilesBtn">+ Add more PDFs</button>
+                    </div>
                     <div class="wiz-file-list" id="wizFileList" hidden></div>
 
                     <!-- Official Interactive IPOPHL Checklists & Sheet Counters (Copyright / UM / Form 300) -->

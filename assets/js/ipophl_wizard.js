@@ -255,7 +255,7 @@
         });
     }
 
-    // ---- Quick-fill ZPPSU Institutional Owner (Copyright) ----
+    // ---- Quick-fill ZPPSU Institutional Owner & Copy Owner Address (Copyright) ----
     byId('crFillZppsuOwnerBtn')?.addEventListener('click', () => {
         const setV = (id, v) => { const el = byId(id); if (el) el.value = v; };
         setV('cr_owner_inst_name', 'Zamboanga Peninsula Polytechnic State University');
@@ -268,6 +268,28 @@
         setV('cr_owner_zip', '7000');
         setV('cr_owner_email', 'ipo@zppsu.edu.ph');
         syncCopyrightUI();
+        updateSectionCompletion();
+        form.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+
+    const copyOwnerAddrBtn = byId('crCopyOwnerAddrBtn');
+    copyOwnerAddrBtn?.addEventListener('click', () => {
+        const map = [
+            ['cr_owner_street', 'cr_auth_street'],
+            ['cr_owner_city', 'cr_auth_city'],
+            ['cr_owner_province', 'cr_auth_province'],
+            ['cr_owner_region', 'cr_auth_region'],
+            ['cr_owner_country', 'cr_auth_country'],
+            ['cr_owner_zip', 'cr_auth_zip'],
+        ];
+        map.forEach(([srcId, dstId]) => {
+            const src = byId(srcId);
+            const dst = byId(dstId);
+            if (src && dst) dst.value = src.value;
+        });
+        const orig = copyOwnerAddrBtn.textContent;
+        copyOwnerAddrBtn.textContent = 'Address copied ✓';
+        setTimeout(() => { copyOwnerAddrBtn.textContent = orig; }, 1600);
         form.dispatchEvent(new Event('change', { bubbles: true }));
     });
 
@@ -293,10 +315,84 @@
         node?.querySelector('input')?.focus();
     });
 
-    // ---- Sticky Step 2 Section Jump Rail (#wizSecNav) ----
+    // ---- Sticky Step 2 Section Jump Rail (#wizSecNav) + Live Completion Status ----
     let activeNavPairs = [];
+    let navStatusEl = null;
     let navRafPending = false;
+    let currentCatName = '';
+    let userTouchedCopyDoc = false;
     const wizBodyEl = byId('wizBody');
+
+    function clearErrKey(key, controlEl) {
+        const err = overlay.querySelector('[data-err-for="' + CSS.escape(key) + '"]');
+        if (err) err.textContent = '';
+        if (controlEl) controlEl.classList.remove('is-invalid');
+    }
+
+    function clearGroupErrorsForInput(el) {
+        if (!el) return;
+        const n = el.name || '';
+        if (el.id) clearErrKey(el.id, el);
+        if (n === 'cr_claims[]' || n === 'cr_claim_other') clearErrKey('cr_claims');
+        if (n === 'cr_disclaimers[]' || n === 'cr_disclaimer_other' || n === 'cr_has_disclaimer') clearErrKey('cr_disclaimers');
+        if (n === 'cr_ip_depot_consent') clearErrKey('cr_ip_depot_consent');
+        if (n === 'ipophl_privacy_consent') clearErrKey('ipophl_privacy_consent');
+        if (n.startsWith('cr_p_') || n === 'cr_with_coauthors') clearErrKey('cr_parties');
+        if (n.startsWith('um_maker_') || n === 'um_app_role') clearErrKey('um_makers');
+        if (n.startsWith('id_des_') || n === 'id_app_is_designer') clearErrKey('id_designers');
+        if (n.startsWith('id_prio_') || n === 'id_filing_attrs[]') clearErrKey('id_priorities');
+    }
+
+    function countSectionMissing(cardEl) {
+        let missing = 0;
+        if (!cardEl || cardEl.hidden) return 0;
+        // Count every visible required-star field group in this card that is empty
+        cardEl.querySelectorAll('.wiz-field-group').forEach((grp) => {
+            if (grp.hidden || grp.closest('[hidden]')) return;
+            const reqStar = grp.querySelector('.required-mark:not([hidden])');
+            if (!reqStar) return;
+            const ctrl = grp.querySelector('input:not([type="hidden"]):not(.ipf-sr-input), select, textarea');
+            if (!ctrl) return;
+            const v = (ctrl.value || '').trim();
+            if (v === '' || (ctrl.type === 'email' && !isValidEmail(v))) missing++;
+        });
+        // Check special group requirements per section
+        if (cardEl.querySelector('input[name="cr_claims[]"]')) {
+            if (checkedVals('cr_claims[]').length === 0 && !(byId('cr_claim_other')?.value.trim())) missing++;
+        }
+        if (cardEl.querySelector('#umMakersList') && radioVal('um_app_role') === 'Applicant only') {
+            const hasMaker = Array.from(form.querySelectorAll('#umMakersList input[name="um_maker_name[]"]')).some((i) => i.value.trim() !== '');
+            if (!hasMaker) missing++;
+        }
+        if (cardEl.querySelector('#idDesignersList') && !byId('id_app_is_designer')?.checked) {
+            const hasDes = Array.from(form.querySelectorAll('#idDesignersList input[name="id_des_last[]"]')).some((i) => i.value.trim() !== '');
+            if (!hasDes) missing++;
+        }
+        return missing;
+    }
+
+    function updateSectionCompletion() {
+        if (!activeNavPairs.length) return;
+        let totalMissing = 0;
+        activeNavPairs.forEach((pair) => {
+            if (pair.card.hidden) {
+                pair.btn.classList.remove('is-done');
+                return;
+            }
+            const m = countSectionMissing(pair.card);
+            totalMissing += m;
+            pair.btn.classList.toggle('is-done', m === 0);
+        });
+        if (navStatusEl) {
+            if (totalMissing === 0) {
+                navStatusEl.textContent = 'All required ready';
+                navStatusEl.classList.add('is-ready');
+            } else {
+                navStatusEl.textContent = totalMissing + (totalMissing === 1 ? ' required left' : ' required left');
+                navStatusEl.classList.remove('is-ready');
+            }
+        }
+    }
 
     function shortSectionLabel(cardEl) {
         const titleEl = cardEl.querySelector('.ipf-card-title');
@@ -321,6 +417,7 @@
             pair.btn.hidden = Boolean(pair.card.hidden);
         });
         updateActiveSectionPill();
+        updateSectionCompletion();
     }
 
     function updateActiveSectionPill() {
@@ -344,10 +441,12 @@
     }
 
     function rebuildSectionNav(catName) {
+        currentCatName = catName || '';
         const nav = byId('wizSecNav');
         if (!nav) return;
         nav.innerHTML = '';
         activeNavPairs = [];
+        navStatusEl = null;
         if (OFFICIAL_CATS.indexOf(catName) === -1) {
             nav.hidden = true;
             return;
@@ -378,8 +477,13 @@
             const txtSpan = document.createElement('span');
             txtSpan.textContent = lblTxt;
 
+            const dotSpan = document.createElement('span');
+            dotSpan.className = 'wiz-sec-done-dot';
+            dotSpan.setAttribute('aria-hidden', 'true');
+
             btn.appendChild(numSpan);
             btn.appendChild(txtSpan);
+            btn.appendChild(dotSpan);
             btn.addEventListener('click', () => {
                 if (card.hidden) return;
                 card.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
@@ -393,8 +497,15 @@
             nav.appendChild(btn);
             activeNavPairs.push({ card, btn });
         });
+
+        navStatusEl = document.createElement('span');
+        navStatusEl.className = 'wiz-sec-status';
+        navStatusEl.setAttribute('aria-live', 'polite');
+        nav.appendChild(navStatusEl);
+
         nav.hidden = false;
         updateActiveSectionPill();
+        updateSectionCompletion();
     }
 
     if (wizBodyEl) {
@@ -408,19 +519,70 @@
         }, { passive: true });
     }
 
-    // ---- Live Listeners ----
+    // ---- Live Listeners (Smart Auto-Rows + Instant Error Clearing + Completion Sync) ----
     byId('wiz_title')?.addEventListener('input', syncTitleMirror);
     form.addEventListener('change', (e) => {
-        const n = e.target?.name || '';
-        if (n.startsWith('cr_')) { syncCopyrightUI(); syncSectionNavVisibility(); }
-        else if (n.startsWith('um_')) { syncUmUI(); syncSectionNavVisibility(); }
-        else if (n.startsWith('id_')) { syncIdUI(); syncSectionNavVisibility(); }
-    });
-    form.addEventListener('input', (e) => {
-        if (e.target && e.target.hasAttribute('data-sheet-group')) {
-            updateSheetTotals();
+        const el = e.target;
+        const n = el?.name || '';
+        if (n === 'cr_docs[]' && el.value === 'Copy of the Work') {
+            userTouchedCopyDoc = true;
+        }
+        clearGroupErrorsForInput(el);
+        if (n.startsWith('cr_')) {
+            syncCopyrightUI();
+            if (n === 'cr_with_coauthors' && radioVal('cr_with_coauthors') === 'Yes') {
+                const list = byId('crPartiesList');
+                if (list && list.children.length === 0) {
+                    const node = cloneTemplate('crPartyTpl', list, 'Additional Party');
+                    node?.querySelector('input, select')?.focus();
+                }
+            }
+            syncSectionNavVisibility();
+        } else if (n.startsWith('um_')) {
+            syncUmUI();
+            if (n === 'um_app_role' && radioVal('um_app_role') === 'Applicant only') {
+                const list = byId('umMakersList');
+                if (list && list.children.length === 0) {
+                    const node = cloneTemplate('umMakerTpl', list, 'Maker');
+                    node?.querySelector('input[name="um_maker_name[]"]')?.focus();
+                }
+            }
+            syncSectionNavVisibility();
+        } else if (n.startsWith('id_')) {
+            syncIdUI();
+            if (n === 'id_app_is_designer' && !el.checked) {
+                const list = byId('idDesignersList');
+                if (list && list.children.length === 0) {
+                    const node = cloneTemplate('idDesignerTpl', list, 'Designer');
+                    node?.querySelector('input[name="id_des_last[]"]')?.focus();
+                }
+            }
+            if (n === 'id_filing_attrs[]' && el.value === 'w/ Claim of Priority' && el.checked) {
+                const list = byId('idPrioList');
+                if (list && list.children.length === 0) {
+                    const node = cloneTemplate('idPrioTpl', list, '');
+                    node?.querySelector('input')?.focus();
+                }
+            }
+            syncSectionNavVisibility();
         }
     });
+    form.addEventListener('input', (e) => {
+        const el = e.target;
+        if (el && el.hasAttribute('data-sheet-group')) {
+            updateSheetTotals();
+        }
+        clearGroupErrorsForInput(el);
+        if (activeNavPairs.length) updateSectionCompletion();
+    });
+
+    function onFilesChanged(fileCount) {
+        if (currentCatName !== 'Copyright' || userTouchedCopyDoc || fileCount <= 0) return;
+        const copyChk = form.querySelector('input[type="checkbox"][name="cr_docs[]"][value="Copy of the Work"]');
+        if (copyChk && !copyChk.checked) {
+            copyChk.checked = true;
+        }
+    }
 
     // ---- Public Hook API for main.js ----
     function syncCategory(catName) {
@@ -692,6 +854,7 @@
     }
 
     function reset() {
+        userTouchedCopyDoc = false;
         ['crPartiesList', 'umMakersList', 'umPrioList', 'idDesignersList', 'idPrioList'].forEach((cid) => {
             const el = byId(cid);
             if (el) el.innerHTML = '';
@@ -713,6 +876,7 @@
         serializeExtra,
         restoreExtra,
         reset,
+        onFilesChanged,
     };
 
     // Initial pass

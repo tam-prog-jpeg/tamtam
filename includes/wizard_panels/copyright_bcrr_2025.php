@@ -443,6 +443,10 @@ $crClassesJson = htmlspecialchars(json_encode($crClasses, JSON_UNESCAPED_UNICODE
                     </div>
                 </div>
             </div>
+            <div class="ipf-subhead-row">
+                <span class="ipf-subhead">Author's Contact &amp; Address</span>
+                <button type="button" class="btn btn-outline btn-sm" id="crCopyOwnerAddrBtn">Copy address from Owner</button>
+            </div>
             <div class="ipf-grid-3">
                 <div class="wiz-field-group">
                     <label for="cr_auth_street" class="form-label">Address (Street / Barangay)</label>

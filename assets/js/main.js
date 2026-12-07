@@ -1360,14 +1360,15 @@ document.addEventListener('DOMContentLoaded', function () {
         'Others': { tag: 'OT', title: 'Custom IP Disclosure', sub: 'Detailed scope and distinctive features for IPO classification' }
     };
 
-    // Snapshot default values for dirty detection (skip radios/checkboxes which use .checked)
+    // Snapshot initial values for dirty detection (skip radios/checkboxes which use .checked)
     const defaultValues = {};
-    form.querySelectorAll('input[name], textarea[name], select[name]').forEach(function (el) {
-        if (el.type === 'file' || el.type === 'radio' || el.type === 'checkbox' || el.name === 'csrf_token' || el.name.endsWith('[]')) return;
-        defaultValues[el.name] = el.defaultValue !== undefined && el.tagName !== 'SELECT'
-            ? el.defaultValue
-            : (el.options && el.options[0] ? el.options[0].value : '');
-    });
+    function snapshotDefaults() {
+        form.querySelectorAll('input[name], textarea[name], select[name]').forEach(function (el) {
+            if (el.type === 'file' || el.type === 'radio' || el.type === 'checkbox' || el.name === 'csrf_token' || el.name.endsWith('[]')) return;
+            defaultValues[el.name] = (el.value || '').trim();
+        });
+    }
+    snapshotDefaults();
 
     let currentStep = 1;
     let highestUnlocked = hasServerErrors ? 3 : 1;
@@ -1412,9 +1413,25 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function updateTitleCounter() {
         if (!titleInput || !titleCounter) return;
-        const len = (titleInput.value || '').length;
-        titleCounter.textContent = len + ' / 255';
-        titleCounter.className = len >= 240 ? 'field-counter danger' : (len >= 200 ? 'field-counter warning' : 'field-counter');
+        const raw = titleInput.value || '';
+        const len = raw.length;
+        const trimmedLen = raw.trim().length;
+        if (len >= 240) {
+            titleCounter.textContent = len + ' / 255';
+            titleCounter.className = 'field-counter danger';
+        } else if (len >= 210) {
+            titleCounter.textContent = len + ' / 255';
+            titleCounter.className = 'field-counter warning';
+        } else if (trimmedLen >= 5) {
+            titleCounter.textContent = 'Ready · ' + len + ' / 255';
+            titleCounter.className = 'field-counter is-ready';
+        } else if (trimmedLen > 0) {
+            titleCounter.textContent = 'Min. 5 chars · ' + len + ' / 255';
+            titleCounter.className = 'field-counter';
+        } else {
+            titleCounter.textContent = '0 / 255';
+            titleCounter.className = 'field-counter';
+        }
     }
 
     function updatePatentDisclosureOpacity() {
@@ -1517,25 +1534,58 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
+    const coAuthorColsEl = document.getElementById('wizCoAuthorCols');
+    const coAuthorEmptyEl = document.getElementById('wizCoAuthorEmpty');
+    const fileSummaryEl = document.getElementById('wizFileSummary');
+    const fileSummaryTextEl = document.getElementById('wizFileSummaryText');
+    const addMoreFilesBtn = document.getElementById('wizAddMoreFilesBtn');
+
+    function updateCoAuthorRowPreview(row) {
+        if (!row) return;
+        let prev = row.querySelector('.wiz-coauthor-preview');
+        if (!prev) {
+            prev = document.createElement('div');
+            prev.className = 'wiz-coauthor-preview';
+            row.appendChild(prev);
+        }
+        const l = (row.querySelector('input[name="co_last[]"]')?.value || '').trim().toUpperCase();
+        const f = (row.querySelector('input[name="co_first[]"]')?.value || '').trim().toUpperCase();
+        const m = (row.querySelector('input[name="co_mi[]"]')?.value || '').trim().toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2);
+        if (l && f) {
+            prev.textContent = 'Indexed as: ' + l + ', ' + f + (m ? ' ' + m + '.' : '');
+        } else {
+            prev.textContent = '';
+        }
+    }
+
+    function syncCoAuthorsUI() {
+        const rows = coAuthorsContainer ? Array.from(coAuthorsContainer.querySelectorAll('.wiz-coauthor-row')) : [];
+        const hasRows = rows.length > 0;
+        if (coAuthorColsEl) coAuthorColsEl.hidden = !hasRows;
+        if (coAuthorEmptyEl) coAuthorEmptyEl.hidden = hasRows;
+        rows.forEach(updateCoAuthorRowPreview);
+    }
+
     function createCoAuthorRow(last, first, mi) {
         const row = document.createElement('div');
         row.className = 'wiz-coauthor-row';
 
-        const mkInput = function (name, placeholder, val, maxLen) {
+        const mkInput = function (name, placeholder, ariaLabel, val, maxLen) {
             const inp = document.createElement('input');
             inp.type = 'text';
             inp.name = name;
             inp.className = 'form-control uppercase-input';
             inp.setAttribute('data-uppercase', '');
             inp.placeholder = placeholder;
+            inp.setAttribute('aria-label', ariaLabel);
             inp.maxLength = maxLen;
             inp.value = (val || '').toUpperCase();
             return inp;
         };
 
-        row.appendChild(mkInput('co_last[]', 'FAMILY NAME', last, 100));
-        row.appendChild(mkInput('co_first[]', 'FIRST NAME', first, 100));
-        row.appendChild(mkInput('co_mi[]', 'M.I.', mi, 3));
+        row.appendChild(mkInput('co_last[]', 'FAMILY NAME', 'Co-author family name', last, 100));
+        row.appendChild(mkInput('co_first[]', 'FIRST NAME', 'Co-author first name', first, 100));
+        row.appendChild(mkInput('co_mi[]', 'M.I.', 'Co-author middle initial', mi, 3));
 
         const rmBtn = document.createElement('button');
         rmBtn.type = 'button';
@@ -1545,6 +1595,7 @@ document.addEventListener('DOMContentLoaded', function () {
         rmBtn.textContent = '×';
         row.appendChild(rmBtn);
 
+        updateCoAuthorRowPreview(row);
         return row;
     }
 
@@ -1634,7 +1685,12 @@ document.addEventListener('DOMContentLoaded', function () {
                     coAuthorsContainer.appendChild(createCoAuthorRow(triple[0], triple[1], triple[2]));
                 });
             }
-            updateDraftIndicators(isDirty());
+            syncCoAuthorsUI();
+            const stillDirty = isDirty();
+            if (!stillDirty) {
+                try { sessionStorage.removeItem(draftKey); } catch (_) {}
+            }
+            updateDraftIndicators(stillDirty);
         } catch (_) {
             try { sessionStorage.removeItem(draftKey); } catch (__) {}
         }
@@ -1653,6 +1709,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         if (typeSelect) typeSelect.value = '';
         if (coAuthorsContainer) coAuthorsContainer.innerHTML = '';
+        syncCoAuthorsUI();
         queuedFiles = [];
         syncFileInput();
         renderFileList();
@@ -1682,9 +1739,21 @@ document.addEventListener('DOMContentLoaded', function () {
         fileListEl.innerHTML = '';
         if (!queuedFiles.length) {
             fileListEl.hidden = true;
+            if (fileSummaryEl) fileSummaryEl.hidden = true;
+            if (window.IPOPHLWizard && typeof window.IPOPHLWizard.onFilesChanged === 'function') {
+                window.IPOPHLWizard.onFilesChanged(0);
+            }
             return;
         }
         fileListEl.hidden = false;
+        if (fileSummaryEl && fileSummaryTextEl) {
+            const totalSize = queuedFiles.reduce(function (acc, f) { return acc + (f.size || 0); }, 0);
+            fileSummaryTextEl.textContent = queuedFiles.length + (queuedFiles.length === 1 ? ' PDF ready' : ' PDFs ready') + ' · ' + formatBytes(totalSize) + ' total';
+            fileSummaryEl.hidden = false;
+        }
+        if (window.IPOPHLWizard && typeof window.IPOPHLWizard.onFilesChanged === 'function') {
+            window.IPOPHLWizard.onFilesChanged(queuedFiles.length);
+        }
         queuedFiles.forEach(function (file, idx) {
             const item = document.createElement('div');
             item.className = 'wiz-file-item';
@@ -2074,7 +2143,7 @@ document.addEventListener('DOMContentLoaded', function () {
         document.body.style.overflow = 'hidden';
         goToStep(currentStep, true);
         requestAnimationFrame(function () {
-            const firstFocus = overlay.querySelector('.wiz-pane.is-active select:not(.sr-only), .wiz-pane.is-active input:not([type="hidden"]), .wiz-pane.is-active textarea')
+            const firstFocus = overlay.querySelector('.wiz-pane.is-active .wiz-cat-card.is-selected, .wiz-pane.is-active .wiz-cat-card, .wiz-pane.is-active select:not(.sr-only), .wiz-pane.is-active input:not([type="hidden"]):not(.sr-only), .wiz-pane.is-active textarea')
                 || closeBtn;
             if (firstFocus && typeof firstFocus.focus === 'function') firstFocus.focus();
         });
@@ -2122,12 +2191,24 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    // Legacy card handler retained as safe no-op when dropdown is active
+    // Clicking the Application Category label focuses the selected or first category card
+    const wizCatLabelEl = document.getElementById('wizCatLabel');
+    if (wizCatLabelEl && catCards.length) {
+        wizCatLabelEl.addEventListener('click', function (e) {
+            e.preventDefault();
+            const target = overlay.querySelector('.wiz-cat-card.is-selected') || catCards[0];
+            if (target) target.focus();
+        });
+    }
+
+    // Selectable Step 1 category cards synced 1:1 with #wiz_type_id
     catCards.forEach(function (card, idx) {
         card.addEventListener('click', function () {
             if (typeSelect) typeSelect.value = card.dataset.catId || '';
             setFieldError('wiz_type_id', '', null);
+            if (highestUnlocked > 2) highestUnlocked = 2;
             syncCategoryUI(true);
+            updatePatentDisclosureOpacity();
             scheduleDraftSave();
         });
         card.addEventListener('keydown', function (e) {
@@ -2154,21 +2235,35 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    // Co-authors add / remove
+    // Co-authors add / remove with live formatted indexing preview
     if (addCoAuthorBtn && coAuthorsContainer) {
         addCoAuthorBtn.addEventListener('click', function () {
             const row = createCoAuthorRow('', '', '');
             coAuthorsContainer.appendChild(row);
+            syncCoAuthorsUI();
             const firstInp = row.querySelector('input');
             if (firstInp) firstInp.focus();
         });
         coAuthorsContainer.addEventListener('click', function (e) {
             const rm = e.target.closest('.wiz-remove-coauthor');
             if (!rm) return;
-            rm.closest('.wiz-coauthor-row')?.remove();
+            const row = rm.closest('.wiz-coauthor-row');
+            const prevRow = row ? row.previousElementSibling : null;
+            row?.remove();
+            syncCoAuthorsUI();
             setFieldError('wiz_coauthors', '', null);
             scheduleDraftSave();
+            const focusTarget = (prevRow && prevRow.querySelector('input')) || addCoAuthorBtn;
+            if (focusTarget) focusTarget.focus();
         });
+        coAuthorsContainer.addEventListener('input', function (e) {
+            const row = e.target.closest('.wiz-coauthor-row');
+            if (row) updateCoAuthorRowPreview(row);
+        });
+    }
+
+    if (addMoreFilesBtn && fileInput) {
+        addMoreFilesBtn.addEventListener('click', function () { fileInput.click(); });
     }
 
     // Clear inline field error on edit + autosave draft
@@ -2271,18 +2366,30 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    // Enter advances on single-line inputs in steps 1–3
+    // Enter key UX: Step 2 advances to next field (no premature red validation blast); Step 1/3 advances step
     form.addEventListener('keydown', function (e) {
         if (e.key === 'Enter' && currentStep < 4) {
             const tag = (e.target.tagName || '').toLowerCase();
             if (tag === 'input' && e.target.type !== 'checkbox' && e.target.type !== 'submit') {
                 e.preventDefault();
+                if (currentStep === 2) {
+                    const pane = overlay.querySelector('.wiz-pane[data-wiz-step="2"]');
+                    if (pane) {
+                        const inputs = Array.from(pane.querySelectorAll('input:not([type="hidden"]):not(.ipf-sr-input):not([disabled]), select:not([disabled]), textarea:not([disabled])'))
+                            .filter(function (el) { return !el.closest('[hidden]') && el.offsetParent !== null; });
+                        const pos = inputs.indexOf(e.target);
+                        if (pos >= 0 && pos < inputs.length - 1) {
+                            inputs[pos + 1].focus();
+                            return;
+                        }
+                    }
+                }
                 if (validateStep(currentStep)) goToStep(currentStep + 1, true);
             }
         }
     });
 
-    // Final submit guard
+    // Final submit guard with immediate loading state
     form.addEventListener('submit', function (e) {
         if (currentStep < 4) {
             e.preventDefault();
@@ -2296,7 +2403,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
         if (submitBtn) {
             submitBtn.disabled = true;
-            submitBtn.textContent = 'Submitting…';
+            submitBtn.setAttribute('aria-busy', 'true');
+            submitBtn.textContent = 'Submitting application…';
         }
     });
 
@@ -2359,6 +2467,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // Initial hydration
     restoreDraft();
     syncCategoryUI(false);
+    syncCoAuthorsUI();
     updateTitleCounter();
     updatePatentDisclosureOpacity();
 
