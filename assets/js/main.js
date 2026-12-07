@@ -123,18 +123,65 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
             });
         } else {
+            const closeMobileSidebar = (restoreFocus = false) => {
+                if (!sidebar.classList.contains('open')) return;
+                sidebar.classList.remove('open');
+                if (appShell) appShell.classList.remove('drawer-open');
+                toggleBtn.setAttribute('aria-expanded', 'false');
+                toggleBtn.setAttribute('aria-label', 'Open navigation menu');
+                toggleBtn.setAttribute('title', 'Open navigation menu');
+                const hbLblMob = toggleBtn.querySelector('.hamburger-label');
+                if (hbLblMob) hbLblMob.textContent = 'Menu';
+                document.body.style.overflow = '';
+                if (restoreFocus && typeof toggleBtn.focus === 'function') {
+                    toggleBtn.focus();
+                }
+            };
+
+            const openMobileSidebar = () => {
+                sidebar.classList.add('open');
+                if (appShell) appShell.classList.add('drawer-open');
+                toggleBtn.setAttribute('aria-expanded', 'true');
+                toggleBtn.setAttribute('aria-label', 'Close navigation menu');
+                toggleBtn.setAttribute('title', 'Close navigation menu');
+                const hbLblMob = toggleBtn.querySelector('.hamburger-label');
+                if (hbLblMob) hbLblMob.textContent = 'Close';
+                if (window.innerWidth <= 960) {
+                    document.body.style.overflow = 'hidden';
+                }
+            };
+
+            window.closeAppSidebarDrawer = closeMobileSidebar;
+
             toggleBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
-                const isOpen = sidebar.classList.toggle('open');
-                toggleBtn.setAttribute('aria-expanded', String(isOpen));
-                toggleBtn.setAttribute('aria-label', isOpen ? 'Close navigation menu' : 'Open navigation menu');
-                const hbLblMob = toggleBtn.querySelector('.hamburger-label');
-                if (hbLblMob) hbLblMob.textContent = isOpen ? 'Close' : 'Menu';
+                if (sidebar.classList.contains('open')) {
+                    closeMobileSidebar(true);
+                } else {
+                    openMobileSidebar();
+                }
             });
+
+            if (sidebarScrim) {
+                sidebarScrim.addEventListener('click', () => closeMobileSidebar(true));
+            }
+
             document.addEventListener('click', (e) => {
                 if (sidebar.classList.contains('open') && !sidebar.contains(e.target) && !toggleBtn.contains(e.target)) {
-                    sidebar.classList.remove('open');
-                    toggleBtn.setAttribute('aria-expanded', 'false');
+                    closeMobileSidebar(false);
+                }
+            });
+
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && sidebar.classList.contains('open')) {
+                    e.preventDefault();
+                    closeMobileSidebar(true);
+                }
+            });
+
+            window.addEventListener('resize', () => {
+                if (window.innerWidth > 960 && sidebar.classList.contains('open')) {
+                    closeMobileSidebar(false);
                 }
             });
         }
@@ -145,6 +192,12 @@ document.addEventListener('DOMContentLoaded', function () {
     if (collapseBtn && sidebar) {
         collapseBtn.addEventListener('click', (e) => {
             e.stopPropagation();
+            if (window.innerWidth <= 960 && sidebar.classList.contains('open')) {
+                if (typeof window.closeAppSidebarDrawer === 'function') {
+                    window.closeAppSidebarDrawer(true);
+                }
+                return;
+            }
             document.body.classList.toggle('sidebar-compact');
         });
     }

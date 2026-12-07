@@ -47,9 +47,7 @@ $__useDrawerSidebar = in_array($__shellRole, [ROLE_APPLICANT, ROLE_EVALUATOR], t
 ?>
 <div class="app-shell<?= $__useDrawerSidebar ? ' sidebar-drawer-mode' : '' ?>" id="appShell">
     <?php require_once __DIR__ . '/sidebar.php'; ?>
-    <?php if ($__useDrawerSidebar): ?>
-        <div class="sidebar-scrim" id="sidebarScrim" aria-hidden="true"></div>
-    <?php endif; ?>
+    <div class="sidebar-scrim" id="sidebarScrim" aria-hidden="true"></div>
     <div class="main-content" id="mainContent">
         <?php require_once __DIR__ . '/topbar.php'; ?>
         <main class="page-body" id="main-content" tabindex="-1">

@@ -619,7 +619,7 @@ require_once __DIR__ . '/includes/navbar.php';
                     </ol>
                 </div>
 
-                <!-- Right Column: Editorial Event Photo Carousel (2-Second Instant Swipe) -->
+                <!-- Right Column: Minimal Full-Bleed Photo Carousel (Image + Bottom-Left Progress Bar Only, 2s Auto-Swipe) -->
                 <div class="pub-obj-showcase">
                     <div
                         class="pub-obj-carousel"
@@ -629,17 +629,15 @@ require_once __DIR__ . '/includes/navbar.php';
                         aria-label="ZPPSU-IPO Seminar-Writeshop Photo Highlights"
                         data-autoplay-ms="2000"
                     >
-                        <div class="pub-obj-viewport" id="objCarouselViewport">
+                        <div class="pub-obj-viewport" id="objCarouselViewport" tabindex="0">
                             <div class="pub-obj-track" id="objCarouselTrack">
                                 <?php foreach ($ipoGallerySlides as $gIdx => $slide): ?>
                                     <figure
                                         class="pub-obj-slide<?= $gIdx === 0 ? ' is-active' : '' ?>"
                                         role="group"
                                         aria-roledescription="slide"
-                                        aria-label="Slide <?= $gIdx + 1 ?> of <?= count($ipoGallerySlides) ?>: <?= clean($slide['title']) ?>"
+                                        aria-label="Photo <?= $gIdx + 1 ?> of <?= count($ipoGallerySlides) ?>: <?= clean($slide['title']) ?>"
                                         aria-hidden="<?= $gIdx === 0 ? 'false' : 'true' ?>"
-                                        data-title="<?= clean($slide['title']) ?>"
-                                        data-venue="<?= clean($slide['venue']) ?>"
                                     >
                                         <img
                                             src="<?= clean($slide['src']) ?>"
@@ -653,70 +651,23 @@ require_once __DIR__ . '/includes/navbar.php';
                                     </figure>
                                 <?php endforeach; ?>
                             </div>
-                        </div>
 
-                        <!-- Segmented 2-Second Progress Indicators -->
-                        <div class="pub-obj-segments" role="tablist" aria-label="Select event photo slide">
-                            <?php foreach ($ipoGallerySlides as $gIdx => $slide): ?>
-                                <button
-                                    type="button"
-                                    class="pub-obj-seg<?= $gIdx === 0 ? ' is-active' : '' ?>"
-                                    role="tab"
-                                    aria-selected="<?= $gIdx === 0 ? 'true' : 'false' ?>"
-                                    aria-label="Show photo <?= $gIdx + 1 ?>: <?= clean($slide['title']) ?>"
-                                    data-obj-to="<?= $gIdx ?>"
-                                >
-                                    <span class="pub-obj-seg-fill"></span>
-                                </button>
-                            <?php endforeach; ?>
-                        </div>
-
-                        <!-- Dynamic Caption & Minimal Editorial Controls -->
-                        <div class="pub-obj-meta-bar">
-                            <div class="pub-obj-caption">
-                                <strong id="objCaptionTitle"><?= clean($ipoGallerySlides[0]['title']) ?></strong>
-                                <span id="objCaptionVenue"><?= clean($ipoGallerySlides[0]['venue']) ?></span>
-                            </div>
-                            <div class="pub-obj-controls-row">
-                                <div class="pub-obj-counter-group">
-                                    <span class="pub-obj-counter" id="objSlideCounter">01 / <?= sprintf('%02d', count($ipoGallerySlides)) ?></span>
-                                    <span class="pub-obj-auto-tag" id="objAutoTag">Auto &middot; 2s</span>
-                                </div>
-                                <div class="pub-obj-btn-group">
-                                    <button type="button" class="pub-obj-ctrl-btn" id="objPrevBtn" aria-label="Previous event photo">
-                                        <i data-lucide="chevron-left" aria-hidden="true"></i>
-                                    </button>
-                                    <button type="button" class="pub-obj-ctrl-btn" id="objPauseBtn" aria-pressed="false" aria-label="Pause automatic photo swipe" title="Pause auto-swipe">
-                                        <span data-icon-pause style="display:inline-flex;align-items:center;"><i data-lucide="pause" aria-hidden="true"></i></span>
-                                        <span data-icon-play hidden style="display:inline-flex;align-items:center;"><i data-lucide="play" aria-hidden="true"></i></span>
-                                    </button>
-                                    <button type="button" class="pub-obj-ctrl-btn" id="objNextBtn" aria-label="Next event photo">
-                                        <i data-lucide="chevron-right" aria-hidden="true"></i>
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Micro-Thumbnail Preview Strip -->
-                        <div class="pub-obj-thumbs" aria-label="Event photo thumbnails">
-                            <?php foreach ($ipoGallerySlides as $gIdx => $slide): ?>
-                                <button
-                                    type="button"
-                                    class="pub-obj-thumb<?= $gIdx === 0 ? ' is-active' : '' ?>"
-                                    aria-label="Jump to photo <?= $gIdx + 1 ?>: <?= clean($slide['title']) ?>"
-                                    aria-current="<?= $gIdx === 0 ? 'true' : 'false' ?>"
-                                    data-obj-to="<?= $gIdx ?>"
-                                >
-                                    <img
-                                        src="<?= clean($slide['src']) ?>"
-                                        alt=""
-                                        width="<?= (int) $slide['w'] ?>"
-                                        height="<?= (int) $slide['h'] ?>"
-                                        loading="lazy"
-                                        decoding="async"
+                            <!-- Subtle Bottom Scrim + Minimalist Horizontal Progress Bar Overlay Only -->
+                            <div class="pub-obj-scrim" aria-hidden="true"></div>
+                            <div class="pub-obj-segments" role="tablist" aria-label="Event photo progress">
+                                <?php foreach ($ipoGallerySlides as $gIdx => $slide): ?>
+                                    <button
+                                        type="button"
+                                        class="pub-obj-seg<?= $gIdx === 0 ? ' is-active' : '' ?>"
+                                        role="tab"
+                                        aria-selected="<?= $gIdx === 0 ? 'true' : 'false' ?>"
+                                        aria-label="Show photo <?= $gIdx + 1 ?>: <?= clean($slide['title']) ?>"
+                                        data-obj-to="<?= $gIdx ?>"
                                     >
-                                </button>
-                            <?php endforeach; ?>
+                                        <span class="pub-obj-seg-fill"></span>
+                                    </button>
+                                <?php endforeach; ?>
+                            </div>
                         </div>
                     </div>
                 </div>

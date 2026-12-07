@@ -203,6 +203,59 @@ if (!$application) {
             font-size: 13px;
         }
 
+        @media (max-width: 720px) {
+            body {
+                padding: 16px 12px 28px;
+            }
+            .cert-toolbar {
+                flex-wrap: wrap;
+                gap: 10px;
+                margin-bottom: 16px;
+            }
+            .cert-toolbar .btn {
+                flex: 1 1 180px;
+                justify-content: center;
+                min-height: 44px;
+            }
+            .cert-wrapper {
+                border-width: 7px;
+                padding: 32px 20px;
+            }
+            .cert-wrapper::before {
+                inset: 7px;
+            }
+            .cert-seal-img {
+                width: 68px;
+                height: 68px;
+                margin-bottom: 12px;
+            }
+            .cert-title {
+                font-size: 20px;
+                letter-spacing: 1px;
+            }
+            .cert-office {
+                font-size: 11px;
+                letter-spacing: 1.4px;
+                margin-bottom: 18px;
+            }
+            .cert-ip-title {
+                font-size: 18px;
+                padding: 6px 12px;
+                max-width: 100%;
+                word-break: break-word;
+            }
+            .cert-body-text {
+                font-size: 14px;
+                line-height: 1.65;
+            }
+            .cert-meta {
+                flex-direction: column;
+                gap: 14px;
+                margin-top: 24px;
+                padding-top: 16px;
+            }
+        }
+
         @media print { 
             .cert-toolbar { display: none; } 
             body { background: #FFFFFF; padding: 0; } 
