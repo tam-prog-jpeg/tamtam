@@ -926,7 +926,7 @@ function parse_disclosure_sections($description)
 
 /**
  * Ensures the 'Others' category exists in application_types and
- * custom_category / co_authors columns exist in applications.
+ * custom_category / co_authors / form_data columns exist in applications.
  */
 function ensure_application_schema($conn)
 {
@@ -939,11 +939,11 @@ function ensure_application_schema($conn)
     $metaRes = @mysqli_query($conn, "
         SELECT
             (SELECT COUNT(*) FROM information_schema.COLUMNS
-             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'applications' AND COLUMN_NAME IN ('custom_category','co_authors')) AS col_cnt,
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'applications' AND COLUMN_NAME IN ('custom_category','co_authors','form_data')) AS col_cnt,
             (SELECT COUNT(*) FROM application_types WHERE type_name = 'Others') AS has_others
     ");
     if ($metaRes && ($meta = mysqli_fetch_assoc($metaRes))) {
-        if ((int) $meta['col_cnt'] === 2 && (int) $meta['has_others'] > 0) {
+        if ((int) $meta['col_cnt'] === 3 && (int) $meta['has_others'] > 0) {
             $ensured = true;
             return;
         }
@@ -957,6 +957,11 @@ function ensure_application_schema($conn)
     $checkCo = @mysqli_query($conn, "SHOW COLUMNS FROM applications LIKE 'co_authors'");
     if ($checkCo && mysqli_num_rows($checkCo) === 0) {
         @mysqli_query($conn, "ALTER TABLE applications ADD COLUMN co_authors TEXT DEFAULT NULL AFTER description");
+    }
+
+    $checkFd = @mysqli_query($conn, "SHOW COLUMNS FROM applications LIKE 'form_data'");
+    if ($checkFd && mysqli_num_rows($checkFd) === 0) {
+        @mysqli_query($conn, "ALTER TABLE applications ADD COLUMN form_data LONGTEXT DEFAULT NULL AFTER co_authors");
     }
 
     $checkType = @mysqli_query($conn, "SELECT type_id FROM application_types WHERE type_name = 'Others' LIMIT 1");

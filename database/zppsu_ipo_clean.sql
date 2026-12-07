@@ -1,8 +1,8 @@
 -- =====================================================================
 -- ZPPSU INTELLECTUAL PROPERTY OFFICE (IPO) MANAGEMENT PORTAL
--- CLEAN PRODUCTION-READY DATABASE DUMP (v5.3 — Admin-Only Seed)
+-- CLEAN PRODUCTION-READY DATABASE DUMP (v6.0 — Admin-Only Seed)
 -- =====================================================================
--- Includes all 17 tables & migrations up to v5.3 (no extra migration
+-- Includes all 17 tables & migrations up to v6.0 (no extra migration
 -- imports required for fresh installations):
 --   * 3 consolidated roles (Staff / Administrator, Technical Evaluator, Applicant)
 --   * 15 official ZPPSU colleges & institutional offices
@@ -14,6 +14,7 @@
 --   * Email OTP verification & logs (email_verifications, email_logs)
 --   * Sliding-window rate limiter (rate_limits)
 --   * Composite submission & dashboard performance indexes
+--   * Official IPOPHL structured filing JSON (applications.form_data)
 --
 -- CLEAN ACCOUNTS POLICY:
 --   All non-admin accounts (evaluators, applicants, test users) and all
@@ -217,6 +218,7 @@ CREATE TABLE `applications` (
     `title`                 VARCHAR(255) NOT NULL,
     `description`           TEXT         DEFAULT NULL,
     `co_authors`            TEXT         DEFAULT NULL,
+    `form_data`             LONGTEXT     DEFAULT NULL,
     `college_id`            INT UNSIGNED DEFAULT NULL,
     `department_id`         INT UNSIGNED DEFAULT NULL,
     `status`                ENUM('pending','under_review','evaluated','returned','approved','rejected') NOT NULL DEFAULT 'pending',

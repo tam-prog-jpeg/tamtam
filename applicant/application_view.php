@@ -17,6 +17,7 @@ require_once __DIR__ . '/../database.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/email_notifications.php';
+require_once __DIR__ . '/../includes/ipophl_forms.php';
 require_role(['Applicant']);
 
 $pageTitle   = 'Application Dossier';
@@ -589,20 +590,27 @@ require_once __DIR__ . '/../includes/header.php';
         </section>
 
         <?php if ($st !== 'returned'): ?>
-        <!-- SECTION 02: PARSED TECHNICAL DISCLOSURE NARRATIVE (Rounded Gray Table) -->
+        <!-- SECTION 02: TECHNICAL DISCLOSURE / OFFICIAL IPOPHL FILING SHEET -->
+        <?php $ipophlFormData = ipophl_decode_form_data($application['form_data'] ?? null); ?>
         <section id="sec-narrative" class="dossier-sheet">
             <div class="dossier-section-head">
                 <div class="dossier-section-title-group">
                     <span class="dossier-section-num">02</span>
                     <div>
-                        <h2 class="dossier-section-title">Technical Disclosure Narrative</h2>
-                        <p class="dossier-section-desc">Structured copy of your submitted specification and claims</p>
+                        <h2 class="dossier-section-title"><?= $ipophlFormData !== null ? 'Official IPOPHL Filing Details' : 'Technical Disclosure Narrative' ?></h2>
+                        <p class="dossier-section-desc"><?= $ipophlFormData !== null ? 'Structured copy of your submitted official IPOPHL form fields' : 'Structured copy of your submitted specification and claims' ?></p>
                     </div>
                 </div>
-                <span class="badge badge-secondary tabular"><?= count($disclosureSections) ?> <?= count($disclosureSections) === 1 ? 'section' : 'sections' ?></span>
+                <?php if ($ipophlFormData !== null): ?>
+                    <span class="badge badge-secondary tabular"><?= clean($ipophlFormData['form_code']) ?></span>
+                <?php else: ?>
+                    <span class="badge badge-secondary tabular"><?= count($disclosureSections) ?> <?= count($disclosureSections) === 1 ? 'section' : 'sections' ?></span>
+                <?php endif; ?>
             </div>
 
-            <?php if (empty($disclosureSections)): ?>
+            <?php if ($ipophlFormData !== null): ?>
+                <?php include __DIR__ . '/../includes/render_application_form_data.php'; ?>
+            <?php elseif (empty($disclosureSections)): ?>
                 <div class="dossier-table-box" style="padding:26px;text-align:center;">
                     <p style="margin:0;font-size:13.5px;color:var(--color-text-muted);">No technical description provided.</p>
                 </div>

@@ -17,6 +17,32 @@
 if (!isset($conn) || normalize_role_name($_SESSION['role_name'] ?? '') !== ROLE_APPLICANT) {
     return;
 }
+require_once __DIR__ . '/ipophl_forms.php';
+
+// Load Applicant profile details once for auto-prefilling official IPOPHL form boxes
+$wizPrefill = [
+    'first_name'     => mb_strtoupper((string) ($_SESSION['first_name'] ?? ''), 'UTF-8'),
+    'middle_name'    => mb_strtoupper((string) ($_SESSION['middle_initial'] ?? ''), 'UTF-8'),
+    'last_name'      => mb_strtoupper((string) ($_SESSION['last_name'] ?? ''), 'UTF-8'),
+    'email'          => (string) ($_SESSION['email'] ?? ''),
+    'contact_number' => '',
+    'address'        => '',
+];
+$wizUid = (int) ($_SESSION['user_id'] ?? 0);
+if ($wizUid > 0) {
+    $wpStmt = @mysqli_prepare($conn, "SELECT u.contact_number, u.email, ap.address FROM users u LEFT JOIN applicants ap ON ap.user_id = u.user_id WHERE u.user_id = ? LIMIT 1");
+    if ($wpStmt) {
+        mysqli_stmt_bind_param($wpStmt, 'i', $wizUid);
+        mysqli_stmt_execute($wpStmt);
+        $wpRow = mysqli_fetch_assoc(mysqli_stmt_get_result($wpStmt));
+        mysqli_stmt_close($wpStmt);
+        if ($wpRow) {
+            if (!empty($wpRow['email'])) $wizPrefill['email'] = (string) $wpRow['email'];
+            $wizPrefill['contact_number'] = (string) ($wpRow['contact_number'] ?? '');
+            $wizPrefill['address']        = (string) ($wpRow['address'] ?? '');
+        }
+    }
+}
 
 if (!isset($appTypesList) || !is_array($appTypesList)) {
     $appTypesList = [];
@@ -380,78 +406,11 @@ $wizCategoryMeta = [
                         </div>
                     </div>
 
-                    <!-- UTILITY MODEL -->
-                    <div class="wiz-cat-panel" data-wiz-panel="Utility Model" hidden>
-                        <div class="wiz-field-group">
-                            <label for="wiz_um_device_field" class="form-label">Field of the Practical Implement / Device <span class="required-mark">*</span></label>
-                            <input type="text" name="um_device_field" id="wiz_um_device_field" class="form-control" data-wiz-req="1" data-review-label="Apparatus Field" placeholder="e.g. Ergonomic Cassava Peeling Tool, Solar Dryer Assembly" value="<?= clean($wizOld['um_device_field'] ?? '') ?>">
-                            <div class="wiz-field-error" data-err-for="wiz_um_device_field"></div>
-                        </div>
-                        <div class="wiz-field-group">
-                            <label for="wiz_um_existing_drawback" class="form-label">Deficiencies of Conventional Devices <span class="required-mark">*</span></label>
-                            <textarea name="um_existing_drawback" id="wiz_um_existing_drawback" class="form-control" rows="3" data-wiz-req="1" data-review-label="Conventional Drawbacks" placeholder="Describe operational difficulties, manual fatigue, maintenance costs, or jamming in traditional models..."><?= clean($wizOld['um_existing_drawback'] ?? '') ?></textarea>
-                            <div class="wiz-field-error" data-err-for="wiz_um_existing_drawback"></div>
-                        </div>
-                        <div class="wiz-field-group">
-                            <label for="wiz_um_technical_construction" class="form-label">New Physical Configuration &amp; Structural Construction <span class="required-mark">*</span></label>
-                            <textarea name="um_technical_construction" id="wiz_um_technical_construction" class="form-control" rows="3" data-wiz-req="1" data-review-label="Structural Construction" placeholder="Describe the spatial arrangement, mechanical connections, or modified part shapes producing practical utility..."><?= clean($wizOld['um_technical_construction'] ?? '') ?></textarea>
-                            <div class="wiz-field-error" data-err-for="wiz_um_technical_construction"></div>
-                        </div>
-                        <div class="wiz-field-group">
-                            <label for="wiz_um_operational_benefit" class="form-label">Practical Advantages &amp; Operational Utility <span class="required-mark">*</span></label>
-                            <textarea name="um_operational_benefit" id="wiz_um_operational_benefit" class="form-control" rows="3" data-wiz-req="1" data-review-label="Operational Utility" placeholder="e.g. Increases processing throughput by 40%, requires no electric power, tool-free blade replacement..."><?= clean($wizOld['um_operational_benefit'] ?? '') ?></textarea>
-                            <div class="wiz-field-error" data-err-for="wiz_um_operational_benefit"></div>
-                        </div>
-                        <div class="wiz-field-group">
-                            <label for="wiz_um_prototype_status" class="form-label">Prototype Readiness &amp; Verification <span class="required-mark">*</span></label>
-                            <?php $umProto = $wizOld['um_prototype_status'] ?? ''; ?>
-                            <select name="um_prototype_status" id="wiz_um_prototype_status" class="form-control form-select" data-wiz-req="1" data-review-label="Prototype Readiness">
-                                <option value="Functional Working Prototype Fabricated & Tested" <?= $umProto === 'Functional Working Prototype Fabricated & Tested' ? 'selected' : '' ?>>Functional Working Prototype Fabricated &amp; Tested</option>
-                                <option value="Laboratory Bench-scale Prototype Built" <?= $umProto === 'Laboratory Bench-scale Prototype Built' ? 'selected' : '' ?>>Laboratory Bench-scale Prototype Built</option>
-                                <option value="3D CAD Assembly & Complete Technical Drawings" <?= $umProto === '3D CAD Assembly & Complete Technical Drawings' ? 'selected' : '' ?>>3D CAD Assembly &amp; Complete Technical Drawings</option>
-                            </select>
-                        </div>
-                    </div>
+                    <!-- UTILITY MODEL (Official IPOPHL Rev. 01, March 2015) -->
+                    <?php include __DIR__ . '/wizard_panels/utility_model_request.php'; ?>
 
-                    <!-- INDUSTRIAL DESIGN -->
-                    <div class="wiz-cat-panel" data-wiz-panel="Industrial Design" hidden>
-                        <div class="wiz-grid-2">
-                            <div class="wiz-field-group">
-                                <label for="wiz_id_article_name" class="form-label">Article of Manufacture <span class="required-mark">*</span></label>
-                                <input type="text" name="id_article_name" id="wiz_id_article_name" class="form-control" data-wiz-req="1" data-review-label="Article of Manufacture" placeholder="e.g. Modular Bamboo Chair, Handheld Enclosure" value="<?= clean($wizOld['id_article_name'] ?? '') ?>">
-                                <div class="wiz-field-error" data-err-for="wiz_id_article_name"></div>
-                            </div>
-                            <div class="wiz-field-group">
-                                <label for="wiz_id_locarno_class" class="form-label">Design Classification <span class="required-mark">*</span></label>
-                                <?php $locVal = $wizOld['id_locarno_class'] ?? ''; ?>
-                                <select name="id_locarno_class" id="wiz_id_locarno_class" class="form-control form-select" data-wiz-req="1" data-review-label="Locarno Class">
-                                    <option value="Class 09: Packages, Containers & Closures" <?= $locVal === 'Class 09: Packages, Containers & Closures' ? 'selected' : '' ?>>Class 09: Packages, Containers &amp; Closures</option>
-                                    <option value="Class 14: Telecommunications & Data Processing" <?= $locVal === 'Class 14: Telecommunications & Data Processing' ? 'selected' : '' ?>>Class 14: Telecom &amp; Data Processing Equipment</option>
-                                    <option value="Class 06: Furnishing & Interior Articles" <?= $locVal === 'Class 06: Furnishing & Interior Articles' ? 'selected' : '' ?>>Class 06: Furnishing &amp; Furniture Articles</option>
-                                    <option value="Class 02: Articles of Clothing & Apparel" <?= $locVal === 'Class 02: Articles of Clothing & Apparel' ? 'selected' : '' ?>>Class 02: Articles of Clothing &amp; Apparel</option>
-                                    <option value="Class 12: Means of Transport & Vehicles" <?= $locVal === 'Class 12: Means of Transport & Vehicles' ? 'selected' : '' ?>>Class 12: Means of Transport &amp; Vehicles</option>
-                                    <option value="Class 23: Sanitary, Heating & Ventilation" <?= $locVal === 'Class 23: Sanitary, Heating & Ventilation' ? 'selected' : '' ?>>Class 23: Sanitary &amp; Heating Equipment</option>
-                                    <option value="Class 99: Miscellaneous / Other Industrial Articles" <?= $locVal === 'Class 99: Miscellaneous / Other Industrial Articles' ? 'selected' : '' ?>>Class 99: Miscellaneous / Other Articles</option>
-                                </select>
-                            </div>
-                        </div>
-                        <div class="wiz-field-group">
-                            <label for="wiz_id_visual_features" class="form-label">Distinctive Visual, Aesthetic &amp; Ornamental Features <span class="required-mark">*</span></label>
-                            <textarea name="id_visual_features" id="wiz_id_visual_features" class="form-control" rows="3" data-wiz-req="1" data-review-label="Ornamental Features" placeholder="Describe novel 3D contours, surface ribbing, curves, facets, or bevels (appearance only, not internal mechanics)..."><?= clean($wizOld['id_visual_features'] ?? '') ?></textarea>
-                            <div class="wiz-field-error" data-err-for="wiz_id_visual_features"></div>
-                        </div>
-                        <div class="wiz-field-group">
-                            <label for="wiz_id_orthographic_views" class="form-label">Standard Orthographic Perspectives Uploaded <span class="required-mark">*</span></label>
-                            <input type="text" name="id_orthographic_views" id="wiz_id_orthographic_views" class="form-control" data-wiz-req="1" data-review-label="Orthographic Views" value="<?= clean($wizOld['id_orthographic_views'] ?? 'Perspective, Front, Rear, Left Side, Right Side, Top, and Bottom views included in attachment') ?>">
-                            <div class="wiz-field-error" data-err-for="wiz_id_orthographic_views"></div>
-                            <div class="wiz-field-hint">7 clear views on a neutral background without dimension lines.</div>
-                        </div>
-                        <div class="wiz-field-group">
-                            <label for="wiz_id_novelty_statement" class="form-label">Statement of Novelty <span class="required-mark">*</span></label>
-                            <textarea name="id_novelty_statement" id="wiz_id_novelty_statement" class="form-control" rows="3" data-wiz-req="1" data-review-label="Statement of Novelty" placeholder="The novelty of this design resides in the unique asymmetrical curvature combined with..."><?= clean($wizOld['id_novelty_statement'] ?? '') ?></textarea>
-                            <div class="wiz-field-error" data-err-for="wiz_id_novelty_statement"></div>
-                        </div>
-                    </div>
+                    <!-- INDUSTRIAL DESIGN (Official IPOPHL Form 300) -->
+                    <?php include __DIR__ . '/wizard_panels/industrial_design_300.php'; ?>
 
                     <!-- TRADEMARK -->
                     <div class="wiz-cat-panel" data-wiz-panel="Trademark" hidden>
@@ -491,66 +450,8 @@ $wizCategoryMeta = [
                         </div>
                     </div>
 
-                    <!-- COPYRIGHT -->
-                    <div class="wiz-cat-panel" data-wiz-panel="Copyright" hidden>
-                        <div class="wiz-grid-2">
-                            <div class="wiz-field-group">
-                                <label for="wiz_cr_work_classification" class="form-label">Classification of Creative Work <span class="required-mark">*</span></label>
-                                <?php $crCls = $wizOld['cr_work_classification'] ?? ''; ?>
-                                <select name="cr_work_classification" id="wiz_cr_work_classification" class="form-control form-select" data-wiz-req="1" data-review-label="Work Classification">
-                                    <option value="Class A: Books, Pamphlets, Research Theses, Articles & Manuscripts" <?= $crCls === 'Class A: Books, Pamphlets, Research Theses, Articles & Manuscripts' ? 'selected' : '' ?>>Class A: Books, Theses &amp; Manuscripts</option>
-                                    <option value="Class G: Computer Programs, Software Applications & Source Code" <?= $crCls === 'Class G: Computer Programs, Software Applications & Source Code' ? 'selected' : '' ?>>Class G: Computer Programs &amp; Source Code</option>
-                                    <option value="Class I: Teaching Modules, Lecture Notes, Syllabi & Instructional Guides" <?= $crCls === 'Class I: Teaching Modules, Lecture Notes, Syllabi & Instructional Guides' ? 'selected' : '' ?>>Class I: Teaching Modules &amp; Syllabi</option>
-                                    <option value="Class H: Architectural Drawings, Technical Blueprints & Plans" <?= $crCls === 'Class H: Architectural Drawings, Technical Blueprints & Plans' ? 'selected' : '' ?>>Class H: Architectural Plans &amp; Blueprints</option>
-                                    <option value="Class D: Musical Compositions, Lyrics & Soundtracks" <?= $crCls === 'Class D: Musical Compositions, Lyrics & Soundtracks' ? 'selected' : '' ?>>Class D: Musical Compositions &amp; Lyrics</option>
-                                    <option value="Class O: Audiovisual Works, Films & Multimedia Presentations" <?= $crCls === 'Class O: Audiovisual Works, Films & Multimedia Presentations' ? 'selected' : '' ?>>Class O: Audiovisual &amp; Multimedia</option>
-                                    <option value="Class E: Photographic Works & Original Digital Illustrations" <?= $crCls === 'Class E: Photographic Works & Original Digital Illustrations' ? 'selected' : '' ?>>Class E: Photographic &amp; Digital Art</option>
-                                </select>
-                            </div>
-                            <div class="wiz-field-group">
-                                <label for="wiz_cr_creation_year" class="form-label">Year / Date of Creation <span class="required-mark">*</span></label>
-                                <input type="text" name="cr_creation_year" id="wiz_cr_creation_year" class="form-control" data-wiz-req="1" data-review-label="Creation Date" placeholder="e.g. 2026 (Completed October 2026)" value="<?= clean($wizOld['cr_creation_year'] ?? date('Y')) ?>">
-                                <div class="wiz-field-error" data-err-for="wiz_cr_creation_year"></div>
-                            </div>
-                        </div>
-                        <div class="wiz-grid-2">
-                            <div class="wiz-field-group">
-                                <label for="wiz_cr_publication_status" class="form-label">Publication Status <span class="required-mark">*</span></label>
-                                <?php $crPub = $wizOld['cr_publication_status'] ?? ''; ?>
-                                <select name="cr_publication_status" id="wiz_cr_publication_status" class="form-control form-select" data-wiz-req="1" data-review-label="Publication Status">
-                                    <option value="Unpublished Work (Private / Academic Archive Deposit)" <?= $crPub === 'Unpublished Work (Private / Academic Archive Deposit)' ? 'selected' : '' ?>>Unpublished Work (Academic Deposit)</option>
-                                    <option value="Published Work (Publicly circulated, sold, or printed)" <?= $crPub === 'Published Work (Publicly circulated, sold, or printed)' ? 'selected' : '' ?>>Published Work (Publicly circulated)</option>
-                                </select>
-                            </div>
-                            <div class="wiz-field-group" id="wizCrPubDetailsWrap">
-                                <label for="wiz_cr_first_publication_details" class="form-label">First Publication Date &amp; Place <span class="required-mark" id="wizCrPubReq" hidden>*</span></label>
-                                <input type="text" name="cr_first_publication_details" id="wiz_cr_first_publication_details" class="form-control" data-review-label="Publication Details" placeholder="e.g. March 20, 2026, Zamboanga City" value="<?= clean($wizOld['cr_first_publication_details'] ?? '') ?>">
-                                <div class="wiz-field-error" data-err-for="wiz_cr_first_publication_details"></div>
-                            </div>
-                        </div>
-                        <div class="wiz-field-group">
-                            <label for="wiz_cr_co_authors" class="form-label">Authors &amp; Academic Contribution Allocation <span class="required-mark">*</span></label>
-                            <textarea name="cr_co_authors" id="wiz_cr_co_authors" class="form-control" rows="2" data-wiz-req="1" data-review-label="Contribution Allocation" placeholder="e.g. DELA CRUZ, JUAN A. (Lead - 50%), SANTOS, MARIA B. (Co-Author - 50%)"><?= clean($wizOld['cr_co_authors'] ?? ($wizPrimaryAuthor . ' (Sole Author - 100%)')) ?></textarea>
-                            <div class="wiz-field-error" data-err-for="wiz_cr_co_authors"></div>
-                        </div>
-                        <div class="wiz-grid-2">
-                            <div class="wiz-field-group">
-                                <label for="wiz_cr_institutional_funding" class="form-label">Institutional Funding Source <span class="required-mark">*</span></label>
-                                <?php $crFund = $wizOld['cr_institutional_funding'] ?? ''; ?>
-                                <select name="cr_institutional_funding" id="wiz_cr_institutional_funding" class="form-control form-select" data-wiz-req="1" data-review-label="Funding Source">
-                                    <option value="Regular University Employment Duties / Institutional Work" <?= $crFund === 'Regular University Employment Duties / Institutional Work' ? 'selected' : '' ?>>Regular University Employment Duties</option>
-                                    <option value="Funded by University Institutional R&D Grant" <?= $crFund === 'Funded by University Institutional R&D Grant' ? 'selected' : '' ?>>University Institutional R&amp;D Grant</option>
-                                    <option value="Funded by External Agency (DOST / CHED / DA)" <?= $crFund === 'Funded by External Agency (DOST / CHED / DA)' ? 'selected' : '' ?>>External Agency (DOST / CHED / DA)</option>
-                                    <option value="Independent Academic Study / Student Capstone" <?= $crFund === 'Independent Academic Study / Student Capstone' ? 'selected' : '' ?>>Independent Study / Student Capstone</option>
-                                </select>
-                            </div>
-                            <div class="wiz-field-group">
-                                <label for="wiz_cr_specimen_description" class="form-label">Nature of Deposited Specimen <span class="required-mark">*</span></label>
-                                <input type="text" name="cr_specimen_description" id="wiz_cr_specimen_description" class="form-control" data-wiz-req="1" data-review-label="Deposited Specimen" placeholder="e.g. Complete 85-page Thesis Manuscript PDF" value="<?= clean($wizOld['cr_specimen_description'] ?? '') ?>">
-                                <div class="wiz-field-error" data-err-for="wiz_cr_specimen_description"></div>
-                            </div>
-                        </div>
-                    </div>
+                    <!-- COPYRIGHT (Official IPOPHL BCRR FORM 2025-1 + 2025-2) -->
+                    <?php include __DIR__ . '/wizard_panels/copyright_bcrr_2025.php'; ?>
 
                     <!-- OTHERS -->
                     <div class="wiz-cat-panel" data-wiz-panel="Others" hidden>
@@ -603,8 +504,11 @@ $wizCategoryMeta = [
                     <!-- Live Queued PDF List -->
                     <div class="wiz-file-list" id="wizFileList" hidden></div>
 
-                    <!-- Dynamic Category Documentary Checklist (rounded gray section box) -->
-                    <div class="wiz-checklist-box">
+                    <!-- Official Interactive IPOPHL Checklists & Sheet Counters (Copyright / UM / Form 300) -->
+                    <?php include __DIR__ . '/wizard_panels/step3_checklists.php'; ?>
+
+                    <!-- Dynamic Category Documentary Checklist (Patent / Trademark / Others / Default) -->
+                    <div class="wiz-checklist-box" id="wizGenericChecklistBox">
                         <div class="wiz-checklist-head">
                             <i data-lucide="check-square" style="width:15px;height:15px;color:var(--color-primary-600);"></i>
                             <span id="wizChecklistHeading">Recommended PDF Deliverables</span>
@@ -618,28 +522,10 @@ $wizCategoryMeta = [
                             <li><strong>Grace Period Evidence (if disclosed):</strong> Thesis defense approval sheet within 12 months of filing.</li>
                         </ul>
 
-                        <ul class="wiz-checklist-items" data-wiz-checklist="Utility Model" hidden>
-                            <li><strong>Technical Description (PDF):</strong> Explanation of physical assembly, parts, and practical utility.</li>
-                            <li><strong>Assembly Drawings (PDF):</strong> Exploded or sectional views illustrating component connections.</li>
-                            <li><strong>Prototype Documentation (PDF):</strong> Compiled photos or 3D renders exported into a clean PDF sheet.</li>
-                        </ul>
-
-                        <ul class="wiz-checklist-items" data-wiz-checklist="Industrial Design" hidden>
-                            <li><strong>7 Standard Perspectives (PDF):</strong> Perspective, Front, Rear, Top, Bottom, Left, and Right views compiled in PDF.</li>
-                            <li><strong>Clean Neutral Background:</strong> No shadows, dimension lines, or technical annotations.</li>
-                            <li><strong>Ornamental Focus:</strong> Drawings must depict visual shape and surface aesthetics only.</li>
-                        </ul>
-
                         <ul class="wiz-checklist-items" data-wiz-checklist="Trademark" hidden>
                             <li><strong>High-Resolution Mark Specimen (PDF):</strong> Clear logo or wordmark exported to a clean white PDF sheet.</li>
                             <li><strong>Goods &amp; Services List (PDF):</strong> Explicit Nice Classification product/service listing.</li>
                             <li><strong>DAU Readiness:</strong> Retain commercial packaging or invoice proof for the 3-year DAU filing.</li>
-                        </ul>
-
-                        <ul class="wiz-checklist-items" data-wiz-checklist="Copyright" hidden>
-                            <li><strong>Official Deposit Specimen (PDF):</strong> Complete manuscript, source code listing, teaching module, or plans.</li>
-                            <li><strong>Co-Author Conforme (PDF):</strong> Signed agreement confirming percentage shares among creators.</li>
-                            <li><strong>Affiliation Declaration:</strong> Distinguishing institutional work from independent study.</li>
                         </ul>
 
                         <ul class="wiz-checklist-items" data-wiz-checklist="Others" hidden>
@@ -700,6 +586,44 @@ $wizCategoryMeta = [
                         </div>
                     </div>
 
+                    <!-- Official BCRR 2025-1 IP Depot Commercialization / Licensing Consent (Copyright only) -->
+                    <?php $crDepotOld = $wizOld['cr_ip_depot_consent'] ?? ''; ?>
+                    <div class="ipf-consent-card" id="ipfDepotConsentBox" hidden>
+                        <div class="ipf-consent-head">
+                            <span class="ipf-form-code">BCRR 2025-1</span>
+                            <strong>IPOPHL IP Depot Licensing &amp; Commercialization Consent (Items 1&ndash;5) <span class="required-mark">*</span></strong>
+                        </div>
+                        <p class="ipf-consent-copy">
+                            Do you consent to publishing your contact details and work previews in IPOPHL&rsquo;s <em>IP Depot</em> (or authorized partner platform) to receive technical advice and licensing/commercialization inquiries? <em>(Optional &mdash; you may select No and still enroll; revocable upon 60 days&rsquo; written notice.)</em>
+                        </p>
+                        <div class="ipf-chip-group">
+                            <input type="radio" name="cr_ip_depot_consent" id="cr_depot_yes" value="YES" class="ipf-sr-input" <?= $crDepotOld === 'YES' ? 'checked' : '' ?>>
+                            <label for="cr_depot_yes" class="ipf-chip">YES, I/We Agree</label>
+                            <input type="radio" name="cr_ip_depot_consent" id="cr_depot_no" value="NO" class="ipf-sr-input" <?= $crDepotOld === 'NO' ? 'checked' : '' ?>>
+                            <label for="cr_depot_no" class="ipf-chip">NO, I/We Disagree</label>
+                        </div>
+                        <div class="wiz-field-error" data-err-for="cr_ip_depot_consent"></div>
+                    </div>
+
+                    <!-- Official IPOPHL Data Privacy Statement per R.A. 10173 (Copyright / UM / Form 300) -->
+                    <?php $privOld = $wizOld['ipophl_privacy_consent'] ?? 'AGREE'; ?>
+                    <div class="ipf-consent-card" id="ipfPrivacyConsentBox" hidden>
+                        <div class="ipf-consent-head">
+                            <span class="ipf-form-code">R.A. 10173</span>
+                            <strong>IPOPHL Data Privacy Statement (Data Privacy Act of 2012) <span class="required-mark">*</span></strong>
+                        </div>
+                        <p class="ipf-consent-copy">
+                            By selecting <strong>I/WE AGREE</strong>, I/We understand that I/We freely and voluntarily consent to the collection, storage, sharing, publishing, and necessary processing of personal information contained in this application by the ZPPSU-IPO, IPOPHL, and authorized partners in accordance with R.A. 10173.
+                        </p>
+                        <div class="ipf-chip-group">
+                            <input type="radio" name="ipophl_privacy_consent" id="ipf_priv_agree" value="AGREE" class="ipf-sr-input" <?= $privOld === 'AGREE' ? 'checked' : '' ?>>
+                            <label for="ipf_priv_agree" class="ipf-chip">I/WE AGREE</label>
+                            <input type="radio" name="ipophl_privacy_consent" id="ipf_priv_disagree" value="DISAGREE" class="ipf-sr-input" <?= $privOld === 'DISAGREE' ? 'checked' : '' ?>>
+                            <label for="ipf_priv_disagree" class="ipf-chip">I/WE DISAGREE</label>
+                        </div>
+                        <div class="wiz-field-error" data-err-for="ipophl_privacy_consent"></div>
+                    </div>
+
                     <!-- Honest Attestation -->
                     <label class="wiz-attest-box" id="wizAttestBox" for="wiz_attestation">
                         <input type="checkbox" id="wiz_attestation" value="1">
@@ -744,3 +668,4 @@ $wizCategoryMeta = [
         </form>
     </div><!-- /.wiz-dialog -->
 </div><!-- /.wiz-overlay -->
+<script src="<?= BASE_URL ?>assets/js/ipophl_wizard.js?v=<?= @filemtime(__DIR__ . '/../assets/js/ipophl_wizard.js') ?: time() ?>"></script>

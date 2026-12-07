@@ -1360,10 +1360,10 @@ document.addEventListener('DOMContentLoaded', function () {
         'Others': { tag: 'OT', title: 'Custom IP Disclosure', sub: 'Detailed scope and distinctive features for IPO classification' }
     };
 
-    // Snapshot default values for dirty detection
+    // Snapshot default values for dirty detection (skip radios/checkboxes which use .checked)
     const defaultValues = {};
     form.querySelectorAll('input[name], textarea[name], select[name]').forEach(function (el) {
-        if (el.type === 'file' || el.name === 'csrf_token' || el.name.endsWith('[]')) return;
+        if (el.type === 'file' || el.type === 'radio' || el.type === 'checkbox' || el.name === 'csrf_token' || el.name.endsWith('[]')) return;
         defaultValues[el.name] = el.defaultValue !== undefined && el.tagName !== 'SELECT'
             ? el.defaultValue
             : (el.options && el.options[0] ? el.options[0].value : '');
@@ -1512,6 +1512,9 @@ document.addEventListener('DOMContentLoaded', function () {
         } else if (checklistHeadingEl) {
             checklistHeadingEl.textContent = catName + ' — Recommended PDF Deliverables';
         }
+        if (window.IPOPHLWizard && typeof window.IPOPHLWizard.syncCategory === 'function') {
+            window.IPOPHLWizard.syncCategory(catName);
+        }
     }
 
     function createCoAuthorRow(last, first, mi) {
@@ -1556,7 +1559,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const fields = form.querySelectorAll('input[name], textarea[name]');
         for (let i = 0; i < fields.length; i++) {
             const el = fields[i];
-            if (el.type === 'file' || el.type === 'hidden' || el.name === 'csrf_token' || el.name.endsWith('[]')) continue;
+            if (el.type === 'file' || el.type === 'hidden' || el.type === 'radio' || el.type === 'checkbox' || el.name === 'csrf_token' || el.name.endsWith('[]')) continue;
             const def = defaultValues[el.name] || '';
             if (el.value.trim() !== '' && el.value.trim() !== def.trim()) return true;
         }
@@ -1575,11 +1578,14 @@ document.addEventListener('DOMContentLoaded', function () {
             updateDraftIndicators(false);
             return;
         }
-        const data = { fields: {}, coAuthors: [] };
+        const data = { fields: {}, coAuthors: [], ipophl: null };
         form.querySelectorAll('input[name], textarea[name], select[name]').forEach(function (el) {
-            if (el.type === 'file' || el.name === 'csrf_token' || el.name.endsWith('[]')) return;
+            if (el.type === 'file' || el.type === 'radio' || el.type === 'checkbox' || el.name === 'csrf_token' || el.name.endsWith('[]')) return;
             data.fields[el.name] = el.value;
         });
+        if (window.IPOPHLWizard && typeof window.IPOPHLWizard.serializeExtra === 'function') {
+            data.ipophl = window.IPOPHLWizard.serializeExtra();
+        }
         if (coAuthorsContainer) {
             coAuthorsContainer.querySelectorAll('.wiz-coauthor-row').forEach(function (row) {
                 const l = row.querySelector('input[name="co_last[]"]')?.value || '';
@@ -1614,10 +1620,13 @@ document.addEventListener('DOMContentLoaded', function () {
             if (data && data.fields) {
                 Object.keys(data.fields).forEach(function (name) {
                     const el = form.querySelector('[name="' + CSS.escape(name) + '"]');
-                    if (el && el.type !== 'file' && name !== 'csrf_token') {
+                    if (el && el.type !== 'file' && el.type !== 'radio' && el.type !== 'checkbox' && name !== 'csrf_token') {
                         el.value = data.fields[name];
                     }
                 });
+            }
+            if (data && data.ipophl && window.IPOPHLWizard && typeof window.IPOPHLWizard.restoreExtra === 'function') {
+                window.IPOPHLWizard.restoreExtra(data.ipophl);
             }
             if (coAuthorsContainer && Array.isArray(data.coAuthors)) {
                 coAuthorsContainer.innerHTML = '';
@@ -1635,10 +1644,13 @@ document.addEventListener('DOMContentLoaded', function () {
         form.reset();
         Object.keys(defaultValues).forEach(function (name) {
             const el = form.querySelector('[name="' + CSS.escape(name) + '"]');
-            if (el && el.type !== 'file' && name !== 'csrf_token') {
+            if (el && el.type !== 'file' && el.type !== 'radio' && el.type !== 'checkbox' && name !== 'csrf_token') {
                 el.value = defaultValues[name];
             }
         });
+        if (window.IPOPHLWizard && typeof window.IPOPHLWizard.reset === 'function') {
+            window.IPOPHLWizard.reset();
+        }
         if (typeSelect) typeSelect.value = '';
         if (coAuthorsContainer) coAuthorsContainer.innerHTML = '';
         queuedFiles = [];
@@ -1792,16 +1804,21 @@ document.addEventListener('DOMContentLoaded', function () {
 
         if (reviewDisclosureEl) {
             reviewDisclosureEl.innerHTML = '';
-            const activePanel = overlay.querySelector('.wiz-cat-panel[data-wiz-panel="' + CSS.escape(catName) + '"]');
-            let count = 0;
-            if (activePanel) {
-                activePanel.querySelectorAll('[data-review-label]').forEach(function (el) {
-                    const val = (el.value || '').trim();
-                    if (!val) return;
-                    const display = val.length > 260 ? val.slice(0, 260) + '…' : val;
-                    appendSummaryRow(reviewDisclosureEl, el.getAttribute('data-review-label'), display, false);
-                    count++;
-                });
+            const handledOfficial = window.IPOPHLWizard
+                && typeof window.IPOPHLWizard.populateReview === 'function'
+                && window.IPOPHLWizard.populateReview(catName, reviewDisclosureEl, appendSummaryRow);
+            let count = handledOfficial ? reviewDisclosureEl.children.length : 0;
+            if (!handledOfficial) {
+                const activePanel = overlay.querySelector('.wiz-cat-panel[data-wiz-panel="' + CSS.escape(catName) + '"]');
+                if (activePanel) {
+                    activePanel.querySelectorAll('[data-review-label]').forEach(function (el) {
+                        const val = (el.value || '').trim();
+                        if (!val) return;
+                        const display = val.length > 260 ? val.slice(0, 260) + '…' : val;
+                        appendSummaryRow(reviewDisclosureEl, el.getAttribute('data-review-label'), display, false);
+                        count++;
+                    });
+                }
             }
             const supp = document.getElementById('wiz_description');
             if (supp && supp.value.trim()) {
@@ -1887,6 +1904,8 @@ document.addEventListener('DOMContentLoaded', function () {
             const catName = getSelectedCategoryName();
             if (!catName) {
                 markErr('wiz_type_id', 'Select an application category in Step 1 first.', typeSelect);
+            } else if (window.IPOPHLWizard && typeof window.IPOPHLWizard.validateStep === 'function' && window.IPOPHLWizard.validateStep(2, catName, markErr)) {
+                // Handled by official IPOPHL form validator (Copyright / UM / Form 300)
             } else {
                 const activePanel = overlay.querySelector('.wiz-cat-panel[data-wiz-panel="' + CSS.escape(catName) + '"]');
                 if (activePanel) {
@@ -1937,6 +1956,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
             }
         } else if (stepNum === 4) {
+            const catName = getSelectedCategoryName();
+            if (window.IPOPHLWizard && typeof window.IPOPHLWizard.validateStep === 'function') {
+                window.IPOPHLWizard.validateStep(4, catName, markErr);
+            }
             const attestBox = document.getElementById('wizAttestBox');
             if (attestCheckbox && !attestCheckbox.checked) {
                 if (attestBox) attestBox.classList.add('is-invalid');

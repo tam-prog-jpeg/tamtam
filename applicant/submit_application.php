@@ -19,6 +19,7 @@ require_once __DIR__ . '/../database.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/email_notifications.php';
+require_once __DIR__ . '/../includes/ipophl_forms.php';
 require_role(['Applicant']);
 
 $pageTitle   = 'Submit Application';
@@ -91,8 +92,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $customCategory = null;
     }
 
-    // Compile Category-Specific Questionnaire (Clear, Professional, No Legal Citations)
-    $compiledParts = [];
+    // Compile Category-Specific Questionnaire (Official IPOPHL sheets + legacy forms)
+    $compiledParts  = [];
+    $formDataJson   = null;
+    $extraCoAuthors = [];
 
     if ($selectedTypeName === 'Patent') {
         $techField       = sanitize_input($_POST['patent_technical_field'] ?? '');
@@ -122,41 +125,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $compiledParts[] = "\n6. PRIOR PUBLIC DISCLOSURE DECLARATION:\n" . $disclosureFull;
 
     } elseif ($selectedTypeName === 'Utility Model') {
-        $deviceField     = sanitize_input($_POST['um_device_field'] ?? '');
-        $drawback        = sanitize_input($_POST['um_existing_drawback'] ?? '');
-        $construction    = sanitize_input($_POST['um_technical_construction'] ?? '');
-        $operationalGain = sanitize_input($_POST['um_operational_benefit'] ?? '');
-        $prototypeStatus = sanitize_input($_POST['um_prototype_status'] ?? '');
-
-        if ($deviceField === '') $errors[] = 'Utility Model: Please specify the Practical Apparatus / Device Field.';
-        if ($drawback === '') $errors[] = 'Utility Model: Please describe the Deficiencies of Conventional Devices.';
-        if ($construction === '') $errors[] = 'Utility Model: Please describe the New Physical Configuration & Structural Construction.';
-        if ($operationalGain === '') $errors[] = 'Utility Model: Please state the Practical Advantages & Operational Utility.';
-
-        $compiledParts[] = "=== TECHNICAL DISCLOSURE: UTILITY MODEL ===";
-        $compiledParts[] = "1. FIELD OF THE PRACTICAL APPARATUS / IMPLEMENT:\n" . $deviceField;
-        $compiledParts[] = "\n2. DEFICIENCIES OF CONVENTIONAL DEVICES:\n" . $drawback;
-        $compiledParts[] = "\n3. NEW PHYSICAL CONFIGURATION & STRUCTURAL CONSTRUCTION:\n" . $construction;
-        $compiledParts[] = "\n4. PRACTICAL ADVANTAGES & OPERATIONAL UTILITY:\n" . $operationalGain;
-        $compiledParts[] = "\n5. PROTOTYPE READINESS & PRACTICAL VERIFICATION:\n" . $prototypeStatus;
+        $parsed = ipophl_parse_utility_model_post($_POST, $title);
+        $errors = array_merge($errors, $parsed['errors']);
+        $extraCoAuthors = $parsed['extra_co_authors'];
+        if ($description !== '') {
+            $parsed['form_data']['supplemental_notes'] = $description;
+        }
+        $encoded = json_encode($parsed['form_data'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $formDataJson = $encoded !== false ? $encoded : null;
+        $compiledParts[] = $parsed['compiled_text'];
 
     } elseif ($selectedTypeName === 'Industrial Design') {
-        $articleName     = sanitize_input($_POST['id_article_name'] ?? '');
-        $locarnoClass    = sanitize_input($_POST['id_locarno_class'] ?? '');
-        $visualFeatures  = sanitize_input($_POST['id_visual_features'] ?? '');
-        $viewsConfirmed  = sanitize_input($_POST['id_orthographic_views'] ?? '');
-        $noveltyStmt     = sanitize_input($_POST['id_novelty_statement'] ?? '');
-
-        if ($articleName === '') $errors[] = 'Industrial Design: Please specify the Article of Manufacture.';
-        if ($visualFeatures === '') $errors[] = 'Industrial Design: Please describe the Distinctive Visual & Aesthetic Features.';
-        if ($noveltyStmt === '') $errors[] = 'Industrial Design: Please provide the Statement of Novelty.';
-
-        $compiledParts[] = "=== TECHNICAL DISCLOSURE: INDUSTRIAL DESIGN ===";
-        $compiledParts[] = "1. ARTICLE OF MANUFACTURE / PRODUCT EMBODIMENT:\n" . $articleName;
-        $compiledParts[] = "\n2. CLASSIFICATION / CATEGORY:\n" . $locarnoClass;
-        $compiledParts[] = "\n3. DISTINCTIVE VISUAL, AESTHETIC & ORNAMENTAL FEATURES:\n" . $visualFeatures;
-        $compiledParts[] = "\n4. STANDARD ORTHOGRAPHIC PERSPECTIVES ATTACHED:\n" . $viewsConfirmed;
-        $compiledParts[] = "\n5. STATEMENT OF NOVELTY:\n" . $noveltyStmt;
+        $parsed = ipophl_parse_industrial_design_post($_POST, $title);
+        $errors = array_merge($errors, $parsed['errors']);
+        $extraCoAuthors = $parsed['extra_co_authors'];
+        if ($description !== '') {
+            $parsed['form_data']['supplemental_notes'] = $description;
+        }
+        $encoded = json_encode($parsed['form_data'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $formDataJson = $encoded !== false ? $encoded : null;
+        $compiledParts[] = $parsed['compiled_text'];
 
     } elseif ($selectedTypeName === 'Trademark') {
         $markType        = sanitize_input($_POST['tm_mark_type'] ?? '');
@@ -176,33 +164,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $compiledParts[] = "\n5. COMMERCIAL USE STATUS:\n" . $commercialStat;
 
     } elseif ($selectedTypeName === 'Copyright') {
-        $workClass       = sanitize_input($_POST['cr_work_classification'] ?? '');
-        $creationYear    = sanitize_input($_POST['cr_creation_year'] ?? '');
-        $pubStatus       = sanitize_input($_POST['cr_publication_status'] ?? '');
-        $pubDetails      = sanitize_input($_POST['cr_first_publication_details'] ?? '');
-        $coAuthors       = sanitize_input($_POST['cr_co_authors'] ?? '');
-        $fundingSource   = sanitize_input($_POST['cr_institutional_funding'] ?? '');
-        $specimenDesc    = sanitize_input($_POST['cr_specimen_description'] ?? '');
-
-        if ($workClass === '') $errors[] = 'Copyright: Please select the Classification of Work.';
-        if ($creationYear === '') {
-            $errors[] = 'Copyright: Please enter the Year/Date of Creation.';
-        } elseif (!preg_match('/\b(19\d{2}|20\d{2})\b/', $creationYear, $ym) || (int)$ym[1] > ((int)date('Y') + 1)) {
-            $errors[] = 'Copyright: Please include a valid 4-digit Year of Creation (1900–' . ((int)date('Y') + 1) . ').';
+        $parsed = ipophl_parse_copyright_post($_POST, $title);
+        $errors = array_merge($errors, $parsed['errors']);
+        $extraCoAuthors = $parsed['extra_co_authors'];
+        if ($description !== '') {
+            $parsed['form_data']['supplemental_notes'] = $description;
         }
-        if (stripos($pubStatus, 'Published Work') === 0 && $pubDetails === '') {
-            $errors[] = 'Copyright: Please enter the First Publication Date & Place for a published work.';
-        }
-        if ($coAuthors === '') $errors[] = 'Copyright: Please enumerate the Co-Authors & Contribution Allocation.';
-
-        $compiledParts[] = "=== TECHNICAL DISCLOSURE: COPYRIGHT DEPOSIT ===";
-        $compiledParts[] = "1. CLASSIFICATION OF WORK:\n" . $workClass;
-        $compiledParts[] = "\n2. YEAR & DATE OF CREATION:\n" . $creationYear;
-        $pubFull         = $pubStatus . ($pubDetails !== '' ? " — $pubDetails" : "");
-        $compiledParts[] = "\n3. PUBLICATION STATUS & FIRST PUBLICATION DETAILS:\n" . $pubFull;
-        $compiledParts[] = "\n4. CO-AUTHORS & ACADEMIC CONTRIBUTION ALLOCATION:\n" . $coAuthors;
-        $compiledParts[] = "\n5. INSTITUTIONAL SPONSORSHIP & FUNDING SOURCE:\n" . $fundingSource;
-        $compiledParts[] = "\n6. NATURE OF DEPOSITED SPECIMEN:\n" . ($specimenDesc ?: 'Attached digital specimen');
+        $encoded = json_encode($parsed['form_data'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $formDataJson = $encoded !== false ? $encoded : null;
+        $compiledParts[] = $parsed['compiled_text'];
 
     } elseif ($selectedTypeName === 'Others') {
         $otherNature  = sanitize_input($_POST['other_nature'] ?? '');
@@ -236,7 +206,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     }
-    $coAuthorsJson = !empty($coAuthorsList) ? json_encode(array_values(array_unique($coAuthorsList)), JSON_UNESCAPED_UNICODE) : null;
+    if (!empty($extraCoAuthors)) {
+        $coAuthorsList = array_merge($coAuthorsList, $extraCoAuthors);
+    }
+    $coAuthorsList = array_values(array_unique(array_filter(array_map('trim', $coAuthorsList), static fn($v) => $v !== '')));
+    $coAuthorsJson = !empty($coAuthorsList) ? json_encode($coAuthorsList, JSON_UNESCAPED_UNICODE) : null;
 
     if (!empty($description)) {
         $compiledParts[] = "\n---------------------------------------------------------------------";
@@ -286,13 +260,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // Retry briefly if two concurrent submissions ever generate the same tracking code (MySQL 1062)
             $inserted = false;
             $ins = mysqli_prepare($conn, "
-                INSERT INTO applications (tracking_code, applicant_id, type_id, custom_category, title, description, co_authors, college_id, department_id, status)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
+                INSERT INTO applications (tracking_code, applicant_id, type_id, custom_category, title, description, co_authors, form_data, college_id, department_id, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
             ");
             try {
                 for ($attempt = 0; $attempt < 3; $attempt++) {
                     $trackingCode = generate_tracking_code($conn);
-                    mysqli_stmt_bind_param($ins, 'siissssii', $trackingCode, $applicantId, $typeId, $customCategory, $title, $finalDescription, $coAuthorsJson, $profile['college_id'], $profile['department_id']);
+                    mysqli_stmt_bind_param($ins, 'siisssssii', $trackingCode, $applicantId, $typeId, $customCategory, $title, $finalDescription, $coAuthorsJson, $formDataJson, $profile['college_id'], $profile['department_id']);
                     if (@mysqli_stmt_execute($ins)) {
                         $newAppId = (int) mysqli_insert_id($conn);
                         $inserted = true;

@@ -288,3 +288,22 @@ All charts adapt dynamically via `zppsu:themechange` and refine point-style lege
 
 - **Evaluator Dashboard (`evaluator/dashboard.php`):** Removed the **Up Next in Queue** (`.dash-spotlight`) banner card and its SQL query so evaluators transition directly from the KPI strip and workload bar into the filterable/sortable applications table; consolidated 5 redundant `COUNT(*)` queries into 2 aggregate queries.
 - **Submission Responsiveness (All Roles):** Added `redirect_and_run()` (releases session lock before sending `302`, flushes response headers immediately, and runs post-commit email dispatch), RFC 5321 `RSET` SMTP connection pooling (`Mailer::beginBatch()` / `endBatch()`) with a per-batch transport/auth circuit breaker, single-query bulk `notify_role()`, single-query `information_schema` schema checks, atomic conditional `UPDATE` locks on resubmission and final status changes, duplicate tracking-code `1062` retry with indexed `LIKE` prefix lookups, orphan PDF cleanup on transaction rollback, and composite B-tree indexes (`2026_12_submission_indexes.sql`).
+
+---
+
+## 11. Official IPOPHL Filing Forms & Structured Dossier Tables (`v6.0` — `.ipf-*` / `.ipfd-*`)
+
+- **Progressive-Disclosure Wizard Panels (`.ipf-*` in `includes/wizard_panels/`):**
+  - Expanded `.wiz-dialog` to `max-width: 820px` and structured **Copyright (`BCRR FORM 2025-1` + `2025-2`)**, **Utility Model (`Rev. 01, March 2015`)**, and **Industrial Design (`IPOPHL Form 300`)** inside hairline-bordered (`1px solid var(--color-border)`) collapsible `<details>` sections and conditional reveal blocks — zero thick `border-top` (`>= 2px solid`) or `border-left` (`>= 3px solid`) accent stripes.
+  - Auto-prefills owner/applicant identity from `users LEFT JOIN applicants`, adds one-click ZPPSU institutional fill on Copyright, highlights `.is-recommended` authorship claims per selected official Class `A–R`, provides `<template>`-cloned repeatable party/maker/priority/designer cards with live renumbering, and computes live tabular sheet totals (`#umSheetTotal`, `#idSheetTotal`).
+- **Print-Friendly Structured Dossier Renderer (`.ipfd-*` in `includes/render_application_form_data.php`):**
+  - Shared read-only summary stack across **Admin**, **Evaluator**, and **Applicant** dossier views (`Section 02`) featuring a calm tinted form banner (`.ipfd-banner`), monospace form code badge (`.ipfd-code-tag`), `break-inside: avoid` `.ipfd-group` cards, semantic `scope="row"`/`scope="col"` `.ipfd-table` grids (with `.is-multi` keeping horizontal scrolling intact inside `.table-wrap` at `≤ 560px`), and status pills (`.ipfd-pill`, `.is-ok`, `.is-warn`). Seamlessly falls back to `parse_disclosure_sections($application['description'])` for legacy rows (`form_data IS NULL`).
+- **Verified `v6.0` Contrast Pairs (sRGB, Light & Warm-Graphite Dark):**
+  - Banner ink: `#1D3528` on `#EFF5F1` (**11.93:1** AAA) / `#CBE0D2` on `#18261E` (**11.34:1** AAA).
+  - Form code tag: `#105430` on `#FFFFFF` (**9.00:1** AAA) / `#7CD4A0` on `#121D16` (**9.71:1** AAA).
+  - Positive pill (`.is-ok`): `#105430` on `#E9F3EC` (**7.93:1** AAA) / `#7CD4A0` on `#1B2D23` (**8.15:1** AAA).
+  - Notice pill (`.is-warn`, e.g., GenAI / IKSP / TK / Derivative = Yes): `#9A3810` on `#FDF1EC` (**6.44:1** AA) / `#F2A884` on `#2C1E18` (**8.20:1** AAA).
+  - Table key header (`.ipfd-table th`): `#4D5550` on `#FAFBF9` (**7.41:1** AAA) / `#A0A7A3` on `#181C1A` (**7.01:1** AAA).
+  - Group head bar (`.ipfd-group-head`): `#2B3B31` on `#F5F6F4` (**10.93:1** AAA) / `#B9CCC0` on `#1C201E` (**9.78:1** AAA).
+- **Adversarial Review Note (`v6.0` — `ui-ux-kit` §4.5):**
+  - *Caught & fixed during verification:* (1) `normalize_middle_initial()` accepts up to 2 letters for already-abbreviated initials, so full middle names from `BCRR 2025-2` & `Form 300` (`GOMEZ`, `VILLANUEVA`) produced `GO.`/`VI.` until truncated to 1 letter when `strlen > 2`; (2) added `.ipfd-table.is-multi th/td { display: table-cell; width: auto; white-space: nowrap; }` at `≤ 560px` so multi-column tables scroll horizontally rather than collapsing awkwardly into stacked cells. Live Chrome DevTools rendering remains unavailable (`DevToolsActivePort ENOENT`).
