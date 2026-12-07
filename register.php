@@ -289,7 +289,7 @@ $authVer  = @filemtime(__DIR__ . '/assets/css/auth.css') ?: time();
                                     type="email"
                                     id="email"
                                     name="email"
-                                    placeholder="name@zppsu.edu.ph"
+                                    placeholder="name@gmail.com"
                                     value="<?= clean($initialEmail) ?>"
                                     maxlength="150"
                                     inputmode="email"

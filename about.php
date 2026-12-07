@@ -136,33 +136,15 @@ require_once __DIR__ . '/includes/navbar.php';
 
                 <!-- 3. Goals & Objectives -->
                 <section id="goals" class="pub-doc-panel">
-                    <h2 class="pub-h2">Goals &amp; Objectives</h2>
+                    <h2 class="pub-h2">IPO Objectives</h2>
                     <ol class="pub-numbered-list">
-                        <li>
-                            <strong>Standardize Institutional Disclosure:</strong> Provide category-specific online
-                            questionnaires and mandatory PDF upload verification so every submission reaches technical
-                            examination complete and consistently formatted.
-                        </li>
-                        <li>
-                            <strong>Ensure Authentic Attribution:</strong> Index all primary creators and co-authors using
-                            standardized uppercase surname-first citations (<code>FAMILY NAME, FIRST NAME M.I.</code>) tied
-                            to verified university accounts.
-                        </li>
-                        <li>
-                            <strong>Maintain Review Accountability:</strong> Preserve a permanent timestamped status
-                            history, technical examiner findings, legal citations, and administrative audit logs for
-                            every application docket.
-                        </li>
-                        <li>
-                            <strong>Deliver Timely Status Updates:</strong> Keep applicants and assigned reviewers
-                            informed through automated in-app alerts and email notifications upon verification approval,
-                            submission, evaluator assignment, revision requests, and final decisions.
-                        </li>
-                        <li>
-                            <strong>Support Data-Driven Reporting:</strong> Track real-time filings across ZPPSU's
-                            <?= count($collegesList) ?> colleges and offices to inform institutional research and
-                            innovation planning.
-                        </li>
+                        <li>Promote, preserve, encourage, and aid scientific investigation and research;</li>
+                        <li>Facilitate the transfer of technology from the university to the industry in order that research conducted at the University would benefit the public;</li>
+                        <li>Establish and maintain a fund for research and innovation;</li>
+                        <li>Enhance the prestige of the university as an academic research institution and member of society in pursuing the highest ideals of scholarship and teaching and by conferring the benefits of that scholarship and teaching on the university community and society;</li>
+                        <li>Encourage, assist, and provide mutually beneficial rewards to the University and members of the university community who transfer university intellectual property to the public through commercial channels under this IP Policy;</li>
+                        <li>Establish standards and determine the rights and obligations of the university and creators of intellectual property and allocation of stakeholder interest in a manner that is fair and equitable;</li>
+                        <li>Ensure compliance with applicable laws and regulations and enable the university to secure sponsored research funding at all levels of research.</li>
                     </ol>
                 </section>
 

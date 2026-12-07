@@ -7592,28 +7592,30 @@ body {
     color: #9AA29D;
 }
 
+/* Linear / Vercel / Stripe Light-Surface Elevated Selection (Light, Crisp, Zero Heavy Black) */
 .wiz-dialog.is-sheet .wiz-step-item.is-active .wiz-step-btn {
-    background: #E7EAE7;
-    border: none;
-    box-shadow: none;
-    color: #111312;
+    background: #FFFFFF;
+    border: 1px solid #D5DBD6;
+    box-shadow: 0 1px 3px rgba(16, 24, 19, 0.08), 0 1px 1px rgba(16, 24, 19, 0.04);
+    color: #161816;
     font-weight: 700;
 }
 
 [data-theme="dark"] .wiz-dialog.is-sheet .wiz-step-item.is-active .wiz-step-btn {
-    background: #262B28;
-    box-shadow: none;
-    color: #FFFFFF;
+    background: #222724;
+    border: 1px solid #3A443E;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+    color: #F2F4F2;
     font-weight: 700;
 }
 
 .wiz-dialog.is-sheet .wiz-step-item.is-completed .wiz-step-btn:hover {
-    background: rgba(16, 84, 48, 0.08);
-    border: none;
+    background: rgba(22, 24, 22, 0.05);
+    border-color: transparent;
 }
 
 [data-theme="dark"] .wiz-dialog.is-sheet .wiz-step-item.is-completed .wiz-step-btn:hover {
-    background: rgba(91, 185, 131, 0.12);
+    background: rgba(255, 255, 255, 0.06);
 }
 
 .wiz-dialog.is-sheet .wiz-step-dot {
@@ -7623,14 +7625,14 @@ body {
 }
 
 .wiz-dialog.is-sheet .wiz-step-item.is-active .wiz-step-dot {
-    background: #161816;
+    background: #363E39;
     color: #FFFFFF;
     box-shadow: none;
 }
 
 [data-theme="dark"] .wiz-dialog.is-sheet .wiz-step-item.is-active .wiz-step-dot {
-    background: #F0F2F0;
-    color: #111312;
+    background: #D6DDD8;
+    color: #141715;
     box-shadow: none;
 }
 
@@ -8113,9 +8115,10 @@ body {
 }
 
 .wiz-sec-pill.is-current {
-    background: #161816;
-    border-color: #161816;
-    color: #FFFFFF;
+    background: #FFFFFF;
+    border-color: #363E39;
+    box-shadow: 0 1px 3px rgba(16, 24, 19, 0.10), 0 1px 2px rgba(16, 24, 19, 0.04);
+    color: #161816;
     font-weight: 700;
 }
 
@@ -8130,13 +8133,13 @@ body {
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    background: #161816;
+    background: #4E5651;
     display: none;
     flex-shrink: 0;
 }
 
 .wiz-sec-pill.is-current .wiz-sec-done-dot {
-    background: #FFFFFF;
+    background: #161816;
 }
 
 .wiz-sec-pill.is-done .wiz-sec-done-dot {
@@ -8156,21 +8159,22 @@ body {
 }
 
 [data-theme="dark"] .wiz-sec-pill:focus-visible {
-    outline-color: #F0F2F0;
+    outline-color: #D6DDD8;
 }
 
 [data-theme="dark"] .wiz-sec-pill.is-current {
-    background: #F0F2F0;
-    border-color: #F0F2F0;
-    color: #111312;
+    background: #252B28;
+    border-color: #828D86;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.32);
+    color: #FFFFFF;
 }
 
 [data-theme="dark"] .wiz-sec-done-dot {
-    background: #DCE2DE;
+    background: #9AA29D;
 }
 
 [data-theme="dark"] .wiz-sec-pill.is-current .wiz-sec-done-dot {
-    background: #111312;
+    background: #FFFFFF;
 }
 
 .wiz-sec-status {
@@ -8435,91 +8439,100 @@ body {
     border: 0;
 }
 
+/* Linear / Vercel / Stripe Light Segmented Track + Elevated Active Pill */
 .ipf-chip-group {
-    display: flex;
+    display: inline-flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 10px;
+    background: #F1F2F0;
+    border: 1px solid #E2E5E0;
+    max-width: 100%;
+}
+
+[data-theme="dark"] .ipf-chip-group {
+    background: #111412;
+    border-color: #252B28;
 }
 
 .ipf-chip {
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    min-height: 40px;
-    padding: 8px 15px;
-    border-radius: 8px;
-    border: 1px solid #C9CFC9;
-    background: #FFFFFF;
-    color: #3B423E;
+    min-height: 36px;
+    padding: 7px 14px;
+    border-radius: 7px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: #4B524D;
     font-size: 13.5px;
     font-weight: 500;
     cursor: pointer;
     margin: 0;
     line-height: 1.25;
-    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
 }
 
 .ipf-chip-group.is-compact .ipf-chip {
-    min-height: 36px;
-    padding: 6px 14px;
+    min-height: 32px;
+    padding: 5px 13px;
     font-size: 13px;
 }
 
 .ipf-chip:hover {
-    border-color: #9AA39C;
-    background: #F6F7F5;
     color: #161816;
+    background: rgba(255, 255, 255, 0.65);
 }
 
 .ipf-sr-input:focus-visible + .ipf-chip {
-    outline: 2px solid #105430;
+    outline: 2px solid #2C332F;
     outline-offset: 2px;
 }
 
-/* Bold Ink-Black Selection State (Crisp, Unmistakable, Zero Flashy Color) */
+/* Elevated Crisp White Active Pill with Subtle Charcoal Edge & Soft Layered Shadow */
 .ipf-sr-input:checked + .ipf-chip {
-    background: #161816;
-    border-color: #161816;
-    box-shadow: none;
-    color: #FFFFFF;
+    background: #FFFFFF;
+    border-color: #363E39;
+    box-shadow: 0 1px 3px rgba(16, 24, 19, 0.11), 0 1px 2px rgba(16, 24, 19, 0.05);
+    color: #111312;
     font-weight: 700;
 }
 
 .ipf-sr-input:checked + .ipf-chip::before {
     content: '';
-    width: 7px;
-    height: 7px;
+    width: 6px;
+    height: 6px;
     border-radius: 50%;
-    background: #FFFFFF;
+    background: #2B322E;
     flex-shrink: 0;
 }
 
 [data-theme="dark"] .ipf-chip {
-    border-color: #343C37;
-    background: #121513;
-    color: #C2C9C4;
+    border-color: transparent;
+    background: transparent;
+    color: #A3ABA6;
 }
 
 [data-theme="dark"] .ipf-chip:hover {
-    border-color: #4E5852;
-    background: #1D211F;
+    background: rgba(255, 255, 255, 0.05);
     color: #F0F2F0;
 }
 
 [data-theme="dark"] .ipf-sr-input:focus-visible + .ipf-chip {
-    outline-color: #F0F2F0;
+    outline-color: #D6DDD8;
 }
 
 [data-theme="dark"] .ipf-sr-input:checked + .ipf-chip {
-    background: #F0F2F0;
-    border-color: #F0F2F0;
-    box-shadow: none;
-    color: #111312;
+    background: #242A27;
+    border-color: #7D8781;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.34);
+    color: #FFFFFF;
     font-weight: 700;
 }
 
 [data-theme="dark"] .ipf-sr-input:checked + .ipf-chip::before {
-    background: #111312;
+    background: #E4EAE6;
 }
 
 /* Quiet Surface-Tinted Conditional Reveal Blocks (No Hard Border Box) */
@@ -8632,9 +8645,9 @@ body {
 }
 
 .ipf-check-item:has(input:checked) {
-    background: #E4E7E4;
-    color: #111312;
-    font-weight: 700;
+    background: #F1F3F0;
+    color: #161816;
+    font-weight: 600;
 }
 
 [data-theme="dark"] .ipf-check-item:hover {
@@ -8647,9 +8660,9 @@ body {
 }
 
 [data-theme="dark"] .ipf-check-item:has(input:checked) {
-    background: #2A302D;
-    color: #FFFFFF;
-    font-weight: 700;
+    background: #232825;
+    color: #F2F4F2;
+    font-weight: 600;
 }
 
 .ipf-inline-check {

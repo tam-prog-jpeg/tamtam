@@ -535,9 +535,199 @@ require_once __DIR__ . '/includes/navbar.php';
     </section>
 
     <!-- ================================================================
+         SECTION 3B — OFFICIAL IPO OBJECTIVES & SEMINAR-WRITESHOP GALLERY
+         Side-by-side editorial layout: 7 official ZPPSU-IPO Objectives on
+         the left, 4-photo auto-swiping (2s) event carousel on the right.
+         ================================================================ -->
+    <?php
+    $ipoObjectives = [
+        'Promote, preserve, encourage, and aid scientific investigation and research;',
+        'Facilitate the transfer of technology from the university to the industry in order that research conducted at the University would benefit the public;',
+        'Establish and maintain a fund for research and innovation;',
+        'Enhance the prestige of the university as an academic research institution and member of society in pursuing the highest ideals of scholarship and teaching and by conferring the benefits of that scholarship and teaching on the university community and society;',
+        'Encourage, assist, and provide mutually beneficial rewards to the University and members of the university community who transfer university intellectual property to the public through commercial channels under this IP Policy;',
+        'Establish standards and determine the rights and obligations of the university and creators of intellectual property and allocation of stakeholder interest in a manner that is fair and equitable;',
+        'Ensure compliance with applicable laws and regulations and enable the university to secure sponsored research funding at all levels of research.',
+    ];
+    $ipoGallerySlides = [
+        [
+            'src'     => BASE_URL . 'assets/images/ipo_writeshop_presentation.jpg',
+            'w'       => 1024,
+            'h'       => 768,
+            'title'   => 'Patent & Utility Model Drafting Session',
+            'venue'   => 'ZPPSU-IPO Technical Specification Writeshop · Zamboanga City',
+            'alt'     => 'Resource speaker presenting a patent and utility model technical field specification during the ZPPSU-IPO Seminar-Writeshop.',
+        ],
+        [
+            'src'     => BASE_URL . 'assets/images/ipo_writeshop_speakers.jpg',
+            'w'       => 1024,
+            'h'       => 768,
+            'title'   => 'IPOPHL Resource Speakers & ZPPSU-IPO Officials',
+            'venue'   => 'Seminar-Writeshop on Application & Protection of IP Rights · Grand Astoria Hotel',
+            'alt'     => 'IPOPHL resource speakers and ZPPSU Intellectual Property Office officials receiving Certificates of Appreciation and Zamboanga vinta tokens.',
+        ],
+        [
+            'src'     => BASE_URL . 'assets/images/ipo_writeshop_certificates.jpg',
+            'w'       => 1024,
+            'h'       => 768,
+            'title'   => 'Faculty Inventors & Certificate Awarding',
+            'venue'   => 'ZPPSU Faculty, Researchers & IPOPHL Experts · Grand Astoria Hotel',
+            'alt'     => 'Group photo of ZPPSU faculty researchers and IPOPHL speakers proudly holding their IP Seminar-Writeshop certificates.',
+        ],
+        [
+            'src'     => BASE_URL . 'assets/images/ipo_writeshop_participants.jpg',
+            'w'       => 1024,
+            'h'       => 853,
+            'title'   => 'University-Wide IP Capacity Building',
+            'venue'   => 'Seminar-Writeshop on Intellectual Property Rights · Zamboanga City',
+            'alt'     => 'Opening group photo of ZPPSU Intellectual Property Office seminar-writeshop participants and invited IPOPHL resource speakers at Grand Astoria Hotel.',
+        ],
+    ];
+    ?>
+    <section class="pub-section pub-bg-paper" id="objectives" aria-labelledby="objectivesHeading">
+        <div class="pub-container">
+            <div class="pub-obj-layout">
+                <!-- Left Column: Official ZPPSU IPO Objectives -->
+                <div class="pub-obj-content">
+                    <div class="pub-obj-header">
+                        <img
+                            src="<?= BASE_URL ?>assets/images/zppsu_ipo_logo.png"
+                            alt="ZPPSU Intellectual Property Office Seal"
+                            width="48"
+                            height="48"
+                            class="pub-obj-seal"
+                            loading="lazy"
+                            decoding="async"
+                        >
+                        <div>
+                            <div class="pub-kicker-plain">ZPPSU Intellectual Property Office</div>
+                            <h2 id="objectivesHeading" class="pub-h2" style="margin-bottom:0;">IPO Objectives</h2>
+                        </div>
+                    </div>
+                    <p class="pub-lead" style="margin-top:12px;margin-bottom:22px;">
+                        Seven core institutional objectives guiding university research protection, technology transfer,
+                        and fair creator stewardship under the ZPPSU Intellectual Property Policy.
+                    </p>
+
+                    <ol class="pub-obj-list">
+                        <?php foreach ($ipoObjectives as $oIdx => $objText): ?>
+                            <li class="pub-obj-item">
+                                <span class="pub-obj-num" aria-hidden="true"><?= sprintf('%02d', $oIdx + 1) ?></span>
+                                <span class="pub-obj-text"><?= clean($objText) ?></span>
+                            </li>
+                        <?php endforeach; ?>
+                    </ol>
+                </div>
+
+                <!-- Right Column: Editorial Event Photo Carousel (2-Second Instant Swipe) -->
+                <div class="pub-obj-showcase">
+                    <div
+                        class="pub-obj-carousel"
+                        id="ipoObjectivesCarousel"
+                        role="region"
+                        aria-roledescription="carousel"
+                        aria-label="ZPPSU-IPO Seminar-Writeshop Photo Highlights"
+                        data-autoplay-ms="2000"
+                    >
+                        <div class="pub-obj-viewport" id="objCarouselViewport">
+                            <div class="pub-obj-track" id="objCarouselTrack">
+                                <?php foreach ($ipoGallerySlides as $gIdx => $slide): ?>
+                                    <figure
+                                        class="pub-obj-slide<?= $gIdx === 0 ? ' is-active' : '' ?>"
+                                        role="group"
+                                        aria-roledescription="slide"
+                                        aria-label="Slide <?= $gIdx + 1 ?> of <?= count($ipoGallerySlides) ?>: <?= clean($slide['title']) ?>"
+                                        aria-hidden="<?= $gIdx === 0 ? 'false' : 'true' ?>"
+                                        data-title="<?= clean($slide['title']) ?>"
+                                        data-venue="<?= clean($slide['venue']) ?>"
+                                    >
+                                        <img
+                                            src="<?= clean($slide['src']) ?>"
+                                            alt="<?= clean($slide['alt']) ?>"
+                                            width="<?= (int) $slide['w'] ?>"
+                                            height="<?= (int) $slide['h'] ?>"
+                                            class="pub-obj-img"
+                                            loading="lazy"
+                                            decoding="async"
+                                        >
+                                    </figure>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+
+                        <!-- Segmented 2-Second Progress Indicators -->
+                        <div class="pub-obj-segments" role="tablist" aria-label="Select event photo slide">
+                            <?php foreach ($ipoGallerySlides as $gIdx => $slide): ?>
+                                <button
+                                    type="button"
+                                    class="pub-obj-seg<?= $gIdx === 0 ? ' is-active' : '' ?>"
+                                    role="tab"
+                                    aria-selected="<?= $gIdx === 0 ? 'true' : 'false' ?>"
+                                    aria-label="Show photo <?= $gIdx + 1 ?>: <?= clean($slide['title']) ?>"
+                                    data-obj-to="<?= $gIdx ?>"
+                                >
+                                    <span class="pub-obj-seg-fill"></span>
+                                </button>
+                            <?php endforeach; ?>
+                        </div>
+
+                        <!-- Dynamic Caption & Minimal Editorial Controls -->
+                        <div class="pub-obj-meta-bar">
+                            <div class="pub-obj-caption">
+                                <strong id="objCaptionTitle"><?= clean($ipoGallerySlides[0]['title']) ?></strong>
+                                <span id="objCaptionVenue"><?= clean($ipoGallerySlides[0]['venue']) ?></span>
+                            </div>
+                            <div class="pub-obj-controls-row">
+                                <div class="pub-obj-counter-group">
+                                    <span class="pub-obj-counter" id="objSlideCounter">01 / <?= sprintf('%02d', count($ipoGallerySlides)) ?></span>
+                                    <span class="pub-obj-auto-tag" id="objAutoTag">Auto &middot; 2s</span>
+                                </div>
+                                <div class="pub-obj-btn-group">
+                                    <button type="button" class="pub-obj-ctrl-btn" id="objPrevBtn" aria-label="Previous event photo">
+                                        <i data-lucide="chevron-left" aria-hidden="true"></i>
+                                    </button>
+                                    <button type="button" class="pub-obj-ctrl-btn" id="objPauseBtn" aria-pressed="false" aria-label="Pause automatic photo swipe" title="Pause auto-swipe">
+                                        <span data-icon-pause style="display:inline-flex;align-items:center;"><i data-lucide="pause" aria-hidden="true"></i></span>
+                                        <span data-icon-play hidden style="display:inline-flex;align-items:center;"><i data-lucide="play" aria-hidden="true"></i></span>
+                                    </button>
+                                    <button type="button" class="pub-obj-ctrl-btn" id="objNextBtn" aria-label="Next event photo">
+                                        <i data-lucide="chevron-right" aria-hidden="true"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Micro-Thumbnail Preview Strip -->
+                        <div class="pub-obj-thumbs" aria-label="Event photo thumbnails">
+                            <?php foreach ($ipoGallerySlides as $gIdx => $slide): ?>
+                                <button
+                                    type="button"
+                                    class="pub-obj-thumb<?= $gIdx === 0 ? ' is-active' : '' ?>"
+                                    aria-label="Jump to photo <?= $gIdx + 1 ?>: <?= clean($slide['title']) ?>"
+                                    aria-current="<?= $gIdx === 0 ? 'true' : 'false' ?>"
+                                    data-obj-to="<?= $gIdx ?>"
+                                >
+                                    <img
+                                        src="<?= clean($slide['src']) ?>"
+                                        alt=""
+                                        width="<?= (int) $slide['w'] ?>"
+                                        height="<?= (int) $slide['h'] ?>"
+                                        loading="lazy"
+                                        decoding="async"
+                                    >
+                                </button>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ================================================================
          SECTION 4 — SERVICES DIRECTORY (LIVE `application_types`)
          ================================================================ -->
-    <section class="pub-section pub-bg-paper" id="services" aria-labelledby="servicesHeading">
+    <section class="pub-section pub-bg-white" id="services" aria-labelledby="servicesHeading">
         <div class="pub-container">
             <div class="pub-section-head">
                 <div>
@@ -600,7 +790,7 @@ require_once __DIR__ . '/includes/navbar.php';
          SECTION 5 — NEWS, ANNOUNCEMENTS & ADVISORIES
          Uses actual published `announcements` records & uploaded images.
          ================================================================ -->
-    <section class="pub-section pub-bg-white" id="announcements" aria-labelledby="newsHeading">
+    <section class="pub-section pub-bg-paper" id="announcements" aria-labelledby="newsHeading">
         <div class="pub-container">
             <div class="pub-section-head">
                 <div>
@@ -733,7 +923,7 @@ require_once __DIR__ . '/includes/navbar.php';
     <!-- ================================================================
          SECTION 6 — NUMBERED APPLICATION PROCESS & ELIGIBILITY
          ================================================================ -->
-    <section class="pub-section pub-bg-paper" id="process" aria-labelledby="processHeading">
+    <section class="pub-section pub-bg-white" id="process" aria-labelledby="processHeading">
         <div class="pub-container">
             <div class="pub-section-head">
                 <div>
@@ -815,7 +1005,7 @@ require_once __DIR__ . '/includes/navbar.php';
     <!-- ================================================================
          SECTION 7 — IMPORTANT GUIDELINES & FREQUENTLY ASKED QUESTIONS
          ================================================================ -->
-    <section class="pub-section pub-bg-white" id="faq" aria-labelledby="faqHeading">
+    <section class="pub-section pub-bg-paper" id="faq" aria-labelledby="faqHeading">
         <div class="pub-container">
             <div class="pub-guidelines-grid">
                 <div>
@@ -922,7 +1112,7 @@ require_once __DIR__ . '/includes/navbar.php';
     <!-- ================================================================
          SECTION 8 — CONTACT OFFICE & PORTAL ACCESS
          ================================================================ -->
-    <section class="pub-section pub-bg-paper" id="contact" aria-labelledby="contactHeading">
+    <section class="pub-section pub-bg-white" id="contact" aria-labelledby="contactHeading">
         <div class="pub-container">
             <div class="pub-section-head">
                 <div>
