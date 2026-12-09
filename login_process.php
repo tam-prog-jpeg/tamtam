@@ -52,13 +52,15 @@ if (!$acctCheck['allowed'] || !$ipCheck['allowed']) {
 
 $hasPromptCol = ensure_avatar_onboarding_column($conn);
 $promptSelect = $hasPromptCol ? ', u.avatar_prompt_seen' : ', 1 AS avatar_prompt_seen';
+$hasTourCol   = ensure_quick_tour_column($conn);
+$tourSelect   = $hasTourCol ? ', u.quick_tour_seen' : ', 1 AS quick_tour_seen';
 $hasSoftDel   = ensure_user_soft_delete_columns($conn);
 $delSelect    = $hasSoftDel ? ', u.deleted_at' : ', NULL AS deleted_at';
 
 $stmt = mysqli_prepare($conn, "
     SELECT u.user_id, u.username, u.email, u.password_hash,
            u.first_name, u.middle_initial, u.last_name,
-           u.status, u.is_verified, u.avatar{$promptSelect}{$delSelect}, r.role_name
+           u.status, u.is_verified, u.avatar{$promptSelect}{$tourSelect}{$delSelect}, r.role_name
     FROM users u
     JOIN roles r ON r.role_id = u.role_id
     WHERE u.username = ? OR u.email = ?
@@ -134,6 +136,7 @@ if ($plStmt) {
 $promptSeen  = (int) ($user['avatar_prompt_seen'] ?? 0);
 $hasAvatar   = user_avatar_url($user['avatar'] ?? null) !== null;
 $showOnboard = (!$hasAvatar && $promptSeen === 0 && $priorLogins === 0);
+$showTour    = ((int) ($user['quick_tour_seen'] ?? 0) === 0);
 
 session_regenerate_id(true);
 $_SESSION['user_id']                = $uidInt;
@@ -146,6 +149,7 @@ $_SESSION['role_name']              = $canonicalRole;
 $_SESSION['is_verified']            = (int) ($user['is_verified'] ?? 1);
 $_SESSION['avatar']                 = $user['avatar'] ?? null;
 $_SESSION['show_avatar_onboarding'] = $showOnboard;
+$_SESSION['show_quick_tour']        = $showTour;
 $_SESSION['last_regen']             = time();
 $_SESSION['last_activity']          = time();
 

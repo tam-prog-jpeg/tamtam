@@ -27,9 +27,34 @@ if (!empty($_SESSION['show_avatar_onboarding']) && is_logged_in() && user_avatar
     window.FLASH = <?= json_encode($flash) ?>;
 </script>
 <?php endif; ?>
+<?php
+if (is_logged_in() && isset($conn)) {
+    $__qtRole = normalize_role_name($_SESSION['role_name'] ?? '');
+    $__qtUserId = (int) ($_SESSION['user_id'] ?? 0);
+    $__qtAutoStart = should_show_quick_tour($conn, $__qtUserId);
+    $__qtScript = strtolower(basename((string) ($_SERVER['SCRIPT_NAME'] ?? '')));
+    $__qtIsDash = ($__qtScript === 'dashboard.php') || (($currentPage ?? '') === 'dashboard');
+    $__qtPayload = [
+        'userId'       => $__qtUserId,
+        'firstName'    => (string) ($_SESSION['first_name'] ?? ''),
+        'role'         => $__qtRole,
+        'isDashboard'  => $__qtIsDash,
+        'dashboardUrl' => BASE_URL . role_home($__qtRole),
+        'autoStart'    => $__qtAutoStart,
+        'endpoint'     => BASE_URL . 'includes/quick_tour.php',
+        'csrf'         => csrf_token(),
+    ];
+?>
+<script>
+    window.ZPPSU_QUICK_TOUR = <?= json_encode($__qtPayload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+</script>
+<?php } ?>
 <!-- Chart.js 4 (Global for KPI & Analytics Dashboards) -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="<?= BASE_URL ?>assets/js/main.js?v=<?= @filemtime(__DIR__ . '/../assets/js/main.js') ?: time() ?>"></script>
+<?php if (is_logged_in()): ?>
+<script src="<?= BASE_URL ?>assets/js/quick_tour.js?v=<?= @filemtime(__DIR__ . '/../assets/js/quick_tour.js') ?: time() ?>"></script>
+<?php endif; ?>
 <?php if (!empty($extraScripts)): foreach ($extraScripts as $script): ?>
 <script src="<?= BASE_URL . $script ?>?v=<?= @filemtime(__DIR__ . '/../' . $script) ?: time() ?>"></script>
 <?php endforeach; endif; ?>

@@ -367,3 +367,25 @@ All charts adapt dynamically via `zppsu:themechange` and refine point-style lege
     - `.topbar-user .who` hides at `≤ 640px` leaving crisp `42×42px` avatar + bell + hamburger targets; `.notif-dropdown` and `.account-menu` switch to `position: fixed; left: 10px; right: 10px; width: auto; z-index: 80` at `≤ 520px` so popovers never clip off-screen.
     - Dashboard toolbars, filter grids, `.kpi-mini-grid`, profile toggle/footer bars, date-range inputs, and `applicant/certificate.php` (`@media (max-width: 720px)`, leaving `@media print` intact) stack cleanly with horizontal-scrollable `.table-wrap` and `min-height: 42–44px` tap targets.
 - **Visual Verification Caveat (`v6.6`):** Live Chrome DevTools rendering remains unavailable in this environment (`DevToolsActivePort ENOENT`); all breakpoints, markup balance, CSS brace/anti-slop rules, and `php-cgi.exe` live renders across public & authenticated pages were verified programmatically (`289/289 PASS`).
+
+---
+
+## 15. Dark Mode Redesign (`[data-theme="dark"]` Only) & Interactive Larpr-Style Quick Tour (`v7.0`)
+
+- **Strict Dark-Only Isolation (`assets/css/dark_theme.css`):**
+  - 100% of rules in `assets/css/dark_theme.css` are scoped under `[data-theme="dark"]` (`0` unscoped selectors, `0` edits to Light Mode stylesheets `style.css`, `theme.css`, `auth.css`, or `public.css`), preserving Light Mode identically.
+  - Loaded right after `theme.css` in `includes/header.php` and after `auth.css` in `login.php` & `register.php`; Chart.js dark-only branches synced in `admin/reports.php`, `evaluator/reports.php`, and `applicant/dashboard.php`.
+- **GitHub Primer Dark + Larpr Surface Hierarchy (`[data-theme="dark"]`):**
+  - **4-Tier Surfaces:** Inset / Sidebar / Header / Inputs `#010409` → Canvas `#0D1117` → Primary Cards & Panels `#161B22` → Hover / Popovers `#1C2128` → Interactive Controls `#21262D`.
+  - **Borders:** Default `#30363D`, Strong/Hover `#484F58`, Subtle Row Dividers `#21262D` (zero thick `border-top >= 2px` or `border-left >= 3px` accent stripes).
+  - **Verified `v7.0` WCAG 2.1 sRGB Contrast Matrix:**
+    - Primary ink `#E6EDF3` on `#0D1117` (**16.02:1** AAA) & `#161B22` (**14.64:1** AAA); Headings `#F0F6FC` on `#010409` (**18.87:1** AAA).
+    - Muted ink `#8B949E` on `#0D1117` (**6.15:1** AA) & `#161B22` (**5.62:1** AA); Subtle `#7D8590` on `#161B22` (**4.64:1** AA).
+    - Primary CTA `#FFFFFF` on GitHub emerald `#238636` (**4.63:1** AA); Emerald `#3FB950` (**6.81:1** AA), Blue link/focus `#58A6FF` (**6.85:1** AA), Attention `#FFA657` (**8.93:1** AAA), Danger `#FF7B72` (**6.86:1** AA) on `#161B22`; Tracking chip `#79C0FF` on `#010409` (**10.56:1** AAA).
+- **Interactive Quick Tour (`assets/css/quick_tour.css`, `assets/js/quick_tour.js`, `includes/quick_tour.php`):**
+  - **Welcome Introduction:** Softly veiled live dashboard (`rgba(255,255,255,0.78)` light / `rgba(1,4,9,0.78)` dark) with two stacked conversational speech bubbles (`"welcome to ZPPSU-IPO, [FirstName]!"` + `"would you like a quick tour?"`) and `"No thanks"` (`#C83737` = **5.18:1** AA light / `#FF7B72` = **8.14:1** AAA dark) + `"Yes, show me"` (`#006CE6` crisp outer-halo pill).
+  - **Spotlight Cutout + Gliding Cursor + Blue Conversational Bubble:** Crisp undimmed cutout with prominent `#111315` outline (Light Mode) / high-contrast `#E6EDF3` outline + `#0D1117` seam (Dark Mode), animated `#006CE6` pointer cursor SVG, vibrant `#006CE6` floating speech bubble (**4.90:1** AA white text) with triangular tail, zero-jump live typewriter reveal (via invisible `.qt-bubble-sizer` twin), compact `Back` / `Skip` / step counter / `Next` (`#0052B8` on `#FFFFFF` = **7.24:1** AAA) / `Finish` controls, keyboard navigation (`←`/`→`/`Esc`), auto-scroll, automatic sidebar drawer opening/closing for Evaluator/Applicant/mobile Admin, and avatar-onboarding collision avoidance.
+  - **Blank Guide Identity Slots:** Guide name, role, and circular profile image placeholder (`[data-tour-guide-avatar]`, `[data-tour-guide-name]`, `[data-tour-guide-meta]`) are intentionally **left blank** by default and configurable later via `window.ZPPSU_QUICK_TOUR_CONFIG` or `window.ZPPSUQuickTour.configureGuide(...)`.
+  - **Account-Scoped Persistence & Replay:** Persists `users.quick_tour_seen` (`database/migrations/2026_12_quick_tour_seen.sql`, synced across all 4 clean SQL dumps) via authenticated CSRF-protected `POST includes/quick_tour.php`, with one-click `"Quick Tour"` restart triggers in both `includes/sidebar.php` and `includes/topbar.php`.
+- **Adversarial Review Note (`v7.0` — `ui-ux-kit` §4.5):**
+  - *Caught & fixed before sign-off:* (1) Darkened Light Mode `"No thanks"` from `#D44747` (`4.38:1`) to `#C83737` (`5.18:1` AA); (2) added an invisible `.qt-bubble-sizer` twin so the live typewriter animation never shifts bubble height or overlaps spotlighted targets when flipped above an element; (3) moved focus safely to `#qtNextBtn` (`preventScroll: true`) after auto-opening the sidebar drawer so keyboard users stay inside the tour controls. Live headless Chrome rendering remains unavailable (`DevToolsActivePort ENOENT`).

@@ -29,6 +29,7 @@ if ($sRes && ($sr = mysqli_fetch_assoc($sRes)) && !empty($sr['setting_value'])) 
 $styleVer = @filemtime(__DIR__ . '/assets/css/style.css') ?: time();
 $themeVer = @filemtime(__DIR__ . '/assets/css/theme.css') ?: time();
 $authVer  = @filemtime(__DIR__ . '/assets/css/auth.css') ?: time();
+$darkVer  = @filemtime(__DIR__ . '/assets/css/dark_theme.css') ?: time();
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -56,6 +57,7 @@ $authVer  = @filemtime(__DIR__ . '/assets/css/auth.css') ?: time();
     <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= $styleVer ?>">
     <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/theme.css?v=<?= $themeVer ?>">
     <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/auth.css?v=<?= $authVer ?>">
+    <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/dark_theme.css?v=<?= $darkVer ?>">
     <script src="https://unpkg.com/lucide@latest" defer></script>
 </head>
 <body class="auth-split-body">

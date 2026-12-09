@@ -32,6 +32,8 @@
     <!-- Core Design System Stylesheets (auto cache-busting) -->
     <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= @filemtime(__DIR__ . '/../assets/css/style.css') ?: time() ?>">
     <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/theme.css?v=<?= @filemtime(__DIR__ . '/../assets/css/theme.css') ?: time() ?>">
+    <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/dark_theme.css?v=<?= @filemtime(__DIR__ . '/../assets/css/dark_theme.css') ?: time() ?>">
+    <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/quick_tour.css?v=<?= @filemtime(__DIR__ . '/../assets/css/quick_tour.css') ?: time() ?>">
     <?php if (!empty($extraStyles)): foreach ($extraStyles as $style): ?>
     <link rel="stylesheet" href="<?= BASE_URL . $style ?>?v=<?= @filemtime(__DIR__ . '/../' . $style) ?: time() ?>">
     <?php endforeach; endif; ?>

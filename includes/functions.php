@@ -1273,6 +1273,74 @@ function mark_avatar_prompt_seen(mysqli $conn, int $userId): void
 }
 
 /**
+ * Idempotently ensure `users.quick_tour_seen` exists once per request
+ * so older database dumps upgrade safely without runtime SQL errors.
+ */
+function ensure_quick_tour_column(mysqli $conn): bool
+{
+    static $checked = null;
+    if ($checked !== null) {
+        return $checked;
+    }
+    $colRes = @mysqli_query($conn, "SHOW COLUMNS FROM users LIKE 'quick_tour_seen'");
+    if ($colRes && mysqli_num_rows($colRes) > 0) {
+        $checked = true;
+        return true;
+    }
+    $added = (bool) @mysqli_query(
+        $conn,
+        "ALTER TABLE users ADD COLUMN IF NOT EXISTS quick_tour_seen TINYINT(1) NOT NULL DEFAULT 0 AFTER avatar_prompt_seen"
+    );
+    $checked = $added;
+    return $checked;
+}
+
+/**
+ * Determine whether the signed-in user should be offered the one-time
+ * conversational Quick Tour welcome introduction on this session.
+ */
+function should_show_quick_tour(mysqli $conn, int $userId): bool
+{
+    if ($userId <= 0) {
+        return false;
+    }
+    if (isset($_SESSION['show_quick_tour'])) {
+        return (bool) $_SESSION['show_quick_tour'];
+    }
+    if (!ensure_quick_tour_column($conn)) {
+        $_SESSION['show_quick_tour'] = false;
+        return false;
+    }
+    $seen = 1;
+    $st = @mysqli_prepare($conn, "SELECT quick_tour_seen FROM users WHERE user_id = ? LIMIT 1");
+    if ($st) {
+        mysqli_stmt_bind_param($st, 'i', $userId);
+        mysqli_stmt_execute($st);
+        $row = mysqli_fetch_assoc(mysqli_stmt_get_result($st));
+        $seen = (int) ($row['quick_tour_seen'] ?? 0);
+        mysqli_stmt_close($st);
+    }
+    $_SESSION['show_quick_tour'] = ($seen === 0);
+    return $_SESSION['show_quick_tour'];
+}
+
+/**
+ * Persist that the user completed or skipped the Quick Tour.
+ */
+function mark_quick_tour_seen(mysqli $conn, int $userId): void
+{
+    if ($userId > 0 && ensure_quick_tour_column($conn)) {
+        $st = @mysqli_prepare($conn, "UPDATE users SET quick_tour_seen = 1 WHERE user_id = ? LIMIT 1");
+        if ($st) {
+            mysqli_stmt_bind_param($st, 'i', $userId);
+            @mysqli_stmt_execute($st);
+            mysqli_stmt_close($st);
+        }
+    }
+    $_SESSION['show_quick_tour'] = false;
+}
+
+/**
  * Validate, persist, and activate an uploaded user profile picture.
  * Shared by profile pages (`handle_profile_avatar_post`) and the
  * first-login onboarding endpoint (`includes/avatar_onboarding.php`).

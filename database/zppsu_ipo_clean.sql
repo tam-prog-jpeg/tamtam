@@ -11,6 +11,7 @@
 --   * 11 default system settings (zero personal emails hardcoded)
 --   * Soft-delete columns (users.deleted_at, users.deleted_by)
 --   * First-login avatar onboarding (users.avatar_prompt_seen)
+--   * First-login interactive Quick Tour state (users.quick_tour_seen)
 --   * Email OTP verification & logs (email_verifications, email_logs)
 --   * Sliding-window rate limiter (rate_limits)
 --   * Composite submission & dashboard performance indexes
@@ -129,6 +130,7 @@ CREATE TABLE `users` (
     `email_notifications` TINYINT(1)   NOT NULL DEFAULT 1,
     `avatar`              VARCHAR(255) DEFAULT NULL,
     `avatar_prompt_seen`  TINYINT(1)   NOT NULL DEFAULT 0,
+    `quick_tour_seen`     TINYINT(1)   NOT NULL DEFAULT 0,
     `created_at`          TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `updated_at`          TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     `deleted_at`          DATETIME     DEFAULT NULL,
@@ -150,13 +152,13 @@ INSERT INTO `users` (
     `user_id`, `role_id`, `username`, `email`, `recovery_email`, `password_hash`,
     `first_name`, `middle_initial`, `last_name`, `contact_number`,
     `status`, `is_verified`, `email_verified_at`, `email_notifications`,
-    `avatar`, `avatar_prompt_seen`, `deleted_at`, `deleted_by`
+    `avatar`, `avatar_prompt_seen`, `quick_tour_seen`, `deleted_at`, `deleted_by`
 ) VALUES (
     1, 1, 'admin', 'admin@zppsu.edu.ph', NULL,
     '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi',
     'SYSTEM', 'A.', 'ADMINISTRATOR', NULL,
     'active', 1, NOW(), 1,
-    NULL, 1, NULL, NULL
+    NULL, 1, 0, NULL, NULL
 );
 
 -- ---------------------------------------------------------------------

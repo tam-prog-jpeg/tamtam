@@ -439,18 +439,18 @@ document.addEventListener('DOMContentLoaded', function () {
     function evalTheme() {
         const dark = document.documentElement.getAttribute('data-theme') === 'dark';
         return {
-            tick: dark ? '#989E9A' : '#5A605C',
-            grid: dark ? '#222724' : '#F0F0EE',
-            ring: dark ? '#181B19' : '#FFFFFF',
-            tipBg: dark ? '#181B19' : '#FFFFFF',
-            tipTitle: dark ? '#EFEFED' : '#161816',
-            tipBody: dark ? '#989E9A' : '#5A605C',
-            tipBorder: dark ? '#2E3430' : '#E7E8E5',
-            green: dark ? '#5BB983' : '#105430',
-            sage: dark ? '#4A6E5A' : '#8FA99A',
-            hover: dark ? '#E88354' : '#B84718',
+            tick: dark ? '#8B949E' : '#5A605C',
+            grid: dark ? '#21262D' : '#F0F0EE',
+            ring: dark ? '#161B22' : '#FFFFFF',
+            tipBg: dark ? '#1C2128' : '#FFFFFF',
+            tipTitle: dark ? '#F0F6FC' : '#161816',
+            tipBody: dark ? '#8B949E' : '#5A605C',
+            tipBorder: dark ? '#30363D' : '#E7E8E5',
+            green: dark ? '#3FB950' : '#105430',
+            sage: dark ? '#58A6FF' : '#8FA99A',
+            hover: dark ? '#FFA657' : '#B84718',
             doughnut: dark
-                ? ['#5BB983', '#6E7571', '#E88354', '#C97A71']
+                ? ['#3FB950', '#6E7681', '#F0883E', '#FF7B72']
                 : ['#105430', '#A3ABA6', '#D9622B', '#9E534B']
         };
     }
