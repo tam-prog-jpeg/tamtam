@@ -332,6 +332,8 @@ summary,
 /* ---- 7. PWA Components (Civic Minimalist — Light & Dark Parity) ----- */
 [data-pwa-install][hidden],
 [data-pwa-install-wrap][hidden],
+.reg-actions[hidden],
+#step1ContinueWrap[hidden],
 .pwa-net-banner[hidden],
 .pwa-update-bar[hidden],
 .pwa-install-bar[hidden] {

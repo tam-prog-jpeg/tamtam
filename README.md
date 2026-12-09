@@ -12,9 +12,15 @@ Official web-based Intellectual Property (IP) filing, tracking, evaluation, and 
   - Complete Mission & Vision, institutional overview, IP services directory (Patent, Utility Model, Industrial Design, Trademark, Copyright, and Others), application workflow, and public news archive.
 - **Unified Official Government Typography**
   - **`Merriweather`** (`700` / `900`) for formal institutional headings, **`Public Sans`** (`400–700`) for UI & body copy, and **`IBM Plex Mono`** for tracking codes (`YYYY-NNN`), author citations (`FAMILY NAME, FIRST NAME M.I.`), and tabular numbers across both public and authenticated views.
-- **Authentication, Email OTP & Admin Approval Gate (`login.php`, `register.php`)**
-  - Side-by-side split institutional sign-in portal and centered 3-step registration wizard (`1. Verify email via 6-digit OTP` → `2. Personal info` → `3. Password & review`).
-  - Newly registered accounts require **Staff / Administrator verification** (`is_verified = 1`) before signing in and receive an automated approval email once verified.
+- **Authentication, Email OTP & Admin Approval Gate (`login.php`, `register.php`, `copy_code.html`)**
+  - Side-by-side split institutional sign-in portal and centered 3-step registration wizard (`1. Verify email via 6-digit OTP` → `2. Personal info` → `3. Password & submit`), with the Step 1 `Continue` button kept hidden/disabled until OTP verification succeeds.
+  - Official Philippine government-style email notices (`includes/email_templates.php`) including a GitHub-inspired Email OTP verification card with selectable 6-digit code and one-click `Copy Code` helper (`copy_code.html`, using zero-server-logging URL hash fragments).
+  - Newly registered accounts require **Staff / Administrator verification** (`is_verified = 1`) before signing in and receive an approval email once verified.
+- **Interactive Onboarding Quick Tour & Redesigned Dark Mode (`assets/css/dark_theme.css`, `assets/js/quick_tour.js`)**
+  - GitHub Primer Dark + Larpr-inspired Dark Mode strictly scoped under `[data-theme="dark"]` (preserving Light Mode identically) with persisted user preference.
+  - First-time-only conversational Quick Tour hosted by Edgar Coronel featuring a sequential pop-up intro, an interactive **"Follow my cursor"** onboarding gate (point to or click the highlighted element to unlock `Next`), 4-pane blurred spotlight, smooth screen camera zoom, and a live 4-step Applicant **Applying a Request** walkthrough inside `#submitAppModal` (replayable anytime via the top-right Account Menu).
+- **Progressive Web App (PWA) & Full Cross-Device Responsiveness (`manifest.webmanifest`, `sw.js`, `offline.html`, `assets/css/pwa.css`, `assets/js/pwa.js`)**
+  - Installable on supported Android, Chrome, and Edge browsers with official ZPPSU-IPO `any` and `maskable` icons (`assets/images/icons/`), dynamic Light/Dark `theme-color`, safe-area inset support (`viewport-fit=cover`), landscape & mobile touch-target ergonomics, live online/offline status banner + offline form submit guard, self-contained `offline.html` fallback, and user-confirmed Service Worker updates (never caching authenticated PHP HTML, POST requests, `/includes/`, or `/uploads/`).
 - **Three Consolidated Role Portals (Strict RBAC)**
   1. **Staff / Administrator (`admin/`):** 9-column filterable applications directory, two-step **Ready to Assign** evaluator workflow (`application_view.php` → `assign_evaluator.php`) with post-assignment read-only lock and dual email notifications (evaluator + applicant), final executive sign-off, **3-step guided account provisioning modal** (`admin/users.php`) with custom password setup, hairline progress tracking bar, CSPRNG password generator + copy, single-color strength bar & 4-item checklist, **reversible soft account deletion & restore** (`Deleted / Archived` tab with mid-session logout ejection), announcements manager with image uploads & categories, audit logs, Chart.js analytics, CSV export, printable reports, profile picture uploads, and SMTP/email routing settings.
   2. **Technical Evaluator (`evaluator/`):** Isolated, streamlined queue of assigned applications (with live workload progress bar, status tabs, category filter, column sorting, and search), editorial examination docket with inline PDF preview modal, and two-step **Ready to Evaluate** workflow (`evaluation_view.php` → `evaluate_application.php`) offering three formal determinations (*Recommending Approval*, *Return for Revision*, *Disqualify / Reject* with mandatory RA 8293 legal reference) and post-evaluation read-only lock.
@@ -29,8 +35,8 @@ Official web-based Intellectual Property (IP) filing, tracking, evaluation, and 
 
 ## Prerequisites
 
-- **XAMPP** (recommended on Windows/macOS/Linux) — or any stack providing:
-  - **Apache** (`mod_rewrite` / `.htaccess` enabled)
+- **XAMPP** (recommended on Windows, macOS, or Linux) — or any LAMP/WAMP/MAMP/Laragon stack providing:
+  - **Apache 2.4+** with `mod_rewrite`, `mod_headers`, and `mod_mime` enabled and `AllowOverride All` configured for `.htaccess` (required for security headers and PWA `application/manifest+json` / `sw.js` `no-cache` headers)
   - **PHP 8.0+** with `mysqli`, `openssl`, `mbstring`, `fileinfo`, and `json` extensions enabled (included by default in XAMPP)
   - **MariaDB 10.4+** or **MySQL 8.0+**
 - **Git** (to clone the repository)
@@ -38,31 +44,36 @@ Official web-based Intellectual Property (IP) filing, tracking, evaluation, and 
 
 ---
 
-## Local Setup Instructions (XAMPP)
+## Quick Start — How to Run This Project in Your Environment
 
-### 1. Clone the Repository into `htdocs`
+Follow steps **1–7** below to run the portal cleanly on your own machine or server.
 
-Open PowerShell / Terminal and clone directly into your XAMPP web root (`d:\xampp\htdocs` or `C:\xampp\htdocs`):
+### 1. Clone the Repository into Your Web Root (`htdocs`)
+
+- **Windows (XAMPP):** `C:\xampp\htdocs` or `D:\xampp\htdocs`
+- **macOS (XAMPP):** `/Applications/XAMPP/htdocs`
+- **Linux (XAMPP / Apache):** `/opt/lampp/htdocs` or `/var/www/html`
 
 ```bash
-cd /path/to/xampp/htdocs
+cd /path/to/your/htdocs
 git clone https://github.com/tam-prog-jpeg/tamtam.git zppsu_ipo
 cd zppsu_ipo
 ```
 
-> **Note:** Naming the folder `zppsu_ipo` matches the default `BASE_URL` (`/zppsu_ipo/`). If you use a different folder name, update `BASE_URL` in `database.php` and `APP_URL` in `.env` accordingly.
+> **Important:** Keeping the folder name `zppsu_ipo` matches the default `BASE_URL` (`/zppsu_ipo/`). If you clone into a different folder name or domain root (`/`), update `BASE_URL` in `database.php`, `APP_URL` in `.env`, and (if deployed at `/`) verify `manifest.webmanifest` and `sw.js` load at the site root.
 
 ---
 
-### 2. Start Apache & MySQL
+### 2. Start Apache & MySQL and Verify `.htaccess` Support
 
-Open the **XAMPP Control Panel** and start both **Apache** and **MySQL**.
+1. Open the **XAMPP Control Panel** (or start `apache2` + `mariadb`/`mysql` services on Linux) and start both **Apache** and **MySQL**.
+2. Confirm Apache allows `.htaccess` overrides (`AllowOverride All` in `httpd.conf` for your `htdocs` directory) and has `mod_headers` & `mod_mime` enabled (both are enabled by default in XAMPP).
 
 ---
 
 ### 3. Create & Import the Clean Database (Admin-Only Seed)
 
-For a **fresh installation**, import the single all-in-one file **`database/zppsu_ipo_clean.sql`**. It includes all **17 tables**, every migration up to `v6.0` (including `applications.form_data` JSON persistence), composite performance indexes, official reference lookups (`roles`, 15 ZPPSU `colleges`, `departments`, 6 `application_types`, default `system_settings`), and **only the primary `admin` account** (all test/evaluator/applicant accounts and sample records are cleaned out).
+For a **fresh installation**, import the single all-in-one file **`database/zppsu_ipo_clean.sql`**. It includes all **17 tables**, every schema migration (including `applications.form_data`, `users.quick_tour_seen`, `users.archived_email` / `archived_username`), composite performance indexes, official reference lookups (`roles`, 15 ZPPSU `colleges`, `departments`, 6 `application_types`, default `system_settings`), and **only the primary `admin` account**.
 
 *(Note: `database/full_schema.sql`, `database/schema.sql`, and `database/zppsu_ipo.sql` are kept identically synced to `database/zppsu_ipo_clean.sql`.)*
 
@@ -72,16 +83,21 @@ For a **fresh installation**, import the single all-in-one file **`database/zpps
 3. Select `zppsu_ipo` → **Import** → choose **`database/zppsu_ipo_clean.sql`** → click **Import / Go**.
 4. Done — no extra migration imports are needed for a fresh install.
 
-#### Option B — Command Line (PowerShell)
+#### Option B — Command Line (Windows PowerShell / macOS / Linux)
 
 ```powershell
-# Windows XAMPP example (adjust drive letter if installed on D:\)
+# Windows XAMPP PowerShell (adjust drive letter if installed on D:\)
 Get-Content "database\zppsu_ipo_clean.sql" -Raw | & "C:\xampp\mysql\bin\mysql.exe" -u root
+```
+
+```bash
+# macOS / Linux Terminal
+mysql -u root < database/zppsu_ipo_clean.sql
 ```
 
 #### Upgrading an Existing Database (Incremental Migrations)
 
-If you are upgrading an older live database **without** wiping existing records, apply only the migrations you haven't run yet (all are idempotent on MariaDB 10.4+):
+If you are upgrading an older live database **without** wiping existing records, apply the migrations you haven't run yet (all are idempotent on MariaDB 10.4+):
 
 ```powershell
 Get-Content "database\migrations\2026_12_email_and_otp.sql" -Raw | & "C:\xampp\mysql\bin\mysql.exe" -u root zppsu_ipo
@@ -90,6 +106,8 @@ Get-Content "database\migrations\2026_12_avatar_onboarding.sql" -Raw | & "C:\xam
 Get-Content "database\migrations\2026_12_user_soft_delete.sql" -Raw | & "C:\xampp\mysql\bin\mysql.exe" -u root zppsu_ipo
 Get-Content "database\migrations\2026_12_submission_indexes.sql" -Raw | & "C:\xampp\mysql\bin\mysql.exe" -u root zppsu_ipo
 Get-Content "database\migrations\2026_12_application_form_data.sql" -Raw | & "C:\xampp\mysql\bin\mysql.exe" -u root zppsu_ipo
+Get-Content "database\migrations\2026_12_quick_tour_seen.sql" -Raw | & "C:\xampp\mysql\bin\mysql.exe" -u root zppsu_ipo
+Get-Content "database\migrations\2026_12_user_archive_release.sql" -Raw | & "C:\xampp\mysql\bin\mysql.exe" -u root zppsu_ipo
 ```
 
 *(If your local MySQL `root` user has a password, add `-p` to each command.)*
@@ -101,10 +119,16 @@ Get-Content "database\migrations\2026_12_application_form_data.sql" -Raw | & "C:
 Copy `database.example.php` to `database.php` (never commit `database.php` — it is ignored by `.gitignore`):
 
 ```powershell
+# Windows PowerShell
 Copy-Item database.example.php database.php
 ```
 
-Open `database.php` and verify your local credentials and base path:
+```bash
+# macOS / Linux
+cp database.example.php database.php
+```
+
+Open `database.php` and set your local DB credentials and base path:
 
 ```php
 define('DB_HOST', 'localhost');
@@ -118,25 +142,31 @@ define('BASE_URL', '/zppsu_ipo/');
 
 ---
 
-### 5. Configure Environment & SMTP Email (`.env`)
+### 5. Configure Environment, SMTP & OTP Settings (`.env`)
 
 Copy `.env.example` to `.env` (never commit `.env` — it is ignored by `.gitignore` and blocked from HTTP access by `.htaccess`):
 
 ```powershell
+# Windows PowerShell
 Copy-Item .env.example .env
+```
+
+```bash
+# macOS / Linux
+cp .env.example .env
 ```
 
 Generate a secure random `OTP_SECRET` (64 hex chars):
 
-```powershell
+```bash
 php -r "echo bin2hex(random_bytes(32)) . PHP_EOL;"
 ```
 
-Edit `.env` and fill in:
+Edit `.env` and fill in your environment values (`APP_URL` is used to build portal & OTP `Copy Code` links inside emails):
 
 | Variable | Description | Example |
 | :--- | :--- | :--- |
-| `APP_URL` | Base URL for links inside outbound emails | `http://localhost/zppsu_ipo` |
+| `APP_URL` | Public or local base URL for links inside outbound emails (including `copy_code.html`) | `http://localhost/zppsu_ipo` |
 | `MAIL_ENABLED` | Set `true` to enable SMTP, or `false` to skip outbound emails locally | `true` |
 | `MAIL_HOST` | SMTP host | `smtp.gmail.com` |
 | `MAIL_PORT` | SMTP port (`587` TLS, `465` SSL, `1025` Mailpit) | `587` |
@@ -155,18 +185,18 @@ Edit `.env` and fill in:
 
 > **Tip for Gmail SMTP:** Enable 2-Step Verification on your Google account, then create an **App Password** under *Google Account → Security → App Passwords*. Do not use your normal Gmail password.
 >
-> **Tip for Offline Testing:** Run [Mailpit](https://mailpit.axllent.org/) or Mailtrap and set `MAIL_HOST=127.0.0.1`, `MAIL_PORT=1025`, `MAIL_ENCRYPTION=none`.
+> **Tip for Local / Offline Email Testing:** Run [Mailpit](https://mailpit.axllent.org/) or Mailtrap and set `MAIL_HOST=127.0.0.1`, `MAIL_PORT=1025`, `MAIL_ENCRYPTION=none` to inspect OTPs and email templates safely without sending real emails.
 
 ---
 
-### 6. Verify Upload Directories & PHP Limits
+### 6. Verify Upload Directories, Permissions & PHP Limits
 
 Ensure Apache/PHP has read/write access to:
 - `uploads/documents/` (applicant `.pdf` disclosures — blocked from direct HTTP download via `.htaccess`)
 - `uploads/announcements/` (public announcement banner images)
 - `uploads/avatars/` (user profile pictures for Admin, Evaluator, and Applicant accounts)
 
-*(Both directories are pre-created via `.gitkeep` and protected against script execution by `uploads/.htaccess`.)*
+*(Directories are pre-created via `.gitkeep` and protected against script execution by `uploads/.htaccess`. On Linux/macOS, ensure the web server user owns or can write to `uploads/`.)*
 
 If applicants upload PDFs close to `10 MB`, check `php.ini` (`XAMPP → Apache → Config → PHP (php.ini)`):
 
@@ -179,12 +209,16 @@ Restart **Apache** after editing `php.ini`.
 
 ---
 
-### 7. Open the Portal
+### 7. Open & Verify the Portal (Including PWA)
 
 Visit:
 - **Public Website:** `http://localhost/zppsu_ipo/`
 - **Sign-In Portal:** `http://localhost/zppsu_ipo/login.php`
 - **Applicant Registration:** `http://localhost/zppsu_ipo/register.php` *(pass `?type=Student` to include/preselect Student affiliation)*
+
+**Verifying Progressive Web App (PWA) Support:**
+- Service Workers and app installation work automatically on **`http://localhost/...`** (local dev) and on any **`https://`** production domain. *(Plain `http://` on a remote IP/LAN hostname disables browser Service Workers by browser security spec.)*
+- Open Chrome/Edge **DevTools → Application** to confirm **Manifest** (`manifest.webmanifest`), **Service Workers** (`sw.js` active), **Offline** fallback (`offline.html`), and the address-bar **Install App** button (or Account Menu → **Install App**).
 
 ---
 
@@ -232,18 +266,22 @@ zppsu_ipo/
 ├── login.php                  # Split institutional sign-in portal
 ├── register.php               # Centered 3-step email OTP registration wizard
 ├── register_otp.php           # OTP dispatch, verify & live username check API
+├── copy_code.html             # Zero-log one-click OTP Copy Code helper page
+├── manifest.webmanifest       # PWA Web App Manifest
+├── sw.js                      # Production-safe PWA Service Worker (v1.0.0)
+├── offline.html               # Self-contained offline fallback page
 ├── database.example.php       # Template — copy to database.php (gitignored)
 ├── .env.example               # Template — copy to .env (gitignored)
-├── .htaccess                  # Blocks direct HTTP access to .env & .sql files
+├── .htaccess                  # Security headers, PWA MIME/no-cache & file blocks
 ├── DESIGN_SYSTEM.md           # Full design tokens, typography, & WCAG contrast guide
 ├── admin/                     # Staff / Administrator portal & assign_evaluator.php
 ├── evaluator/                 # Technical Evaluator portal & evaluate_application.php
 ├── applicant/                 # Applicant portal, 4-step wizard & certificate.php
 ├── includes/                  # Auth, CSRF, helpers, mailer, OTP, email templates, layout
 ├── assets/
-│   ├── css/                   # style.css, theme.css, auth.css, public.css
-│   ├── js/                    # main.js, public.js
-│   └── images/                # Official seal, wordmark, campus ICT photo, president banner
+│   ├── css/                   # style.css, theme.css, auth.css, public.css, dark_theme.css, quick_tour.css, pwa.css
+│   ├── js/                    # main.js, public.js, ipophl_wizard.js, quick_tour.js, pwa.js
+│   └── images/                # Official seal, wordmark, campus photos, guide portrait & PWA icons/
 ├── database/
 │   ├── zppsu_ipo_clean.sql    # Clean all-in-one 17-table DB (admin account ONLY)
 │   ├── zppsu_ipo.sql          # Synced copy of clean admin-only DB
@@ -263,9 +301,10 @@ zppsu_ipo/
 ## Troubleshooting
 
 - **Blank styling or broken links:** Confirm `BASE_URL` in `database.php` matches the exact folder name inside `htdocs` (including leading and trailing slashes, e.g., `'/zppsu_ipo/'`).
-- **Old CSS / fonts still showing after update:** Press **`Ctrl + F5`** (hard refresh) to clear browser cache.
+- **Old CSS / JS / Service Worker still showing after update:** Press **`Ctrl + F5`** (hard refresh) or use DevTools → **Application → Service Workers → Unregister** if testing local changes.
+- **PWA install button not appearing:** Make sure you are accessing via `http://localhost/zppsu_ipo/` (or `https://` in production) and that Apache `mod_mime` serves `manifest.webmanifest` as `application/manifest+json`.
 - **Cannot log in with newly registered account:** Expected behavior — an administrator must approve the account first under **Admin → User Management**.
-- **OTP or notification emails not sending:** Check `.env` (`MAIL_ENABLED=true`, valid host/port/App Password) and inspect **Admin → Settings → Email Logs** for exact SMTP error details.
+- **OTP or notification emails not sending:** Check `.env` (`MAIL_ENABLED=true`, valid host/port/App Password, accurate `APP_URL`) and inspect **Admin → Settings → Email Logs** for exact SMTP error details.
 - **Database connection failed:** Make sure MySQL is running in XAMPP and `database.php` matches your local `DB_HOST`, `DB_USER`, `DB_PASS`, and `DB_NAME`.
 
 ---

@@ -266,6 +266,11 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     };
 
+    window.closeAllTopbarMenus = () => {
+        closeUserMenu(false);
+        closeNotifMenu(false);
+    };
+
     if (notifBtn && notifDropdown) {
         notifBtn.addEventListener('click', (e) => {
             e.stopPropagation();

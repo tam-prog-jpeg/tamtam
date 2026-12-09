@@ -187,7 +187,7 @@ function email_wrap_layout(array $opts, array $brand): string
 }
 
 /* =========================================================================
-   1. EMAIL VERIFICATION CODE (OTP)
+   1. EMAIL VERIFICATION CODE (OTP — GitHub-Inspired Copy Code Layout)
    ========================================================================= */
 function email_template_verification_otp(array $data, array $brand): array
 {
@@ -195,29 +195,43 @@ function email_template_verification_otp(array $data, array $brand): array
     $expiryMins = (int) ($data['expiry_minutes'] ?? 10);
     $email      = (string) ($data['email'] ?? '');
     $timestamp  = (string) ($data['timestamp'] ?? $brand['timestamp']);
+    $copyUrl    = function_exists('app_absolute_url')
+        ? app_absolute_url('copy_code.html#' . rawurlencode($code))
+        : '';
 
     $subject = "[{$brand['site_acronym']}] Email Verification Code: {$code}";
 
+    $copyBtnHtml = '';
+    if ($copyUrl !== '') {
+        $safeCopyUrl = email_esc($copyUrl);
+        $copyBtnHtml = '<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:14px auto 10px;">'
+                     . '<tr><td align="center" style="border-radius:6px;background-color:#105430;">'
+                     . '<a href="' . $safeCopyUrl . '" target="_blank" style="display:inline-block;padding:10px 22px;font-family:\'Public Sans\',-apple-system,BlinkMacSystemFont,\'Segoe UI\',Arial,sans-serif;font-size:13.5px;font-weight:600;color:#FFFFFF;text-decoration:none;border-radius:6px;border:1px solid #0C4326;">'
+                     . 'Copy Code</a>'
+                     . '</td></tr></table>';
+    }
+
     $bodyHtml = '<p style="margin:0 0 16px;font-size:14px;line-height:1.62;color:#1F2622;">'
-              . 'Enter the 6-digit verification code below to confirm your email address and proceed with your applicant registration on the <strong>'
+              . 'Please verify your email address to continue your applicant registration on the <strong>'
               . email_esc($brand['site_name']) . '</strong> portal.</p>'
-              . '<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin:18px 0;border-collapse:collapse;background-color:#F5F6F4;border:1px solid #C8CFC9;">'
-              . '<tr><td align="center" style="padding:20px 16px;">'
-              . '<div style="font-family:\'IBM Plex Mono\',Consolas,Menlo,monospace;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.1em;color:#2F3833;margin-bottom:10px;">One-Time Verification Code</div>'
-              . '<div class="otp-digits" style="font-family:\'IBM Plex Mono\',Consolas,Menlo,monospace;font-size:32px;font-weight:700;letter-spacing:10px;color:#105430;background-color:#FFFFFF;display:inline-block;padding:10px 22px 10px 30px;border:1px solid #105430;">'
+              . '<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin:18px 0;border-collapse:separate;border-spacing:0;background-color:#F6F8FA;border:1px solid #D0D7DE;border-radius:6px;">'
+              . '<tr><td align="center" style="padding:24px 18px 20px;">'
+              . '<div style="font-family:\'Public Sans\',-apple-system,BlinkMacSystemFont,\'Segoe UI\',Arial,sans-serif;font-size:12.5px;font-weight:600;color:#46504A;margin-bottom:10px;">Your verification code</div>'
+              . '<div class="otp-digits" style="font-family:\'IBM Plex Mono\',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:34px;font-weight:700;letter-spacing:8px;color:#141916;background-color:#FFFFFF;display:inline-block;padding:12px 22px 12px 30px;border:1px solid #D0D7DE;border-radius:6px;user-select:all;-webkit-user-select:all;-moz-user-select:all;cursor:text;">'
               . email_esc($code) . '</div>'
-              . '<div style="font-size:12px;color:#46504A;margin-top:10px;">Valid for <strong>' . $expiryMins . ' minutes</strong> from issuance.</div>'
+              . $copyBtnHtml
+              . '<div style="font-size:12px;line-height:1.5;color:#46504A;margin-top:6px;">Select the code above or click <strong>Copy Code</strong> to copy it. Expires in <strong>' . $expiryMins . ' minutes</strong>.</div>'
               . '</td></tr></table>'
               . email_note_box_html(
                   'Security Advisory',
-                  "Do not share this code with anyone. ZPPSU-IPO personnel will never request your verification code. If you did not initiate registration for {$email}, disregard this notice.",
+                  "Do not share this verification code with anyone. ZPPSU-IPO personnel will never ask for this code. If you did not request registration for {$email}, you may safely ignore this notice.",
                   'neutral'
               );
 
     $html = email_wrap_layout([
         'preheader' => "Your ZPPSU-IPO verification code is {$code}. Valid for {$expiryMins} minutes.",
         'eyebrow'   => 'Official Notice · Email Verification',
-        'heading'   => 'Email Address Verification Code',
+        'heading'   => 'Verify Your Email Address',
         'greeting'  => 'Dear Applicant,',
         'body_html' => $bodyHtml,
         'timestamp' => $timestamp,
@@ -228,8 +242,9 @@ function email_template_verification_otp(array $data, array $brand): array
           . "{$brand['site_name']} — Email Verification\n"
           . "Issued: {$timestamp}\n\n"
           . "Dear Applicant,\n\n"
-          . "Use the 6-digit verification code below to confirm your email address:\n\n"
-          . "    {$code}\n\n"
+          . "Your 6-digit verification code is:\n\n"
+          . "{$code}\n\n"
+          . ($copyUrl !== '' ? "One-click Copy Code link:\n{$copyUrl}\n\n" : '')
           . "This code expires in {$expiryMins} minutes.\n"
           . "Do not share this code with anyone. If you did not request registration for {$email}, disregard this notice.\n\n"
           . "— {$brand['site_name']} ({$brand['site_email']})";

@@ -363,8 +363,8 @@ $pwaVer   = @filemtime(__DIR__ . '/assets/css/pwa.css') ?: time();
 
                         <button type="button" class="auth-split-submit" id="verifyOtpBtn">
                             <span class="reg-btn-spinner" aria-hidden="true"></span>
-                            <span>Verify &amp; continue</span>
-                            <i data-lucide="arrow-right" class="reg-btn-icon" aria-hidden="true"></i>
+                            <span>Verify code</span>
+                            <i data-lucide="check" class="reg-btn-icon" aria-hidden="true"></i>
                         </button>
 
                         <p class="reg-otp-help">
@@ -372,8 +372,8 @@ $pwaVer   = @filemtime(__DIR__ . '/assets/css/pwa.css') ?: time();
                         </p>
                     </div>
 
-                    <div class="reg-actions is-end" id="step1ContinueWrap" <?= $verifiedEmail === '' ? 'hidden' : '' ?>>
-                        <button type="button" class="auth-split-submit is-compact-lg" id="step1NextBtn">
+                    <div class="reg-actions is-end" id="step1ContinueWrap" <?= $verifiedEmail === '' ? 'hidden aria-hidden="true"' : '' ?>>
+                        <button type="button" class="auth-split-submit is-compact-lg" id="step1NextBtn" <?= $verifiedEmail === '' ? 'disabled' : '' ?>>
                             <span>Continue</span>
                             <i data-lucide="arrow-right" aria-hidden="true"></i>
                         </button>
@@ -896,7 +896,11 @@ $pwaVer   = @filemtime(__DIR__ . '/assets/css/pwa.css') ?: time();
             if (step1EmailInputArea) step1EmailInputArea.hidden = true;
             if (otpVerifyPanel) otpVerifyPanel.hidden = true;
             if (step1VerifiedBox) step1VerifiedBox.hidden = false;
-            if (step1ContinueWrap) step1ContinueWrap.hidden = false;
+            if (step1ContinueWrap) {
+                step1ContinueWrap.hidden = false;
+                step1ContinueWrap.removeAttribute('aria-hidden');
+            }
+            if (step1NextBtn) step1NextBtn.disabled = false;
             if (highestUnlocked < 2) highestUnlocked = 2;
         }
 
@@ -909,7 +913,11 @@ $pwaVer   = @filemtime(__DIR__ . '/assets/css/pwa.css') ?: time();
             if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
             clearOtpBoxes();
             if (step1VerifiedBox) step1VerifiedBox.hidden = true;
-            if (step1ContinueWrap) step1ContinueWrap.hidden = true;
+            if (step1ContinueWrap) {
+                step1ContinueWrap.hidden = true;
+                step1ContinueWrap.setAttribute('aria-hidden', 'true');
+            }
+            if (step1NextBtn) step1NextBtn.disabled = true;
             if (otpVerifyPanel) otpVerifyPanel.hidden = true;
             if (step1EmailInputArea) step1EmailInputArea.hidden = false;
             if (sendOtpBtnText) sendOtpBtnText.textContent = 'Send code';
@@ -1033,8 +1041,8 @@ $pwaVer   = @filemtime(__DIR__ . '/assets/css/pwa.css') ?: time();
                 setLoading(sendOtpBtn, false);
                 if (data.already_verified) {
                     applyVerifiedState(data.email || targetEmail);
-                    showAlert('step1Alert', 'success', data.message);
-                    goToStep(2, true);
+                    showAlert('step1Alert', 'success', 'Email already verified. Click Continue to proceed.');
+                    if (step1NextBtn) step1NextBtn.focus();
                     return;
                 }
                 if (!data.ok) {
@@ -1159,16 +1167,27 @@ $pwaVer   = @filemtime(__DIR__ . '/assets/css/pwa.css') ?: time();
                     return;
                 }
                 applyVerifiedState(data.email || target);
-                showAlert('step2Alert', 'success', 'Email verified. Complete your personal information below.');
-                goToStep(2, true);
-                if (lastEl) lastEl.focus();
+                showAlert('step1Alert', 'success', 'Email verified. Click Continue to complete your profile.');
+                if (liveRegion) liveRegion.textContent = 'Email verified. Continue button is now available.';
+                renderIcons();
+                if (step1NextBtn) step1NextBtn.focus();
             }).catch(function () {
                 setLoading(verifyOtpBtn, false);
                 showAlert('step1Alert', 'error', 'Network error while verifying code. Please try again.');
             });
         }
         if (verifyOtpBtn) verifyOtpBtn.addEventListener('click', handleVerifyOtp);
-        if (step1NextBtn) step1NextBtn.addEventListener('click', function () { goToStep(2, true); });
+        if (step1NextBtn) {
+            step1NextBtn.addEventListener('click', function () {
+                if (!verifiedEmail) {
+                    showAlert('step1Alert', 'error', 'Please verify your email address before continuing.');
+                    if (emailEl) emailEl.focus();
+                    return;
+                }
+                goToStep(2, true);
+                if (lastEl) lastEl.focus();
+            });
+        }
 
         root.querySelectorAll('[data-change-email]').forEach(function (btn) {
             btn.addEventListener('click', function () {
@@ -1364,7 +1383,16 @@ $pwaVer   = @filemtime(__DIR__ . '/assets/css/pwa.css') ?: time();
             setLoading(completeRegBtn, true);
         });
 
-        // Initial hydration
+        // Initial hydration — enforce Continue hidden/disabled until OTP verified
+        if (verifiedEmail) {
+            applyVerifiedState(verifiedEmail);
+        } else {
+            if (step1ContinueWrap) {
+                step1ContinueWrap.hidden = true;
+                step1ContinueWrap.setAttribute('aria-hidden', 'true');
+            }
+            if (step1NextBtn) step1NextBtn.disabled = true;
+        }
         restoreStep2Draft();
         updateNamePreview();
         evalPassword();
