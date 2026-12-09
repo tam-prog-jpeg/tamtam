@@ -50,6 +50,20 @@
             scale: 1
         },
         camCleanupTimer: null,
+        glide: {
+            raf: null,
+            hasBox: false,
+            isTweening: false,
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            radius: 14,
+            fx: 0,
+            fy: 0
+        },
+        camResetRaf: null,
+        stepToken: 0,
         seqTimers: [],
         hideTimers: [],
         rafId: null,
@@ -187,22 +201,28 @@
 
                 var hidden = isSidebarHiddenOffCanvas();
                 if (hidden) {
-                    // Reset camera & scroll to top BEFORE locking body overflow so fixed sidebar opens at (0,0)
-                    resetScreenZoom(true);
-                    if (window.scrollY > 4) {
-                        window.scrollTo({ top: 0, behavior: 'auto' });
-                    }
-                    state.drawerOpenedByTour = true;
-                    if (typeof window.openAppSidebarDrawer === 'function') {
-                        window.openAppSidebarDrawer();
+                    var openDrawerNow = function () {
+                        state.drawerOpenedByTour = true;
+                        if (typeof window.openAppSidebarDrawer === 'function') {
+                            window.openAppSidebarDrawer();
+                        } else {
+                            sidebar.classList.add('open');
+                            sidebar.removeAttribute('inert');
+                            sidebar.setAttribute('aria-hidden', 'false');
+                            if (appShell) appShell.classList.add('drawer-open');
+                            if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'true');
+                        }
+                        setTimeout(resolve, reducedMotion ? 20 : 280);
+                    };
+
+                    // Smoothly ease camera & scroll back to (0,0) before locking body overflow so fixed sidebar opens cleanly with zero jump
+                    if ((window.scrollY || window.pageYOffset || 0) > 4) {
+                        resetScreenZoom(false, reducedMotion ? 0 : 220, true);
+                        setTimeout(openDrawerNow, reducedMotion ? 0 : 230);
                     } else {
-                        sidebar.classList.add('open');
-                        sidebar.removeAttribute('inert');
-                        sidebar.setAttribute('aria-hidden', 'false');
-                        if (appShell) appShell.classList.add('drawer-open');
-                        if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'true');
+                        resetScreenZoom(false, reducedMotion ? 0 : 240, false);
+                        openDrawerNow();
                     }
-                    setTimeout(resolve, reducedMotion ? 20 : 280);
                     return;
                 }
                 if (hadCompact || hadCollapsed) {
@@ -248,6 +268,8 @@
             }
             var isOpen = modal.classList.contains('open');
             if (needsModal && !isOpen) {
+                // Smoothly unzoom #appShell in parallel as the modal opens (zero abrupt background snap)
+                resetScreenZoom(false, reducedMotion ? 0 : 260, false);
                 state.modalOpenedByTour = true;
                 if (typeof window.openSubmitApplicationModal === 'function') {
                     window.openSubmitApplicationModal(null);
@@ -259,6 +281,7 @@
                 return;
             }
             if (!needsModal && state.modalOpenedByTour) {
+                resetScreenZoom(false, reducedMotion ? 0 : 220, false);
                 state.modalOpenedByTour = false;
                 if (typeof window.closeSubmitApplicationModal === 'function') {
                     window.closeSubmitApplicationModal();
@@ -641,95 +664,181 @@
         return document.getElementById('appShell') || document.querySelector('.app-shell');
     }
 
-    function resetScreenZoom(immediate) {
+    function easeInOutCubic(t) {
+        return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    }
+
+    function lerp(a, b, t) {
+        return a + (b - a) * t;
+    }
+
+    function cancelGlide() {
+        if (state.glide.raf) {
+            cancelAnimationFrame(state.glide.raf);
+            state.glide.raf = null;
+        }
+        state.glide.isTweening = false;
+    }
+
+    function cancelCamReset() {
+        if (state.camResetRaf) {
+            cancelAnimationFrame(state.camResetRaf);
+            state.camResetRaf = null;
+        }
+    }
+
+    function resetScreenZoom(immediate, durationMs, scrollToTop) {
+        cancelCamReset();
         if (state.camCleanupTimer) {
             clearTimeout(state.camCleanupTimer);
             state.camCleanupTimer = null;
         }
         var stage = state.cam.stageEl;
-        if (!stage) {
+        var startScrollY = window.scrollY || window.pageYOffset || 0;
+        var shouldResetScroll = !!(scrollToTop && startScrollY > 2);
+
+        if (!stage && !shouldResetScroll) {
             document.body.classList.remove('qt-zoom-lock');
             return;
         }
-        state.cam.tx = 0;
-        state.cam.ty = 0;
-        state.cam.scale = 1;
 
         if (immediate || reducedMotion) {
-            stage.style.transition = 'none';
-            stage.style.transform = '';
-            stage.classList.remove('qt-screen-zoom-stage');
-            void stage.offsetWidth;
-            stage.style.transition = '';
-            state.cam.stageEl = null;
-            document.body.classList.remove('qt-zoom-lock');
-            return;
-        }
-
-        stage.style.transform = 'translate3d(0px, 0px, 0px) scale(1)';
-        state.camCleanupTimer = setTimeout(function () {
-            stage.style.transform = '';
-            stage.classList.remove('qt-screen-zoom-stage');
-            if (state.cam.stageEl === stage) {
+            if (shouldResetScroll) {
+                window.scrollTo(0, 0);
+            }
+            if (stage) {
+                state.cam.tx = 0;
+                state.cam.ty = 0;
+                state.cam.scale = 1;
+                stage.style.transform = '';
+                stage.classList.remove('qt-screen-zoom-stage');
                 state.cam.stageEl = null;
             }
             document.body.classList.remove('qt-zoom-lock');
-            state.camCleanupTimer = null;
-        }, 500);
+            return;
+        }
+
+        var startTx = stage ? (state.cam.tx || 0) : 0;
+        var startTy = stage ? (state.cam.ty || 0) : 0;
+        var startScale = stage ? (state.cam.scale || 1) : 1;
+        var needsCamTween = !!(stage && (Math.abs(startTx) >= 0.5 || Math.abs(startTy) >= 0.5 || Math.abs(startScale - 1) >= 0.002));
+        if (!needsCamTween && !shouldResetScroll) {
+            if (stage) {
+                stage.style.transform = '';
+                stage.classList.remove('qt-screen-zoom-stage');
+                state.cam.stageEl = null;
+            }
+            document.body.classList.remove('qt-zoom-lock');
+            return;
+        }
+
+        var dur = (typeof durationMs === 'number' && durationMs > 0) ? durationMs : 360;
+        var t0 = performance.now();
+        function stepReset(now) {
+            var p = Math.min(1, (now - t0) / dur);
+            var e = easeInOutCubic(p);
+            if (shouldResetScroll) {
+                window.scrollTo(0, Math.round(lerp(startScrollY, 0, e)));
+            }
+            if (stage && needsCamTween) {
+                var cx = lerp(startTx, 0, e);
+                var cy = lerp(startTy, 0, e);
+                var cs = lerp(startScale, 1, e);
+                state.cam.tx = cx;
+                state.cam.ty = cy;
+                state.cam.scale = cs;
+                stage.style.transform = 'translate3d(' + cx.toFixed(2) + 'px, ' + cy.toFixed(2) + 'px, 0px) scale(' + cs.toFixed(5) + ')';
+            }
+            if (p < 1) {
+                state.camResetRaf = requestAnimationFrame(stepReset);
+            } else {
+                state.camResetRaf = null;
+                if (stage) {
+                    state.cam.tx = 0;
+                    state.cam.ty = 0;
+                    state.cam.scale = 1;
+                    stage.style.transform = '';
+                    stage.classList.remove('qt-screen-zoom-stage');
+                    if (state.cam.stageEl === stage) {
+                        state.cam.stageEl = null;
+                    }
+                }
+                document.body.classList.remove('qt-zoom-lock');
+            }
+        }
+        state.camResetRaf = requestAnimationFrame(stepReset);
     }
 
-    function applyScreenZoomToElement(step, el) {
+    function computeCameraPlan(step, el, navDeltaY) {
         var curRect = el.getBoundingClientRect();
-        if (reducedMotion) {
-            return curRect;
-        }
+        var vw = window.innerWidth;
+        var vh = window.innerHeight;
+        var curScrollY = window.scrollY || window.pageYOffset || 0;
 
         var stage = getStageElement(step);
-        if (!stage) return curRect;
-
-        // If switching between #appShell and #submitAppModal, cleanly reset the previous stage
-        if (state.cam.stageEl && state.cam.stageEl !== stage) {
-            resetScreenZoom(true);
-        }
-
-        if (state.camCleanupTimer) {
-            clearTimeout(state.camCleanupTimer);
-            state.camCleanupTimer = null;
-        }
-
-        // Capture natural unzoomed stage origin when starting fresh at scale === 1
-        var ox, oy, tx0, ty0, s0;
-        if (state.cam.stageEl !== stage) {
-            var sRect = stage.getBoundingClientRect();
-            ox = sRect.left;
-            oy = sRect.top;
-            tx0 = 0;
-            ty0 = 0;
-            s0 = 1;
-            state.cam = { stageEl: stage, ox: ox, oy: oy, tx: 0, ty: 0, scale: 1 };
-            stage.classList.add('qt-screen-zoom-stage');
-            document.body.classList.add('qt-zoom-lock');
-        } else {
-            tx0 = state.cam.tx;
-            ty0 = state.cam.ty;
+        var ox = 0, oy = 0, tx0 = 0, ty0 = 0, s0 = 1;
+        if (stage && state.cam.stageEl === stage) {
+            tx0 = state.cam.tx || 0;
+            ty0 = state.cam.ty || 0;
             s0 = state.cam.scale || 1;
             var liveStageRect = stage.getBoundingClientRect();
             ox = liveStageRect.left - tx0;
             oy = liveStageRect.top - ty0;
             state.cam.ox = ox;
             state.cam.oy = oy;
+        } else if (stage) {
+            var sRect = stage.getBoundingClientRect();
+            ox = sRect.left;
+            oy = sRect.top;
         }
 
-        // Recover exact unzoomed element viewport rect by inverting current transform
+        // Recover exact unzoomed element viewport rect right now
         var nx = ox + (curRect.left - ox - tx0) / s0;
-        var ny = oy + (curRect.top - oy - ty0) / s0;
+        var nyNow = oy + (curRect.top - oy - ty0) / s0 - (navDeltaY || 0);
         var nw = curRect.width / s0;
         var nh = curRect.height / s0;
 
-        var vw = window.innerWidth;
-        var vh = window.innerHeight;
+        // Compute ideal target scrollY smoothly (zero abrupt reset+jump!)
+        var targetScrollY = curScrollY;
+        if (step.inSidebar || step.inTopbar) {
+            targetScrollY = 0;
+        } else if (!step.inRequestModal) {
+            if (nyNow < 82 || (nyNow + nh) > (vh - 175)) {
+                var docTop = nyNow + curScrollY;
+                var maxScroll = Math.max(0, (document.documentElement.scrollHeight || document.body.scrollHeight) - vh);
+                targetScrollY = Math.max(0, Math.min(maxScroll, Math.round(docTop + nh * 0.5 - vh * 0.42)));
+            }
+        }
 
-        // Compute ideal screen zoom factor that fits comfortably with room for Edgar's bubble
+        // Unzoomed element viewport Y once smooth scroll completes
+        // When #appShell is already transformed, fixed .sidebar/.topbar live inside #appShell's containing block
+        // so scrolling #appShell moves them by -scrollDelta too.
+        var scrollDelta = targetScrollY - curScrollY;
+        var isFixedToViewportNow = (step.inSidebar || step.inTopbar) && state.cam.stageEl !== stage;
+        var ny = (isFixedToViewportNow || step.inRequestModal) ? nyNow : (nyNow - scrollDelta);
+        // For non-modal stage (#appShell), oy shifts by -scrollDelta after scrolling
+        var targetOy = (!step.inRequestModal) ? (oy - scrollDelta) : oy;
+
+        if (reducedMotion || !stage) {
+            return {
+                stage: stage,
+                ox: ox,
+                oy: targetOy,
+                tx: 0,
+                ty: 0,
+                scale: 1,
+                scrollY: targetScrollY,
+                rect: {
+                    top: ny,
+                    left: nx,
+                    right: nx + nw,
+                    bottom: ny + nh,
+                    width: nw,
+                    height: nh
+                }
+            };
+        }
+
         var desiredScale = step.zoomScale || (step.zoomSize === 'lg' ? 1.13 : 1.24);
         if (step.inRequestModal) {
             desiredScale = step.zoomSize === 'lg' ? 1.09 : 1.16;
@@ -743,7 +852,6 @@
         var scale = Math.min(desiredScale, maxFitW, maxFitH);
         scale = Math.max(1.05, Math.min(scale, 1.28));
 
-        // Target center slightly above vertical midpoint so floating bubble sits cleanly beneath
         var targetX = vw * 0.50;
         var targetY = step.inTopbar ? Math.max(58, vh * 0.16) : (vh * 0.42);
         if (step.isNavPill && vw >= 760) {
@@ -754,46 +862,61 @@
         var ncy = ny + nh * 0.5;
 
         var tx = targetX - ox - (ncx - ox) * scale;
-        var ty = targetY - oy - (ncy - oy) * scale;
+        var ty = targetY - targetOy - (ncy - targetOy) * scale;
 
-        // Clamp camera pan so viewport never reveals empty void beyond document bounds
         var stageW = stage.offsetWidth || vw;
         var stageH = stage.scrollHeight || vh;
         var minTx = Math.min(0, vw - ox - stageW * scale);
         var maxTx = Math.max(0, -ox);
-        var minTy = Math.min(0, vh - oy - stageH * scale);
-        var maxTy = Math.max(0, -oy);
+        var minTy = Math.min(0, vh - targetOy - stageH * scale);
+        var maxTy = Math.max(0, -targetOy);
 
         if (!step.inRequestModal) {
             tx = Math.max(minTx, Math.min(maxTx, tx));
             ty = Math.max(minTy, Math.min(maxTy, ty));
         } else {
-            // Keep modal centered cleanly inside viewport while zoomed
             var maxPanX = (stageW * (scale - 1)) * 0.6 + 24;
             var maxPanY = (stageH * (scale - 1)) * 0.6 + 24;
             tx = Math.max(-maxPanX, Math.min(maxPanX, tx));
             ty = Math.max(-maxPanY, Math.min(maxPanY, ty));
         }
 
-        state.cam.tx = tx;
-        state.cam.ty = ty;
-        state.cam.scale = scale;
-
-        stage.style.transform = 'translate3d(' + tx.toFixed(1) + 'px, ' + ty.toFixed(1) + 'px, 0px) scale(' + scale.toFixed(4) + ')';
-
-        // Return exact predicted post-zoom viewport rect so blur panes & bubble glide in lockstep
         var pLeft = ox + tx + (nx - ox) * scale;
-        var pTop = oy + ty + (ny - oy) * scale;
+        var pTop = targetOy + ty + (ny - targetOy) * scale;
         var pW = nw * scale;
         var pH = nh * scale;
+
         return {
-            top: pTop,
-            left: pLeft,
-            right: pLeft + pW,
-            bottom: pTop + pH,
-            width: pW,
-            height: pH
+            stage: stage,
+            ox: ox,
+            oy: targetOy,
+            tx: tx,
+            ty: ty,
+            scale: scale,
+            scrollY: targetScrollY,
+            rect: {
+                top: pTop,
+                left: pLeft,
+                right: pLeft + pW,
+                bottom: pTop + pH,
+                width: pW,
+                height: pH
+            }
         };
+    }
+
+    function applyScreenZoomToElement(step, el) {
+        var plan = computeCameraPlan(step, el, 0);
+        if (!reducedMotion && plan.stage) {
+            if (state.cam.stageEl && state.cam.stageEl !== plan.stage) {
+                resetScreenZoom(true);
+            }
+            state.cam = { stageEl: plan.stage, ox: plan.ox, oy: plan.oy, tx: plan.tx, ty: plan.ty, scale: plan.scale };
+            plan.stage.classList.add('qt-screen-zoom-stage');
+            document.body.classList.add('qt-zoom-lock');
+            plan.stage.style.transform = 'translate3d(' + plan.tx.toFixed(2) + 'px, ' + plan.ty.toFixed(2) + 'px, 0px) scale(' + plan.scale.toFixed(5) + ')';
+        }
+        return plan.rect;
     }
 
     function runSequentialChat(messages, actionsHtml, onReady) {
@@ -919,9 +1042,7 @@
         }
     }
 
-    function positionSpotlightAndGuide(step, rect) {
-        if (!rect || !state.spotlightEl || !state.floatEl || !state.panes) return;
-
+    function computeSpotlightAndGuideTarget(step, rect) {
         var pad = typeof step.pad === 'number' ? step.pad : 8;
         var vw = window.innerWidth;
         var vh = window.innerHeight;
@@ -932,32 +1053,6 @@
         var boxBottom = Math.min(vh - 4, Math.round(rect.bottom + pad));
         var boxWidth = Math.max(24, boxRight - boxLeft);
         var boxHeight = Math.max(24, boxBottom - boxTop);
-
-        state.panes.top.style.top = '0px';
-        state.panes.top.style.left = '0px';
-        state.panes.top.style.width = vw + 'px';
-        state.panes.top.style.height = boxTop + 'px';
-
-        state.panes.bottom.style.top = boxBottom + 'px';
-        state.panes.bottom.style.left = '0px';
-        state.panes.bottom.style.width = vw + 'px';
-        state.panes.bottom.style.height = Math.max(0, vh - boxBottom) + 'px';
-
-        state.panes.left.style.top = boxTop + 'px';
-        state.panes.left.style.left = '0px';
-        state.panes.left.style.width = boxLeft + 'px';
-        state.panes.left.style.height = boxHeight + 'px';
-
-        state.panes.right.style.top = boxTop + 'px';
-        state.panes.right.style.left = boxRight + 'px';
-        state.panes.right.style.width = Math.max(0, vw - boxRight) + 'px';
-        state.panes.right.style.height = boxHeight + 'px';
-
-        state.spotlightEl.style.top = boxTop + 'px';
-        state.spotlightEl.style.left = boxLeft + 'px';
-        state.spotlightEl.style.width = boxWidth + 'px';
-        state.spotlightEl.style.height = boxHeight + 'px';
-        state.spotlightEl.style.borderRadius = (step.radius || 14) + 'px';
 
         var bRect = state.floatEl.getBoundingClientRect();
         var bw = bRect.width || Math.min(322, vw - 24);
@@ -992,16 +1087,245 @@
         floatX = Math.max(margin, Math.min(floatX, vw - bw - margin));
         floatY = Math.max(margin, Math.min(floatY, vh - bh - margin));
 
-        state.floatEl.setAttribute('data-place', placeV + '-' + placeH);
-        state.floatEl.style.transform = 'translate3d(' + Math.round(floatX) + 'px, ' + Math.round(floatY) + 'px, 0)';
+        return {
+            top: boxTop,
+            left: boxLeft,
+            right: boxRight,
+            bottom: boxBottom,
+            radius: step.radius || 14,
+            fx: Math.round(floatX),
+            fy: Math.round(floatY),
+            place: placeV + '-' + placeH
+        };
     }
 
-    function showStep(idx) {
+    function renderGeometryFrame(g) {
+        if (!state.spotlightEl || !state.floatEl || !state.panes) return;
+        var vw = window.innerWidth;
+        var vh = window.innerHeight;
+
+        var bTop = Math.max(0, Math.round(g.top));
+        var bLeft = Math.max(0, Math.round(g.left));
+        var bRight = Math.min(vw, Math.round(g.right));
+        var bBottom = Math.min(vh, Math.round(g.bottom));
+        var bWidth = Math.max(24, bRight - bLeft);
+        var bHeight = Math.max(24, bBottom - bTop);
+
+        state.panes.top.style.top = '0px';
+        state.panes.top.style.left = '0px';
+        state.panes.top.style.width = vw + 'px';
+        state.panes.top.style.height = bTop + 'px';
+
+        state.panes.bottom.style.top = bBottom + 'px';
+        state.panes.bottom.style.left = '0px';
+        state.panes.bottom.style.width = vw + 'px';
+        state.panes.bottom.style.height = Math.max(0, vh - bBottom) + 'px';
+
+        state.panes.left.style.top = bTop + 'px';
+        state.panes.left.style.left = '0px';
+        state.panes.left.style.width = bLeft + 'px';
+        state.panes.left.style.height = bHeight + 'px';
+
+        state.panes.right.style.top = bTop + 'px';
+        state.panes.right.style.left = bRight + 'px';
+        state.panes.right.style.width = Math.max(0, vw - bRight) + 'px';
+        state.panes.right.style.height = bHeight + 'px';
+
+        state.spotlightEl.style.transform = 'translate3d(' + bLeft + 'px, ' + bTop + 'px, 0)';
+        state.spotlightEl.style.width = bWidth + 'px';
+        state.spotlightEl.style.height = bHeight + 'px';
+        state.spotlightEl.style.borderRadius = Math.round(g.radius) + 'px';
+
+        state.floatEl.style.transform = 'translate3d(' + Math.round(g.fx) + 'px, ' + Math.round(g.fy) + 'px, 0)';
+
+        state.glide.top = g.top;
+        state.glide.left = g.left;
+        state.glide.right = g.right;
+        state.glide.bottom = g.bottom;
+        state.glide.radius = g.radius;
+        state.glide.fx = g.fx;
+        state.glide.fy = g.fy;
+        state.glide.hasBox = true;
+    }
+
+    function positionSpotlightAndGuide(step, rect) {
+        if (!rect || !state.spotlightEl || !state.floatEl || !state.panes) return;
+        var tgt = computeSpotlightAndGuideTarget(step, rect);
+        state.floatEl.setAttribute('data-place', tgt.place);
+        renderGeometryFrame(tgt);
+    }
+
+    function runContinuousGlide(step, el, plan, navBox, startNavTop, targetNavTop, duration) {
+        cancelGlide();
+        cancelCamReset();
+
+        var endGeom = computeSpotlightAndGuideTarget(step, plan.rect);
+        state.floatEl.setAttribute('data-place', endGeom.place);
+
+        var startScrollY = window.scrollY || window.pageYOffset || 0;
+        var endScrollY = plan.scrollY;
+        var shouldScroll = Math.abs(endScrollY - startScrollY) > 2;
+        var shouldNavScroll = !!(navBox && Math.abs(targetNavTop - startNavTop) > 2);
+
+        // Prepare stage for lockstep camera glide
+        var stage = plan.stage;
+        var startTx = 0, startTy = 0, startScale = 1;
+        if (!reducedMotion && stage) {
+            if (state.cam.stageEl && state.cam.stageEl !== stage) {
+                resetScreenZoom(true);
+            }
+            if (state.cam.stageEl === stage) {
+                startTx = state.cam.tx || 0;
+                startTy = state.cam.ty || 0;
+                startScale = state.cam.scale || 1;
+            } else {
+                state.cam = { stageEl: stage, ox: plan.ox, oy: plan.oy, tx: 0, ty: 0, scale: 1 };
+                stage.classList.add('qt-screen-zoom-stage');
+                document.body.classList.add('qt-zoom-lock');
+            }
+        }
+
+        if (reducedMotion || duration <= 0) {
+            if (shouldScroll) window.scrollTo(0, Math.round(endScrollY));
+            if (shouldNavScroll) navBox.scrollTop = Math.round(targetNavTop);
+            if (!reducedMotion && stage) {
+                state.cam.tx = plan.tx;
+                state.cam.ty = plan.ty;
+                state.cam.scale = plan.scale;
+                stage.style.transform = 'translate3d(' + plan.tx.toFixed(2) + 'px, ' + plan.ty.toFixed(2) + 'px, 0px) scale(' + plan.scale.toFixed(5) + ')';
+            }
+            renderGeometryFrame(endGeom);
+            return;
+        }
+
+        // Start from live current position (or gently expanded frame on Step 0) — zero jump, zero blink!
+        var startGeom = state.glide.hasBox ? {
+            top: state.glide.top,
+            left: state.glide.left,
+            right: state.glide.right,
+            bottom: state.glide.bottom,
+            radius: state.glide.radius,
+            fx: state.glide.fx,
+            fy: state.glide.fy
+        } : {
+            top: Math.max(4, endGeom.top - 18),
+            left: Math.max(4, endGeom.left - 18),
+            right: Math.min(window.innerWidth - 4, endGeom.right + 18),
+            bottom: Math.min(window.innerHeight - 4, endGeom.bottom + 18),
+            radius: endGeom.radius,
+            fx: endGeom.fx,
+            fy: endGeom.fy + 12
+        };
+
+        state.glide.isTweening = true;
+        var t0 = performance.now();
+
+        function tick(now) {
+            if (!state.active || state.phase !== 'steps') {
+                state.glide.raf = null;
+                state.glide.isTweening = false;
+                return;
+            }
+            var p = Math.min(1, (now - t0) / duration);
+            var e = easeInOutCubic(p);
+
+            if (shouldScroll) {
+                window.scrollTo(0, Math.round(lerp(startScrollY, endScrollY, e)));
+            }
+            if (shouldNavScroll) {
+                navBox.scrollTop = Math.round(lerp(startNavTop, targetNavTop, e));
+            }
+            if (stage) {
+                var cx = lerp(startTx, plan.tx, e);
+                var cy = lerp(startTy, plan.ty, e);
+                var cs = lerp(startScale, plan.scale, e);
+                state.cam.tx = cx;
+                state.cam.ty = cy;
+                state.cam.scale = cs;
+                stage.style.transform = 'translate3d(' + cx.toFixed(2) + 'px, ' + cy.toFixed(2) + 'px, 0px) scale(' + cs.toFixed(5) + ')';
+            }
+
+            renderGeometryFrame({
+                top: lerp(startGeom.top, endGeom.top, e),
+                left: lerp(startGeom.left, endGeom.left, e),
+                right: lerp(startGeom.right, endGeom.right, e),
+                bottom: lerp(startGeom.bottom, endGeom.bottom, e),
+                radius: lerp(startGeom.radius, endGeom.radius, e),
+                fx: lerp(startGeom.fx, endGeom.fx, e),
+                fy: lerp(startGeom.fy, endGeom.fy, e)
+            });
+
+            if (p < 1) {
+                state.glide.raf = requestAnimationFrame(tick);
+            } else {
+                state.glide.raf = null;
+                state.glide.isTweening = false;
+                // Smooth precision micro-settle only if layout drifted > 3px (zero blink, zero abrupt jump!)
+                var finalRect = el.getBoundingClientRect();
+                var settled = computeSpotlightAndGuideTarget(step, finalRect);
+                var drift = Math.max(
+                    Math.abs(settled.top - endGeom.top),
+                    Math.abs(settled.left - endGeom.left),
+                    Math.abs(settled.right - endGeom.right),
+                    Math.abs(settled.bottom - endGeom.bottom)
+                );
+                if (drift > 3) {
+                    var sFrom = {
+                        top: state.glide.top,
+                        left: state.glide.left,
+                        right: state.glide.right,
+                        bottom: state.glide.bottom,
+                        radius: state.glide.radius,
+                        fx: state.glide.fx,
+                        fy: state.glide.fy
+                    };
+                    var settleT0 = performance.now();
+                    var settleDur = 140;
+                    state.glide.isTweening = true;
+                    var settleTick = function (ts) {
+                        if (!state.active || state.phase !== 'steps') {
+                            state.glide.raf = null;
+                            state.glide.isTweening = false;
+                            return;
+                        }
+                        var sp = Math.min(1, (ts - settleT0) / settleDur);
+                        var se = easeInOutCubic(sp);
+                        renderGeometryFrame({
+                            top: lerp(sFrom.top, settled.top, se),
+                            left: lerp(sFrom.left, settled.left, se),
+                            right: lerp(sFrom.right, settled.right, se),
+                            bottom: lerp(sFrom.bottom, settled.bottom, se),
+                            radius: lerp(sFrom.radius, settled.radius, se),
+                            fx: lerp(sFrom.fx, settled.fx, se),
+                            fy: lerp(sFrom.fy, settled.fy, se)
+                        });
+                        if (sp < 1) {
+                            state.glide.raf = requestAnimationFrame(settleTick);
+                        } else {
+                            state.glide.raf = null;
+                            state.glide.isTweening = false;
+                        }
+                    };
+                    state.glide.raf = requestAnimationFrame(settleTick);
+                }
+            }
+        }
+
+        // Paint frame 0 immediately so initial layout is rock-solid before fade-in
+        renderGeometryFrame(startGeom);
+        state.glide.raf = requestAnimationFrame(tick);
+    }
+
+    function showStep(idx, dir) {
         if (idx < 0) idx = 0;
         if (idx >= state.steps.length) {
             showCompletion();
             return;
         }
+
+        var stepDir = dir === -1 ? -1 : 1;
+        state.stepToken = (state.stepToken || 0) + 1;
+        var myToken = state.stepToken;
 
         state.index = idx;
         state.phase = 'steps';
@@ -1009,115 +1333,71 @@
         closeAllDropdowns();
 
         var step = state.steps[idx];
-        var wasBubbleVisible = !!(state.floatEl && state.floatEl.classList.contains('is-visible'));
-        if (wasBubbleVisible && !reducedMotion) {
-            state.floatEl.classList.add('is-switching');
-        }
 
-        // If moving into modal or fixed sidebar/topbar while scrolled, reset camera first so coordinates stay exact
-        var targetStage = getStageElement(step);
-        var switchingStage = !!(state.cam.stageEl && state.cam.stageEl !== targetStage);
-        var preStageDelay = 0;
-        if (switchingStage) {
-            if (!reducedMotion && state.spotlightEl && state.floatEl) {
-                state.spotlightEl.classList.remove('is-visible');
-                state.floatEl.classList.remove('is-visible');
-                preStageDelay = 150;
-            }
-            resetScreenZoom(false);
-        }
-
-        new Promise(function (resolve) {
-            if (preStageDelay > 0) setTimeout(resolve, preStageDelay);
-            else resolve();
-        })
-            .then(function () { return ensureRequestModalState(!!step.inRequestModal); })
-            .then(function () { return ensureSidebarState(!!step.inSidebar); })
+        ensureRequestModalState(!!step.inRequestModal)
             .then(function () {
-                if (!state.active || state.phase !== 'steps') return;
+                if (!state.active || state.phase !== 'steps' || myToken !== state.stepToken) return;
+                return ensureSidebarState(!!step.inSidebar);
+            })
+            .then(function () {
+                if (!state.active || state.phase !== 'steps' || myToken !== state.stepToken) return;
 
                 var el = document.querySelector(step.selector);
                 if (!el || !isElementRenderable(el)) {
-                    if (idx + 1 < state.steps.length) {
-                        showStep(idx + 1);
-                    } else {
+                    var nextIdx = idx + stepDir;
+                    if (nextIdx >= 0 && nextIdx < state.steps.length) {
+                        showStep(nextIdx, stepDir);
+                    } else if (stepDir === 1) {
                         showCompletion();
                     }
                     return;
                 }
 
-                // Ensure fixed sidebar/topbar targets align with scrollY=0 before screen camera zoom
-                var scrolledForFixed = false;
-                if ((step.inSidebar || step.inTopbar) && window.scrollY > 4) {
-                    resetScreenZoom(true);
-                    window.scrollTo({ top: 0, behavior: 'auto' });
-                    scrolledForFixed = true;
+                if (step.isNavPill) {
+                    el.classList.add('qt-nav-spotlight-target');
+                    state.activeTargetEl = el;
+                    state.activeNavClass = true;
                 }
 
-                // For tall Admin sidebars, scroll target link cleanly into view inside .sidebar-nav
+                // Update copy cleanly without hiding or blinking the bubble
+                state.copyEl.textContent = step.text || '';
+                state.prevBtn.hidden = (idx === 0);
+                state.nextBtn.textContent = (idx === state.steps.length - 1) ? 'Finish' : 'Next';
+
+                // Prepare smooth scroll inside tall Admin .sidebar-nav if needed
+                var navBox = null;
+                var startNavTop = 0;
+                var targetNavTop = 0;
+                var navDeltaY = 0;
                 if (step.inSidebar) {
-                    var navBox = el.closest('.sidebar-nav');
+                    navBox = el.closest('.sidebar-nav');
                     if (navBox && navBox.scrollHeight > navBox.clientHeight + 4) {
+                        startNavTop = navBox.scrollTop;
+                        var maxNavScroll = navBox.scrollHeight - navBox.clientHeight;
                         var desiredTop = el.offsetTop - Math.max(24, (navBox.clientHeight - el.offsetHeight) * 0.45);
-                        navBox.scrollTop = Math.max(0, desiredTop);
+                        targetNavTop = Math.max(0, Math.min(maxNavScroll, Math.round(desiredTop)));
+                        navDeltaY = targetNavTop - startNavTop;
                     }
                 }
 
-                var rect = el.getBoundingClientRect();
-                var needsScroll = !scrolledForFixed && !step.inSidebar && !step.inTopbar && (rect.top < 76 || rect.bottom > window.innerHeight - 170);
-                if (needsScroll) {
-                    resetScreenZoom(true);
-                    el.scrollIntoView({
-                        behavior: reducedMotion ? 'auto' : 'smooth',
-                        block: 'center',
-                        inline: 'nearest'
-                    });
-                }
+                clearHideTimers();
+                state.spotlightEl.hidden = false;
+                state.floatEl.hidden = false;
+                setPanesVisible(true);
 
-                setTimeout(function () {
+                // Compute unified camera + scroll + spotlight plan and glide continuously at 60fps
+                var plan = computeCameraPlan(step, el, navDeltaY);
+                var glideDur = state.glide.hasBox ? 520 : 380;
+                runContinuousGlide(step, el, plan, navBox, startNavTop, targetNavTop, glideDur);
+
+                requestAnimationFrame(function () {
                     if (!state.active || state.phase !== 'steps') return;
-
-                    if (step.isNavPill) {
-                        el.classList.add('qt-nav-spotlight-target');
-                        state.activeTargetEl = el;
-                        state.activeNavClass = true;
+                    state.spotlightEl.classList.add('is-visible');
+                    state.floatEl.classList.add('is-visible');
+                    if (state.nextBtn && typeof state.nextBtn.focus === 'function') {
+                        try { state.nextBtn.focus({ preventScroll: true }); } catch (e) { state.nextBtn.focus(); }
                     }
-
-                    state.copyEl.classList.remove('is-anim');
-                    void state.copyEl.offsetWidth;
-                    state.copyEl.textContent = step.text || '';
-                    if (!reducedMotion) state.copyEl.classList.add('is-anim');
-
-                    state.prevBtn.hidden = (idx === 0);
-                    state.nextBtn.textContent = (idx === state.steps.length - 1) ? 'Finish' : 'Next';
-
-                    clearHideTimers();
-                    state.spotlightEl.hidden = false;
-                    state.floatEl.hidden = false;
-
-                    // Zoom the actual screen smoothly onto this section & move spotlight/bubble in lockstep
-                    var predRect = applyScreenZoomToElement(step, el);
-                    positionSpotlightAndGuide(step, predRect);
-                    setPanesVisible(true);
-
-                    requestAnimationFrame(function () {
-                        if (!state.active || state.phase !== 'steps') return;
-                        state.spotlightEl.classList.add('is-visible');
-                        state.floatEl.classList.add('is-visible');
-                        state.floatEl.classList.remove('is-switching');
-                        positionSpotlightAndGuide(step, predRect);
-                        if (state.nextBtn && typeof state.nextBtn.focus === 'function') {
-                            try { state.nextBtn.focus({ preventScroll: true }); } catch (e) { state.nextBtn.focus(); }
-                        }
-                    });
-                    if (!reducedMotion) {
-                        setTimeout(function () {
-                            if (state.active && state.phase === 'steps' && state.index === idx) {
-                                positionSpotlightAndGuide(step, el.getBoundingClientRect());
-                            }
-                        }, 500);
-                    }
-                }, needsScroll && !reducedMotion ? 360 : 35);
+                });
             });
     }
 
@@ -1130,24 +1410,29 @@
             showCompletion();
             return;
         }
+        // Cross-fade veil directly into Step 0 with zero blank gap!
+        state.glide.hasBox = false;
         state.veilEl.classList.remove('is-visible');
-        setTimeout(function () {
-            if (!state.active) return;
-            state.veilEl.hidden = true;
-            showStep(0);
-        }, reducedMotion ? 10 : 280);
+        showStep(0);
+        addHideTimer(function () {
+            if (state.phase === 'steps') {
+                state.veilEl.hidden = true;
+            }
+        }, reducedMotion ? 0 : 300);
     }
 
     function showCompletion() {
+        state.stepToken = (state.stepToken || 0) + 1;
+        cancelGlide();
         clearTargetHighlight();
         clearHideTimers();
         resetScreenZoom(false);
         state.phase = 'complete';
+        state.glide.hasBox = false;
 
         setPanesVisible(false);
         state.spotlightEl.classList.remove('is-visible');
         state.floatEl.classList.remove('is-visible');
-        state.floatEl.classList.remove('is-switching');
 
         addHideTimer(function () {
             if (state.active && state.phase === 'steps') return;
@@ -1176,12 +1461,12 @@
 
     function nextStep() {
         if (state.phase !== 'steps') return;
-        showStep(state.index + 1);
+        showStep(state.index + 1, 1);
     }
 
     function prevStep() {
         if (state.phase !== 'steps' || state.index <= 0) return;
-        showStep(state.index - 1);
+        showStep(state.index - 1, -1);
     }
 
     function startTour(options) {
@@ -1193,8 +1478,11 @@
             return;
         }
 
+        cancelGlide();
+        cancelCamReset();
         clearSeqTimers();
         clearHideTimers();
+        state.glide.hasBox = false;
 
         if (typeof window.closeAppSidebarDrawer === 'function' && !isSidebarHiddenOffCanvas()) {
             window.closeAppSidebarDrawer(false);
@@ -1207,7 +1495,7 @@
         setPanesVisible(false, true);
         state.spotlightEl.classList.remove('is-visible');
         state.spotlightEl.hidden = true;
-        state.floatEl.classList.remove('is-visible', 'is-switching');
+        state.floatEl.classList.remove('is-visible');
         state.floatEl.hidden = true;
 
         renderVeilChat('intro');
@@ -1223,12 +1511,15 @@
     }
 
     function endTour(outcome) {
+        state.stepToken = (state.stepToken || 0) + 1;
+        cancelGlide();
         clearSeqTimers();
         clearHideTimers();
         clearTargetHighlight();
         resetScreenZoom(false);
         state.active = false;
         state.phase = 'idle';
+        state.glide.hasBox = false;
 
         if (state.veilEl) {
             state.veilEl.classList.remove('is-visible');
@@ -1238,7 +1529,7 @@
             state.spotlightEl.classList.remove('is-visible');
         }
         if (state.floatEl) {
-            state.floatEl.classList.remove('is-visible', 'is-switching');
+            state.floatEl.classList.remove('is-visible');
         }
 
         addHideTimer(function () {
@@ -1267,10 +1558,11 @@
     }
 
     function scheduleReposition() {
-        if (!state.active || state.phase !== 'steps') return;
+        if (!state.active || state.phase !== 'steps' || state.glide.isTweening) return;
         if (state.rafId) return;
         state.rafId = requestAnimationFrame(function () {
             state.rafId = null;
+            if (state.glide.isTweening) return;
             var step = state.steps[state.index];
             if (!step) return;
             var el = document.querySelector(step.selector);
@@ -1282,6 +1574,7 @@
 
     function onViewportResize() {
         if (!state.active || state.phase !== 'steps') return;
+        cancelGlide();
         var step = state.steps[state.index];
         if (!step) return;
         var el = document.querySelector(step.selector);

@@ -341,7 +341,7 @@ button.account-menu-item {
 }
 
 /* ---- B. 4-Pane Blurred Contrast Backdrop + Focus Zoom Spotlight ---- */
-/* ---- Smooth Screen Camera Zoom (Pans & Zooms Viewport to Active Section) ---- */
+/* ---- Smooth Screen Camera Zoom (Driven in 60fps Lockstep via rAF) ---- */
 body.qt-zoom-lock {
     overflow-x: clip !important;
 }
@@ -349,7 +349,7 @@ body.qt-zoom-lock {
 .qt-screen-zoom-stage {
     transform-origin: 0 0 !important;
     will-change: transform;
-    transition: transform 480ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+    transition: none !important;
 }
 
 /* Keep fixed sidebar pinned to viewport height while #appShell is zoomed */
@@ -366,12 +366,8 @@ body.qt-zoom-lock {
     -webkit-backdrop-filter: blur(6px) contrast(0.94) brightness(0.80);
     pointer-events: none;
     opacity: 0;
-    transition:
-        opacity var(--qt-dur-veil, 300ms) ease,
-        top var(--qt-dur-cam, 480ms) var(--qt-ease, cubic-bezier(0.22, 1, 0.36, 1)),
-        left var(--qt-dur-cam, 480ms) var(--qt-ease, cubic-bezier(0.22, 1, 0.36, 1)),
-        width var(--qt-dur-cam, 480ms) var(--qt-ease, cubic-bezier(0.22, 1, 0.36, 1)),
-        height var(--qt-dur-cam, 480ms) var(--qt-ease, cubic-bezier(0.22, 1, 0.36, 1));
+    will-change: opacity;
+    transition: opacity var(--qt-dur-veil, 300ms) ease;
 }
 
 .qt-blur-pane.is-visible {
@@ -385,30 +381,24 @@ body.qt-zoom-lock {
     -webkit-backdrop-filter: blur(7px) contrast(1.04) brightness(0.70);
 }
 
-/* Clean Civic Outline Ring (zero glowing halo or pulsing radar dot) */
+/* Clean Civic Outline Ring (Continuous GPU rAF glide — zero CSS layout stutter/blink) */
 .qt-spotlight {
     position: fixed;
+    top: 0;
+    left: 0;
     z-index: 1400;
     pointer-events: none;
     border-radius: 14px;
     border: 2.5px solid #1B2420;
     background: transparent;
     box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.65);
-    transform: scale(0.985);
-    transition:
-        top var(--qt-dur-cam, 480ms) var(--qt-ease, cubic-bezier(0.22, 1, 0.36, 1)),
-        left var(--qt-dur-cam, 480ms) var(--qt-ease, cubic-bezier(0.22, 1, 0.36, 1)),
-        width var(--qt-dur-cam, 480ms) var(--qt-ease, cubic-bezier(0.22, 1, 0.36, 1)),
-        height var(--qt-dur-cam, 480ms) var(--qt-ease, cubic-bezier(0.22, 1, 0.36, 1)),
-        border-radius 320ms var(--qt-ease, cubic-bezier(0.22, 1, 0.36, 1)),
-        transform 320ms var(--qt-ease, cubic-bezier(0.22, 1, 0.36, 1)),
-        opacity 280ms ease;
+    will-change: transform, width, height, opacity;
+    transition: opacity 240ms ease;
     opacity: 0;
 }
 
 .qt-spotlight.is-visible {
     opacity: 1;
-    transform: scale(1);
 }
 
 [data-theme="dark"] .qt-spotlight {
@@ -453,9 +443,7 @@ body.qt-zoom-lock {
     align-items: flex-start;
     gap: 7px;
     will-change: transform, opacity;
-    transition:
-        transform var(--qt-dur-bubble, 440ms) var(--qt-ease, cubic-bezier(0.22, 1, 0.36, 1)),
-        opacity 280ms ease;
+    transition: opacity 240ms ease;
     opacity: 0;
 }
 
@@ -475,14 +463,11 @@ body.qt-zoom-lock {
     box-shadow:
         0 10px 26px rgba(10, 28, 18, 0.28),
         0 2px 6px rgba(10, 28, 18, 0.14);
-    transition:
-        opacity 220ms ease,
-        transform 280ms var(--qt-ease, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
+/* Kept subtle and blink-free during continuous rAF glide */
 .qt-guide-float.is-switching .qt-guide-bubble {
-    opacity: 0.72;
-    transform: translateY(4px) scale(0.985);
+    opacity: 0.98;
 }
 
 [data-theme="dark"] .qt-guide-bubble {
@@ -501,30 +486,33 @@ body.qt-zoom-lock {
     transform: rotate(45deg);
     pointer-events: none;
     border-radius: 1.5px;
-    transition:
-        top 260ms var(--qt-ease, cubic-bezier(0.22, 1, 0.36, 1)),
-        bottom 260ms var(--qt-ease, cubic-bezier(0.22, 1, 0.36, 1)),
-        left 260ms var(--qt-ease, cubic-bezier(0.22, 1, 0.36, 1)),
-        right 260ms var(--qt-ease, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 .qt-guide-float[data-place="bottom-right"] .qt-bubble-pointer {
     top: -4px;
+    bottom: auto;
     left: 18px;
+    right: auto;
 }
 
 .qt-guide-float[data-place="bottom-left"] .qt-bubble-pointer {
     top: -4px;
+    bottom: auto;
+    left: auto;
     right: 18px;
 }
 
 .qt-guide-float[data-place="top-right"] .qt-bubble-pointer {
+    top: auto;
     bottom: -4px;
     left: 18px;
+    right: auto;
 }
 
 .qt-guide-float[data-place="top-left"] .qt-bubble-pointer {
+    top: auto;
     bottom: -4px;
+    left: auto;
     right: 18px;
 }
 
@@ -690,8 +678,8 @@ body.qt-zoom-lock {
 
 @keyframes qtMsgReveal {
     from {
-        opacity: 0;
-        transform: translateY(5px);
+        opacity: 0.88;
+        transform: translateY(2px);
     }
     to {
         opacity: 1;
