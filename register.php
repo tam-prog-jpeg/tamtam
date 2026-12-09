@@ -92,21 +92,31 @@ $styleVer = @filemtime(__DIR__ . '/assets/css/style.css') ?: time();
 $themeVer = @filemtime(__DIR__ . '/assets/css/theme.css') ?: time();
 $authVer  = @filemtime(__DIR__ . '/assets/css/auth.css') ?: time();
 $darkVer  = @filemtime(__DIR__ . '/assets/css/dark_theme.css') ?: time();
+$pwaVer   = @filemtime(__DIR__ . '/assets/css/pwa.css') ?: time();
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#105430">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="ZPPSU-IPO">
     <meta name="description" content="Register an official ZPPSU Intellectual Property Office applicant account via email OTP verification to submit and track IP applications.">
     <title>Register — ZPPSU Intellectual Property Office</title>
+    <link rel="manifest" href="<?= BASE_URL ?>manifest.webmanifest">
     <link rel="icon" type="image/png" href="<?= BASE_URL ?>assets/images/zppsu_ipo_logo.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="<?= BASE_URL ?>assets/images/icons/apple-touch-icon-180.png">
 
     <script>
         (function () {
             var theme = localStorage.getItem('theme');
             if (theme === 'dark' || (!theme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
                 document.documentElement.setAttribute('data-theme', 'dark');
+                var tc = document.querySelector('meta[name="theme-color"]');
+                if (tc) tc.setAttribute('content', '#0D1117');
             }
         })();
     </script>
@@ -119,6 +129,7 @@ $darkVer  = @filemtime(__DIR__ . '/assets/css/dark_theme.css') ?: time();
     <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/theme.css?v=<?= $themeVer ?>">
     <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/auth.css?v=<?= $authVer ?>">
     <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/dark_theme.css?v=<?= $darkVer ?>">
+    <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/pwa.css?v=<?= $pwaVer ?>">
     <script src="https://unpkg.com/lucide@latest" defer></script>
 </head>
 <body class="auth-body auth-reg-gov">
@@ -1365,5 +1376,14 @@ $darkVer  = @filemtime(__DIR__ . '/assets/css/dark_theme.css') ?: time();
         goToStep(currentStep, false);
     });
     </script>
+    <script>
+        window.ZPPSU_PWA = <?= json_encode([
+            'baseUrl'         => BASE_URL,
+            'swUrl'           => BASE_URL . 'sw.js',
+            'iconUrl'         => BASE_URL . 'assets/images/icons/icon-192.png',
+            'isAuthenticated' => false,
+        ], JSON_UNESCAPED_SLASHES) ?>;
+    </script>
+    <script src="<?= BASE_URL ?>assets/js/pwa.js?v=<?= @filemtime(__DIR__ . '/assets/js/pwa.js') ?: time() ?>" defer></script>
 </body>
 </html>

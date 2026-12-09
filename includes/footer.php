@@ -58,6 +58,15 @@ if (is_logged_in() && isset($conn)) {
 <?php if (is_logged_in()): ?>
 <script src="<?= BASE_URL ?>assets/js/quick_tour.js?v=<?= @filemtime(__DIR__ . '/../assets/js/quick_tour.js') ?: time() ?>"></script>
 <?php endif; ?>
+<script>
+    window.ZPPSU_PWA = <?= json_encode([
+        'baseUrl'         => BASE_URL,
+        'swUrl'           => BASE_URL . 'sw.js',
+        'iconUrl'         => BASE_URL . 'assets/images/icons/icon-192.png',
+        'isAuthenticated' => is_logged_in(),
+    ], JSON_UNESCAPED_SLASHES) ?>;
+</script>
+<script src="<?= BASE_URL ?>assets/js/pwa.js?v=<?= @filemtime(__DIR__ . '/../assets/js/pwa.js') ?: time() ?>" defer></script>
 <?php if (!empty($extraScripts)): foreach ($extraScripts as $script): ?>
 <script src="<?= BASE_URL . $script ?>?v=<?= @filemtime(__DIR__ . '/../' . $script) ?: time() ?>"></script>
 <?php endforeach; endif; ?>

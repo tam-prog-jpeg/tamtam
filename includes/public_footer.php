@@ -107,6 +107,12 @@ $pubJsVer = @filemtime(__DIR__ . '/../assets/js/public.js') ?: time();
                 <li><a href="<?= $footHome ?>#faq">Guidelines &amp; FAQs</a></li>
                 <li><a href="<?= $footHome ?>#contact">Contact Office</a></li>
                 <li><a href="<?= BASE_URL ?>about.php#policies">Submission &amp; Privacy Notice</a></li>
+                <li data-pwa-install-wrap hidden style="margin-top:8px;">
+                    <button type="button" class="pwa-inline-install-btn" data-pwa-install>
+                        <i data-lucide="download" aria-hidden="true" style="width:15px;height:15px;"></i>
+                        <span>Install Portal App</span>
+                    </button>
+                </li>
             </ul>
         </div>
     </div>
@@ -119,6 +125,15 @@ $pubJsVer = @filemtime(__DIR__ . '/../assets/js/public.js') ?: time();
     </div>
 </footer>
 
+<script>
+    window.ZPPSU_PWA = <?= json_encode([
+        'baseUrl'         => BASE_URL,
+        'swUrl'           => BASE_URL . 'sw.js',
+        'iconUrl'         => BASE_URL . 'assets/images/icons/icon-192.png',
+        'isAuthenticated' => is_logged_in(),
+    ], JSON_UNESCAPED_SLASHES) ?>;
+</script>
 <script src="<?= BASE_URL ?>assets/js/public.js?v=<?= $pubJsVer ?>" defer></script>
+<script src="<?= BASE_URL ?>assets/js/pwa.js?v=<?= @filemtime(__DIR__ . '/../assets/js/pwa.js') ?: time() ?>" defer></script>
 </body>
 </html>

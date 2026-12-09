@@ -50,6 +50,7 @@
         },
         camCleanupTimer: null,
         seqTimers: [],
+        hideTimers: [],
         rafId: null,
         root: null,
         veilEl: null,
@@ -81,6 +82,18 @@
         while (state.seqTimers.length) {
             clearTimeout(state.seqTimers.pop());
         }
+    }
+
+    function clearHideTimers() {
+        while (state.hideTimers.length) {
+            clearTimeout(state.hideTimers.pop());
+        }
+    }
+
+    function addHideTimer(fn, ms) {
+        var id = setTimeout(fn, ms);
+        state.hideTimers.push(id);
+        return id;
     }
 
     function addSeqTimer(fn, ms) {
@@ -497,19 +510,37 @@
         return root;
     }
 
-    function setPanesVisible(show) {
+    function setPanesVisible(show, immediate) {
         if (!state.panes) return;
         ['top', 'right', 'bottom', 'left'].forEach(function (k) {
             var p = state.panes[k];
             if (!p) return;
             if (show) {
                 p.hidden = false;
-                p.classList.add('is-visible');
             } else {
                 p.classList.remove('is-visible');
-                p.hidden = true;
+                if (immediate || reducedMotion) {
+                    p.hidden = true;
+                }
             }
         });
+        if (show) {
+            requestAnimationFrame(function () {
+                if (!state.active || state.phase !== 'steps') return;
+                ['top', 'right', 'bottom', 'left'].forEach(function (k) {
+                    var p = state.panes[k];
+                    if (p && !p.hidden) p.classList.add('is-visible');
+                });
+            });
+        } else if (!immediate && !reducedMotion) {
+            addHideTimer(function () {
+                if (state.active && state.phase === 'steps') return;
+                ['top', 'right', 'bottom', 'left'].forEach(function (k) {
+                    var p = state.panes[k];
+                    if (p) p.hidden = true;
+                });
+            }, 310);
+        }
     }
 
     function clearTargetHighlight() {
@@ -563,7 +594,7 @@
             }
             document.body.classList.remove('qt-zoom-lock');
             state.camCleanupTimer = null;
-        }, 440);
+        }, 500);
     }
 
     function applyScreenZoomToElement(step, el) {
@@ -848,9 +879,9 @@
         state.spotlightEl.style.borderRadius = (step.radius || 14) + 'px';
 
         var bRect = state.floatEl.getBoundingClientRect();
-        var bw = bRect.width || Math.min(352, vw - 24);
-        var bh = bRect.height || 164;
-        var margin = 14;
+        var bw = bRect.width || Math.min(322, vw - 24);
+        var bh = bRect.height || 148;
+        var margin = vh < 520 ? 8 : 14;
 
         var placeV = 'bottom';
         var placeH = 'right';
@@ -896,15 +927,29 @@
         clearTargetHighlight();
 
         var step = state.steps[idx];
+        var wasBubbleVisible = !!(state.floatEl && state.floatEl.classList.contains('is-visible'));
+        if (wasBubbleVisible && !reducedMotion) {
+            state.floatEl.classList.add('is-switching');
+        }
 
         // If moving into modal or fixed sidebar/topbar while scrolled, reset camera first so coordinates stay exact
         var targetStage = getStageElement(step);
         var switchingStage = !!(state.cam.stageEl && state.cam.stageEl !== targetStage);
+        var preStageDelay = 0;
         if (switchingStage) {
-            resetScreenZoom(true);
+            if (!reducedMotion && state.spotlightEl && state.floatEl) {
+                state.spotlightEl.classList.remove('is-visible');
+                state.floatEl.classList.remove('is-visible');
+                preStageDelay = 150;
+            }
+            resetScreenZoom(false);
         }
 
-        ensureRequestModalState(!!step.inRequestModal)
+        new Promise(function (resolve) {
+            if (preStageDelay > 0) setTimeout(resolve, preStageDelay);
+            else resolve();
+        })
+            .then(function () { return ensureRequestModalState(!!step.inRequestModal); })
             .then(function () { return ensureSidebarState(!!step.inSidebar); })
             .then(function () {
                 if (!state.active || state.phase !== 'steps') return;
@@ -955,17 +1000,20 @@
                     state.prevBtn.hidden = (idx === 0);
                     state.nextBtn.textContent = (idx === state.steps.length - 1) ? 'Finish' : 'Next';
 
-                    setPanesVisible(true);
+                    clearHideTimers();
                     state.spotlightEl.hidden = false;
                     state.floatEl.hidden = false;
 
                     // Zoom the actual screen smoothly onto this section & move spotlight/bubble in lockstep
                     var predRect = applyScreenZoomToElement(step, el);
                     positionSpotlightAndGuide(step, predRect);
+                    setPanesVisible(true);
 
                     requestAnimationFrame(function () {
+                        if (!state.active || state.phase !== 'steps') return;
                         state.spotlightEl.classList.add('is-visible');
                         state.floatEl.classList.add('is-visible');
+                        state.floatEl.classList.remove('is-switching');
                         positionSpotlightAndGuide(step, predRect);
                         if (state.nextBtn && typeof state.nextBtn.focus === 'function') {
                             try { state.nextBtn.focus({ preventScroll: true }); } catch (e) { state.nextBtn.focus(); }
@@ -976,14 +1024,15 @@
                             if (state.active && state.phase === 'steps' && state.index === idx) {
                                 positionSpotlightAndGuide(step, el.getBoundingClientRect());
                             }
-                        }, 440);
+                        }, 500);
                     }
-                }, needsScroll && !reducedMotion ? 340 : 30);
+                }, needsScroll && !reducedMotion ? 360 : 35);
             });
     }
 
     function beginSteps() {
         clearSeqTimers();
+        clearHideTimers();
         state.steps = getRoleSteps();
         if (!state.steps.length) {
             showCompletion();
@@ -991,30 +1040,44 @@
         }
         state.veilEl.classList.remove('is-visible');
         setTimeout(function () {
+            if (!state.active) return;
             state.veilEl.hidden = true;
             showStep(0);
-        }, reducedMotion ? 10 : 180);
+        }, reducedMotion ? 10 : 280);
     }
 
     function showCompletion() {
         clearTargetHighlight();
+        clearHideTimers();
         resetScreenZoom(false);
         state.phase = 'complete';
 
         setPanesVisible(false);
         state.spotlightEl.classList.remove('is-visible');
         state.floatEl.classList.remove('is-visible');
-        state.spotlightEl.hidden = true;
-        state.floatEl.hidden = true;
+        state.floatEl.classList.remove('is-switching');
 
-        ensureRequestModalState(false)
+        addHideTimer(function () {
+            if (state.active && state.phase === 'steps') return;
+            state.spotlightEl.hidden = true;
+            state.floatEl.hidden = true;
+        }, reducedMotion ? 0 : 280);
+
+        new Promise(function (resolve) {
+            setTimeout(resolve, reducedMotion ? 10 : 260);
+        })
+            .then(function () { return ensureRequestModalState(false); })
             .then(function () { return ensureSidebarState(false); })
             .then(function () {
-                if (!state.active) return;
+                if (!state.active || state.phase !== 'complete') return;
                 renderVeilChat('complete');
                 state.veilEl.hidden = false;
                 requestAnimationFrame(function () {
-                    state.veilEl.classList.add('is-visible');
+                    requestAnimationFrame(function () {
+                        if (state.active && state.phase === 'complete') {
+                            state.veilEl.classList.add('is-visible');
+                        }
+                    });
                 });
             });
     }
@@ -1037,6 +1100,9 @@
             return;
         }
 
+        clearSeqTimers();
+        clearHideTimers();
+
         var userMenu = document.getElementById('userMenuDropdown');
         if (userMenu) userMenu.classList.remove('open');
         var notifMenu = document.getElementById('notifDropdown');
@@ -1049,19 +1115,27 @@
         state.active = true;
         state.phase = 'intro';
         state.root.hidden = false;
-        setPanesVisible(false);
+        setPanesVisible(false, true);
+        state.spotlightEl.classList.remove('is-visible');
         state.spotlightEl.hidden = true;
+        state.floatEl.classList.remove('is-visible', 'is-switching');
         state.floatEl.hidden = true;
 
         renderVeilChat('intro');
+        state.veilEl.classList.remove('is-visible');
         state.veilEl.hidden = false;
         requestAnimationFrame(function () {
-            state.veilEl.classList.add('is-visible');
+            requestAnimationFrame(function () {
+                if (state.active && state.phase === 'intro') {
+                    state.veilEl.classList.add('is-visible');
+                }
+            });
         });
     }
 
     function endTour(outcome) {
         clearSeqTimers();
+        clearHideTimers();
         clearTargetHighlight();
         resetScreenZoom(false);
         state.active = false;
@@ -1069,18 +1143,22 @@
 
         if (state.veilEl) {
             state.veilEl.classList.remove('is-visible');
-            state.veilEl.hidden = true;
         }
         setPanesVisible(false);
         if (state.spotlightEl) {
             state.spotlightEl.classList.remove('is-visible');
-            state.spotlightEl.hidden = true;
         }
         if (state.floatEl) {
-            state.floatEl.classList.remove('is-visible');
-            state.floatEl.hidden = true;
+            state.floatEl.classList.remove('is-visible', 'is-switching');
         }
-        if (state.root) state.root.hidden = true;
+
+        addHideTimer(function () {
+            if (state.active) return;
+            if (state.veilEl) state.veilEl.hidden = true;
+            if (state.spotlightEl) state.spotlightEl.hidden = true;
+            if (state.floatEl) state.floatEl.hidden = true;
+            if (state.root) state.root.hidden = true;
+        }, reducedMotion ? 0 : 300);
 
         ensureRequestModalState(false).then(function () {
             ensureSidebarState(false);
@@ -1143,6 +1221,9 @@
     }, true);
 
     window.addEventListener('resize', onViewportResize, { passive: true });
+    window.addEventListener('orientationchange', function () {
+        setTimeout(onViewportResize, 180);
+    }, { passive: true });
     window.addEventListener('scroll', scheduleReposition, { passive: true, capture: true });
 
     window.ZPPSUQuickTour = {

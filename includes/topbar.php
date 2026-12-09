@@ -221,6 +221,14 @@ if (isset($_SESSION['user_id']) && isset($conn)) {
                         </span>
                         <span class="chevron" aria-hidden="true"><i data-lucide="chevron-right" aria-hidden="true" style="width:14px;height:14px;"></i></span>
                     </button>
+
+                    <button type="button" class="account-menu-item" id="topbarPwaInstallBtn" data-pwa-install role="menuitem" hidden>
+                        <span class="left">
+                            <i data-lucide="download" aria-hidden="true" style="width:16px;height:16px;color:var(--color-text-muted);"></i>
+                            Install App
+                        </span>
+                        <span class="chevron" aria-hidden="true"><i data-lucide="chevron-right" aria-hidden="true" style="width:14px;height:14px;"></i></span>
+                    </button>
                 </div>
 
                 <div class="account-menu-divider" role="separator"></div>

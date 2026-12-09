@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#105430">
+    <title>Offline — ZPPSU Intellectual Property Office</title>
+    <link rel="icon" type="image/png" href="./assets/images/icons/icon-192.png">
+    <script>
+        (function () {
+            try {
+                var t = localStorage.getItem('theme');
+                if (t === 'dark' || (!t && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+                    document.documentElement.setAttribute('data-theme', 'dark');
+                    var m = document.querySelector('meta[name="theme-color"]');
+                    if (m) m.setAttribute('content', '#0D1117');
+                }
+            } catch (e) {}
+        })();
+    </script>
+    <style>
+        :root {
+            --bg: #F7F7F5;
+            --surface: #FFFFFF;
+            --border: #D9DFDA;
+            --ink: #1B2420;
+            --muted: #4B5550;
+            --primary: #105430;
+            --primary-hover: #0C4326;
+            --badge-bg: #F2F6F3;
+            --badge-border: #C9DDD0;
+            --badge-ink: #0E4A2A;
+            --btn-sec-bg: #FFFFFF;
+            --btn-sec-hover: #F0F3F1;
+        }
+        [data-theme="dark"] {
+            --bg: #0D1117;
+            --surface: #161B22;
+            --border: #30363D;
+            --ink: #E6EDF3;
+            --muted: #8B949E;
+            --primary: #238636;
+            --primary-hover: #2EA043;
+            --badge-bg: rgba(56, 139, 253, 0.12);
+            --badge-border: #30363D;
+            --badge-ink: #79C0FF;
+            --btn-sec-bg: #21262D;
+            --btn-sec-hover: #30363D;
+        }
+        * { box-sizing: border-box; }
+        html, body {
+            margin: 0;
+            min-height: 100%;
+            background: var(--bg);
+            color: var(--ink);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100dvh;
+            padding: max(24px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+        }
+        .off-card {
+            width: 100%;
+            max-width: 460px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 32px 28px 26px;
+            text-align: center;
+            box-shadow: 0 10px 30px rgba(15, 24, 19, 0.08);
+        }
+        .off-seal {
+            width: 68px;
+            height: 68px;
+            margin: 0 auto 14px;
+            border-radius: 50%;
+            object-fit: contain;
+            display: block;
+        }
+        .off-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 4px 11px;
+            border-radius: 999px;
+            background: var(--badge-bg);
+            border: 1px solid var(--badge-border);
+            color: var(--badge-ink);
+            font-size: 12px;
+            font-weight: 600;
+            letter-spacing: 0.02em;
+            margin-bottom: 14px;
+        }
+        .off-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: #D97706;
+        }
+        .off-pill.is-online .off-dot {
+            background: #16A34A;
+        }
+        h1 {
+            margin: 0 0 10px;
+            font-family: Georgia, "Times New Roman", serif;
+            font-size: 22px;
+            line-height: 1.28;
+            color: var(--ink);
+        }
+        p {
+            margin: 0 0 22px;
+            font-size: 14.5px;
+            line-height: 1.58;
+            color: var(--muted);
+        }
+        .off-actions {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+        }
+        .off-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 44px;
+            padding: 0 20px;
+            border-radius: 10px;
+            font-family: inherit;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            touch-action: manipulation;
+            text-decoration: none;
+            transition: background-color 140ms ease, border-color 140ms ease;
+        }
+        .off-btn-primary {
+            background: var(--primary);
+            color: #FFFFFF;
+            border: 1px solid var(--primary-hover);
+        }
+        .off-btn-primary:hover { background: var(--primary-hover); }
+        .off-btn-secondary {
+            background: var(--btn-sec-bg);
+            color: var(--ink);
+            border: 1px solid var(--border);
+        }
+        .off-btn-secondary:hover { background: var(--btn-sec-hover); }
+        .off-btn:focus-visible {
+            outline: 2px solid var(--primary);
+            outline-offset: 2px;
+        }
+        .off-foot {
+            margin-top: 20px;
+            padding-top: 14px;
+            border-top: 1px solid var(--border);
+            font-size: 12px;
+            color: var(--muted);
+            line-height: 1.45;
+        }
+        @media (max-width: 480px) {
+            .off-card { padding: 26px 20px 22px; }
+            .off-actions { flex-direction: column; align-items: stretch; }
+        }
+        @media (forced-colors: active) {
+            .off-card, .off-btn, .off-pill { border: 1px solid ButtonText; }
+        }
+    </style>
+</head>
+<body>
+    <main class="off-card" role="main">
+        <img
+            src="./assets/images/icons/icon-192.png"
+            alt="ZPPSU Intellectual Property Office Seal"
+            width="68"
+            height="68"
+            class="off-seal"
+        >
+        <div class="off-pill" id="offStatusPill" role="status" aria-live="polite">
+            <span class="off-dot" aria-hidden="true"></span>
+            <span id="offStatusText">No internet connection</span>
+        </div>
+        <h1>You are currently offline</h1>
+        <p>
+            The ZPPSU Intellectual Property Office portal needs an active internet connection to load live
+            registry records, authenticate accounts, or submit IP filings. Reconnect and try again.
+        </p>
+        <div class="off-actions">
+            <button type="button" class="off-btn off-btn-primary" id="retryBtn">Try Again</button>
+            <button type="button" class="off-btn off-btn-secondary" id="backBtn">Go Back</button>
+        </div>
+        <div class="off-foot">
+            Zamboanga Peninsula Polytechnic State University &middot; Intellectual Property Office (ZPPSU-IPO)
+        </div>
+    </main>
+    <script>
+        (function () {
+            var retryBtn = document.getElementById('retryBtn');
+            var backBtn = document.getElementById('backBtn');
+            var pill = document.getElementById('offStatusPill');
+            var text = document.getElementById('offStatusText');
+
+            if (retryBtn) {
+                retryBtn.addEventListener('click', function () {
+                    window.location.reload();
+                });
+            }
+            if (backBtn) {
+                backBtn.addEventListener('click', function () {
+                    if (window.history.length > 1) {
+                        window.history.back();
+                    } else {
+                        window.location.href = './index.php';
+                    }
+                });
+            }
+
+            window.addEventListener('online', function () {
+                if (pill) pill.classList.add('is-online');
+                if (text) text.textContent = 'Connection restored — reloading…';
+                setTimeout(function () {
+                    window.location.reload();
+                }, 600);
+            });
+        })();
+    </script>
+</body>
+</html>

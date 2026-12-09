@@ -1,10 +1,11 @@
 /* =====================================================================
-   ZPPSU-IPO v7.4 — Government-Grade Borderless Floating Quick Tour
+   ZPPSU-IPO v8.0 — Government-Grade Borderless Floating Quick Tour
    =====================================================================
    Restrained civic design (GOVPH / USWDS / ZPPSU palette — zero AI slop,
    zero modal box, zero glowing halos, zero uppercase neon pills):
      - Frosted high-contrast blurred veil & 4-pane blurred spotlight
-     - Smooth focus zoom onto each highlighted UI part
+     - Synchronized smooth screen camera zoom, blur panes, spotlight ring,
+       and floating speech bubble transitions (480ms cubic-bezier)
      - Sequential pop-up intro bubbles hosted by Edgar Coronel in
        dignified civic ink (#1B2420) & official ZPPSU forest green
      - Compact pure floating text bubble during tour steps (no modal
@@ -23,6 +24,11 @@ button.account-menu-item {
 
 /* ---- Quick Tour Root Layer ----------------------------------------- */
 .qt-root {
+    --qt-ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --qt-ease-pop: cubic-bezier(0.22, 1.18, 0.36, 1);
+    --qt-dur-cam: 480ms;
+    --qt-dur-veil: 300ms;
+    --qt-dur-bubble: 440ms;
     position: fixed;
     inset: 0;
     z-index: 1380;
@@ -42,17 +48,18 @@ button.account-menu-item {
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 24px 18px;
+    padding: max(20px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
     background: rgba(246, 247, 245, 0.84);
     backdrop-filter: blur(7px) contrast(0.96);
     -webkit-backdrop-filter: blur(7px) contrast(0.96);
-    pointer-events: auto;
+    pointer-events: none;
     opacity: 0;
-    transition: opacity 220ms ease;
+    transition: opacity var(--qt-dur-veil) ease, backdrop-filter var(--qt-dur-veil) ease;
 }
 
 .qt-veil.is-visible {
     opacity: 1;
+    pointer-events: auto;
 }
 
 [data-theme="dark"] .qt-veil {
@@ -69,6 +76,14 @@ button.account-menu-item {
     flex-direction: column;
     align-items: flex-start;
     gap: 7px;
+    opacity: 0;
+    transform: translateY(12px) scale(0.985);
+    transition: opacity 280ms ease, transform 360ms var(--qt-ease);
+}
+
+.qt-veil.is-visible .qt-chat-stage {
+    opacity: 1;
+    transform: translateY(0) scale(1);
 }
 
 /* Dignified Government Typography for Speaker Name & Office */
@@ -334,7 +349,7 @@ body.qt-zoom-lock {
 .qt-screen-zoom-stage {
     transform-origin: 0 0 !important;
     will-change: transform;
-    transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+    transition: transform 480ms cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
 
 .qt-blur-pane {
@@ -343,18 +358,19 @@ body.qt-zoom-lock {
     background: rgba(16, 22, 19, 0.36);
     backdrop-filter: blur(6px) contrast(0.94) brightness(0.80);
     -webkit-backdrop-filter: blur(6px) contrast(0.94) brightness(0.80);
-    pointer-events: auto;
+    pointer-events: none;
     opacity: 0;
     transition:
-        opacity 220ms ease,
-        top 420ms cubic-bezier(0.22, 1, 0.36, 1),
-        left 420ms cubic-bezier(0.22, 1, 0.36, 1),
-        width 420ms cubic-bezier(0.22, 1, 0.36, 1),
-        height 420ms cubic-bezier(0.22, 1, 0.36, 1);
+        opacity var(--qt-dur-veil, 300ms) ease,
+        top var(--qt-dur-cam, 480ms) var(--qt-ease, cubic-bezier(0.22, 1, 0.36, 1)),
+        left var(--qt-dur-cam, 480ms) var(--qt-ease, cubic-bezier(0.22, 1, 0.36, 1)),
+        width var(--qt-dur-cam, 480ms) var(--qt-ease, cubic-bezier(0.22, 1, 0.36, 1)),
+        height var(--qt-dur-cam, 480ms) var(--qt-ease, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 .qt-blur-pane.is-visible {
     opacity: 1;
+    pointer-events: auto;
 }
 
 [data-theme="dark"] .qt-blur-pane {
@@ -372,18 +388,21 @@ body.qt-zoom-lock {
     border: 2.5px solid #1B2420;
     background: transparent;
     box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.65);
+    transform: scale(0.985);
     transition:
-        top 420ms cubic-bezier(0.22, 1, 0.36, 1),
-        left 420ms cubic-bezier(0.22, 1, 0.36, 1),
-        width 420ms cubic-bezier(0.22, 1, 0.36, 1),
-        height 420ms cubic-bezier(0.22, 1, 0.36, 1),
-        border-radius 220ms ease,
-        opacity 200ms ease;
+        top var(--qt-dur-cam, 480ms) var(--qt-ease, cubic-bezier(0.22, 1, 0.36, 1)),
+        left var(--qt-dur-cam, 480ms) var(--qt-ease, cubic-bezier(0.22, 1, 0.36, 1)),
+        width var(--qt-dur-cam, 480ms) var(--qt-ease, cubic-bezier(0.22, 1, 0.36, 1)),
+        height var(--qt-dur-cam, 480ms) var(--qt-ease, cubic-bezier(0.22, 1, 0.36, 1)),
+        border-radius 320ms var(--qt-ease, cubic-bezier(0.22, 1, 0.36, 1)),
+        transform 320ms var(--qt-ease, cubic-bezier(0.22, 1, 0.36, 1)),
+        opacity 280ms ease;
     opacity: 0;
 }
 
 .qt-spotlight.is-visible {
     opacity: 1;
+    transform: scale(1);
 }
 
 [data-theme="dark"] .qt-spotlight {
@@ -397,6 +416,7 @@ body.qt-zoom-lock {
     color: #105430 !important;
     border-color: #1B2420 !important;
     font-weight: 700 !important;
+    transition: background-color 220ms ease, color 220ms ease, border-color 220ms ease;
 }
 
 .sidebar-nav a.qt-nav-spotlight-target .nav-icon,
@@ -421,20 +441,21 @@ body.qt-zoom-lock {
     top: 0;
     left: 0;
     z-index: 1410;
-    pointer-events: auto;
+    pointer-events: none;
     display: flex;
     flex-direction: column;
     align-items: flex-start;
     gap: 7px;
-    will-change: transform;
+    will-change: transform, opacity;
     transition:
-        transform 340ms cubic-bezier(0.22, 1, 0.36, 1),
-        opacity 200ms ease;
+        transform var(--qt-dur-bubble, 440ms) var(--qt-ease, cubic-bezier(0.22, 1, 0.36, 1)),
+        opacity 280ms ease;
     opacity: 0;
 }
 
 .qt-guide-float.is-visible {
     opacity: 1;
+    pointer-events: auto;
 }
 
 /* Compact Floating Text Bubble (Official ZPPSU Forest Green — 9.00:1 AAA) */
@@ -448,6 +469,14 @@ body.qt-zoom-lock {
     box-shadow:
         0 10px 26px rgba(10, 28, 18, 0.28),
         0 2px 6px rgba(10, 28, 18, 0.14);
+    transition:
+        opacity 220ms ease,
+        transform 280ms var(--qt-ease, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.qt-guide-float.is-switching .qt-guide-bubble {
+    opacity: 0.72;
+    transform: translateY(4px) scale(0.985);
 }
 
 [data-theme="dark"] .qt-guide-bubble {
@@ -466,6 +495,11 @@ body.qt-zoom-lock {
     transform: rotate(45deg);
     pointer-events: none;
     border-radius: 1.5px;
+    transition:
+        top 260ms var(--qt-ease, cubic-bezier(0.22, 1, 0.36, 1)),
+        bottom 260ms var(--qt-ease, cubic-bezier(0.22, 1, 0.36, 1)),
+        left 260ms var(--qt-ease, cubic-bezier(0.22, 1, 0.36, 1)),
+        right 260ms var(--qt-ease, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 .qt-guide-float[data-place="bottom-right"] .qt-bubble-pointer {
@@ -519,7 +553,7 @@ body.qt-zoom-lock {
 }
 
 .qt-bubble-copy.is-anim {
-    animation: qtMsgReveal 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    animation: qtMsgReveal 280ms var(--qt-ease, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 /* Lightweight Controls Floating OUTSIDE beneath the bubble (zero modal footer!) */
@@ -651,7 +685,7 @@ body.qt-zoom-lock {
 @keyframes qtMsgReveal {
     from {
         opacity: 0;
-        transform: translateY(4px);
+        transform: translateY(5px);
     }
     to {
         opacity: 1;
@@ -659,7 +693,7 @@ body.qt-zoom-lock {
     }
 }
 
-/* ---- Responsive Adaptation (Mobile & Small Laptops) ---------------- */
+/* ---- Responsive Adaptation (Mobile, Landscape Phones & Small Laptops) */
 @media (max-width: 640px) {
     .qt-chat-stage {
         max-width: min(344px, calc(100vw - 24px));
@@ -670,7 +704,8 @@ body.qt-zoom-lock {
     }
     .qt-btn-accept,
     .qt-btn-decline {
-        min-height: 40px;
+        min-height: 44px;
+        touch-action: manipulation;
     }
     .qt-guide-bubble,
     .qt-float-controls {
@@ -678,13 +713,30 @@ body.qt-zoom-lock {
     }
     .qt-ctrl-ghost,
     .qt-ctrl-next {
-        min-height: 34px;
-        padding-inline: 12px;
+        min-height: 38px;
+        padding-inline: 13px;
+        touch-action: manipulation;
+    }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+    .qt-veil {
+        align-items: flex-start;
+        overflow-y: auto;
+        padding-block: 14px;
+    }
+    .qt-guide-bubble {
+        padding: 8px 12px 9px;
+    }
+    .qt-bubble-copy {
+        font-size: 12.75px;
+        line-height: 1.38;
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
     .qt-veil,
+    .qt-chat-stage,
     .qt-chat-meta,
     .qt-avatar-wrap,
     .qt-chat-pill,
@@ -694,6 +746,8 @@ body.qt-zoom-lock {
     .qt-blur-pane,
     .qt-spotlight,
     .qt-guide-float,
+    .qt-guide-bubble,
+    .qt-bubble-pointer,
     .qt-screen-zoom-stage,
     .qt-bubble-copy {
         animation: none !important;
@@ -702,6 +756,7 @@ body.qt-zoom-lock {
     .qt-screen-zoom-stage {
         transform: none !important;
     }
+    .qt-chat-stage,
     .qt-chat-meta,
     .qt-avatar-wrap,
     .qt-chat-pill,

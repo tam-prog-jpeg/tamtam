@@ -26,15 +26,23 @@ $docDesc = isset($publicPageDesc) && $publicPageDesc !== ''
     ? $publicPageDesc
     : 'Official Intellectual Property Office portal of Zamboanga Peninsula Polytechnic State University (ZPPSU) for patents, utility models, industrial designs, trademarks, and copyright applications.';
 $pubCssVer = @filemtime(__DIR__ . '/../assets/css/public.css') ?: time();
+$pwaCssVer = @filemtime(__DIR__ . '/../assets/css/pwa.css') ?: time();
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#105430">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="ZPPSU-IPO">
     <meta name="description" content="<?= clean($docDesc) ?>">
     <title><?= clean($docTitle) ?></title>
+    <link rel="manifest" href="<?= BASE_URL ?>manifest.webmanifest">
     <link rel="icon" type="image/png" href="<?= BASE_URL ?>assets/images/zppsu_ipo_logo.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="<?= BASE_URL ?>assets/images/icons/apple-touch-icon-180.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Merriweather:wght@700;900&family=Public+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
@@ -42,6 +50,7 @@ $pubCssVer = @filemtime(__DIR__ . '/../assets/css/public.css') ?: time();
         <link rel="preload" as="image" href="<?= clean($publicPreloadImage) ?>" fetchpriority="high">
     <?php endif; ?>
     <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/public.css?v=<?= $pubCssVer ?>">
+    <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/pwa.css?v=<?= $pwaCssVer ?>">
     <script src="https://unpkg.com/lucide@latest" defer></script>
 </head>
 <body class="pub-body">

@@ -11,15 +11,24 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#105430">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="ZPPSU-IPO">
     <title><?= clean($pageTitle ?? 'Dashboard') ?> · ZPPSU IPO Management</title>
+    <link rel="manifest" href="<?= BASE_URL ?>manifest.webmanifest">
     <link rel="icon" type="image/png" href="<?= BASE_URL ?>assets/images/zppsu_ipo_logo.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="<?= BASE_URL ?>assets/images/icons/apple-touch-icon-180.png">
 
     <script>
         (function() {
             var theme = localStorage.getItem('theme');
             if (theme === 'dark' || (!theme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
                 document.documentElement.setAttribute('data-theme', 'dark');
+                var tc = document.querySelector('meta[name="theme-color"]');
+                if (tc) tc.setAttribute('content', '#0D1117');
             }
         })();
     </script>
@@ -34,6 +43,7 @@
     <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/theme.css?v=<?= @filemtime(__DIR__ . '/../assets/css/theme.css') ?: time() ?>">
     <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/dark_theme.css?v=<?= @filemtime(__DIR__ . '/../assets/css/dark_theme.css') ?: time() ?>">
     <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/quick_tour.css?v=<?= @filemtime(__DIR__ . '/../assets/css/quick_tour.css') ?: time() ?>">
+    <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/pwa.css?v=<?= @filemtime(__DIR__ . '/../assets/css/pwa.css') ?: time() ?>">
     <?php if (!empty($extraStyles)): foreach ($extraStyles as $style): ?>
     <link rel="stylesheet" href="<?= BASE_URL . $style ?>?v=<?= @filemtime(__DIR__ . '/../' . $style) ?: time() ?>">
     <?php endforeach; endif; ?>
