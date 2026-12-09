@@ -1,21 +1,19 @@
 /**
  * assets/js/quick_tour.js
  * -----------------------------------------------------------------
- * ZPPSU-IPO v7.1 — Original First-Time Guided Quick Tour Engine
+ * ZPPSU-IPO v7.3 — Borderless Floating Conversational Quick Tour
  *
  * Features:
- *   - First-time account auto-start only (plus on-demand replay via
- *     the Topbar Account Menu "Quick Tour" action)
- *   - Original ZPPSU-IPO frosted welcome card & botanical emerald /
- *     GitHub slate popover (distinct visual design, zero copyright
- *     overlap with third-party references)
- *   - 4-pane blurred high-contrast backdrop leaving the highlighted
- *     target razor-sharp while smoothly focus-zooming into it
- *   - Live "Applying a Request" walkthrough inside the real Applicant
- *     #submitAppModal filing sheet (opens & closes cleanly)
- *   - Blank, future-configurable guide avatar & name slots
- *   - Automatic sidebar drawer open/close, auto-scroll, keyboard
- *     navigation, and account-scoped DB persistence
+ *   - First-time account auto-start only (replay via Topbar Account Menu)
+ *   - Borderless floating conversational intro & completion guided by
+ *     Edgar Coronel with sequential pop-up animation & typing dots
+ *   - Original ZPPSU botanical-emerald / GitHub-slate floating chat
+ *     bubbles (distinct visual language, no modal card wrapper)
+ *   - 4-pane blurred high-contrast backdrop + smooth target focus zoom
+ *   - Live 4-step "Applying a Request" walkthrough inside Applicant's
+ *     real #submitAppModal filing sheet
+ *   - Automatic sidebar drawer handling, capture-phase scroll sync,
+ *     keyboard navigation, and account-scoped DB persistence
  * -----------------------------------------------------------------
  */
 (function () {
@@ -24,11 +22,10 @@
     var cfg = window.ZPPSU_QUICK_TOUR || null;
     if (!cfg || !cfg.userId) return;
 
-    // Intentionally BLANK by default — ready for future guide configuration
     var guideConfig = Object.assign({
-        guideName: '',
-        guideRole: '',
-        guideAvatarUrl: ''
+        guideName: cfg.guideName || 'Edgar Coronel',
+        guideRole: cfg.guideRole || 'ZPPSU-IPO',
+        guideAvatarUrl: cfg.guideAvatarUrl || ''
     }, window.ZPPSU_QUICK_TOUR_CONFIG || {});
 
     var storageKey = 'zppsu_qt_seen_u' + String(cfg.userId);
@@ -44,15 +41,15 @@
         activeTargetEl: null,
         activeZoomClass: '',
         activeNavClass: false,
+        seqTimers: [],
         rafId: null,
         root: null,
         veilEl: null,
-        panes: null, // { top, right, bottom, left }
+        panes: null,
         spotlightEl: null,
         floatEl: null,
         progressEl: null,
         kickerEl: null,
-        titleEl: null,
         copyEl: null,
         counterEl: null,
         prevBtn: null,
@@ -75,6 +72,18 @@
             .replace(/"/g, '&quot;');
     }
 
+    function clearSeqTimers() {
+        while (state.seqTimers.length) {
+            clearTimeout(state.seqTimers.pop());
+        }
+    }
+
+    function addSeqTimer(fn, ms) {
+        var id = setTimeout(fn, ms);
+        state.seqTimers.push(id);
+        return id;
+    }
+
     function applyGuideIdentity(container) {
         if (!container) return;
         container.querySelectorAll('[data-tour-guide-avatar]').forEach(function (slot) {
@@ -82,7 +91,7 @@
             if (guideConfig.guideAvatarUrl) {
                 var img = document.createElement('img');
                 img.src = guideConfig.guideAvatarUrl;
-                img.alt = guideConfig.guideName || '';
+                img.alt = guideConfig.guideName || 'Guide';
                 slot.appendChild(img);
             }
         });
@@ -91,12 +100,8 @@
             slot.textContent = guideConfig.guideName || '';
         });
 
-        container.querySelectorAll('[data-tour-guide-meta]').forEach(function (slot) {
-            if (guideConfig.guideName && guideConfig.guideRole) {
-                slot.textContent = guideConfig.guideName + ' · ' + guideConfig.guideRole;
-            } else {
-                slot.textContent = guideConfig.guideName || guideConfig.guideRole || '';
-            }
+        container.querySelectorAll('[data-tour-guide-role]').forEach(function (slot) {
+            slot.textContent = guideConfig.guideRole ? ('· ' + guideConfig.guideRole) : '';
         });
     }
 
@@ -210,8 +215,7 @@
                 {
                     selector: '.dash-hero, .sub-header-bar',
                     kicker: 'Registry Home',
-                    title: 'Your ZPPSU-IPO Command View',
-                    text: 'Monitor campus IP filings, verification queues, and executive approvals from this central overview.',
+                    text: 'This is your Registry Home. Monitor campus IP filings, verification queues, and executive approvals right from here.',
                     pad: 10,
                     radius: 14,
                     zoomSize: 'lg'
@@ -219,8 +223,7 @@
                 {
                     selector: '.kpi-grid',
                     kicker: 'Live Counters',
-                    title: 'Filter by Filing Status',
-                    text: 'Click any status card to immediately narrow the registry below — from pending PDF verification to filings ready for final sign-off.',
+                    text: 'Click any status counter to immediately filter the registry below — from pending PDF verification to filings awaiting final sign-off.',
                     pad: 10,
                     radius: 14,
                     zoomSize: 'lg'
@@ -230,8 +233,7 @@
                     inSidebar: true,
                     isNavPill: true,
                     kicker: 'Core Workflow',
-                    title: 'Applications Queue',
-                    text: 'Verify submitted PDF requirements, assign Technical Evaluators, and issue official university approval decisions here.',
+                    text: 'Applications is your main workflow hub for verifying submitted PDFs, assigning Technical Evaluators, and granting official approvals.',
                     pad: 6,
                     radius: 12,
                     zoomSize: 'sm'
@@ -241,8 +243,7 @@
                     inSidebar: true,
                     isNavPill: true,
                     kicker: 'Official Registry',
-                    title: 'Approved IP Registry',
-                    text: 'Browse all certified university IP records in one searchable directory for reference and reporting.',
+                    text: 'Approved Registry lists all certified university IP records in one searchable directory for lookup and reporting.',
                     pad: 6,
                     radius: 12,
                     zoomSize: 'sm'
@@ -252,8 +253,7 @@
                     inSidebar: true,
                     isNavPill: true,
                     kicker: 'Insights',
-                    title: 'Analytics & Reports',
-                    text: 'Review campus filing volume charts, top contributing colleges, and print or export CSV summaries.',
+                    text: 'Analytics & Reports gives you live filing charts, top contributing colleges, and printable or CSV summaries.',
                     pad: 6,
                     radius: 12,
                     zoomSize: 'sm'
@@ -263,8 +263,7 @@
                     inSidebar: true,
                     isNavPill: true,
                     kicker: 'Administration',
-                    title: 'User Management',
-                    text: 'Provision Staff or Evaluator accounts, approve applicant registrations, and manage account access safely.',
+                    text: 'User Management lets you provision staff or evaluator accounts, verify new applicants, and manage access safely.',
                     pad: 6,
                     radius: 12,
                     zoomSize: 'sm'
@@ -272,8 +271,7 @@
                 {
                     selector: '#notifBellBtn',
                     kicker: 'Alerts & Replay',
-                    title: 'Notifications & Account Menu',
-                    text: 'Watch the bell for new submissions and evaluator endorsements. You can replay this tour anytime from your account menu.',
+                    text: 'Check notifications here for new filings and evaluator recommendations — and replay this tour anytime from your account menu.',
                     pad: 8,
                     radius: 999,
                     zoomSize: 'sm'
@@ -284,8 +282,7 @@
                 {
                     selector: '.dash-hero, .sub-header-bar',
                     kicker: 'Evaluator Home',
-                    title: 'Your Examination Workspace',
-                    text: 'Track every IP disclosure assigned to you and open your full docket or analytics reports from here.',
+                    text: 'This is your Examination Home. Track assigned IP disclosures and jump straight to your full docket or reports.',
                     pad: 10,
                     radius: 14,
                     zoomSize: 'lg'
@@ -293,8 +290,7 @@
                 {
                     selector: '.kpi-grid',
                     kicker: 'Workload Summary',
-                    title: 'Live Examination Counters',
-                    text: 'See dossiers awaiting review, recommended approvals, returned revisions, and rejections — click any card to filter your queue.',
+                    text: 'These counters show dossiers awaiting review, recommended approvals, returned revisions, and rejections — click any card to filter.',
                     pad: 10,
                     radius: 14,
                     zoomSize: 'lg'
@@ -302,8 +298,7 @@
                 {
                     selector: '.dash-toolbar',
                     kicker: 'Quick Lookup',
-                    title: 'Search & Filter Your Docket',
-                    text: 'Filter assigned filings by review status, IP category, sort order, or keyword to jump straight to a dossier.',
+                    text: 'Filter your examination queue by status, IP category, sort order, or keyword to find any dossier in seconds.',
                     pad: 10,
                     radius: 12,
                     zoomSize: 'lg'
@@ -313,8 +308,7 @@
                     inSidebar: true,
                     isNavPill: true,
                     kicker: 'Examination',
-                    title: 'Assigned Evaluations',
-                    text: 'Open your examination docket to inspect official IPOPHL disclosures, preview attached PDFs, and record technical recommendations.',
+                    text: 'Evaluations opens your full assigned docket where you inspect disclosures, preview attached PDFs, and submit technical recommendations.',
                     pad: 6,
                     radius: 12,
                     zoomSize: 'sm'
@@ -324,8 +318,7 @@
                     inSidebar: true,
                     isNavPill: true,
                     kicker: 'Insights',
-                    title: 'Analytics & Reports',
-                    text: 'View your examination turnaround breakdown by IP category and export formal summary tables.',
+                    text: 'Analytics & Reports summarizes your reviewed filings by IP category and provides exportable summaries.',
                     pad: 6,
                     radius: 12,
                     zoomSize: 'sm'
@@ -333,21 +326,19 @@
                 {
                     selector: '#notifBellBtn',
                     kicker: 'Alerts & Replay',
-                    title: 'Notifications & Account Menu',
-                    text: 'Get notified whenever a new dossier is assigned or resubmitted — and replay this Quick Tour anytime from your account menu.',
+                    text: 'Watch the bell for newly assigned dossiers and resubmissions — and replay this tour anytime from your account menu.',
                     pad: 8,
                     radius: 999,
                     zoomSize: 'sm'
                 }
             ];
         } else {
-            // Applicant — includes live "Applying a Request" walkthrough inside #submitAppModal
+            // Applicant — includes live 4-step "Applying a Request" walkthrough inside #submitAppModal
             candidates = [
                 {
                     selector: '.sub-header-bar',
                     kicker: 'Applicant Home',
-                    title: 'Your IP Portal Overview',
-                    text: 'Switch between your Applications list and Analytics, or start a new IP filing request directly from this header.',
+                    text: 'This is your Applicant Portal Home. Switch between your Applications list and Analytics, or start a new IP filing request here.',
                     pad: 10,
                     radius: 14,
                     zoomSize: 'lg'
@@ -355,8 +346,7 @@
                 {
                     selector: '.kpi-grid',
                     kicker: 'Request Status',
-                    title: 'Track Every Submission',
-                    text: 'Check total filings, requests in processing, approved records, and returned revisions at a glance — click any card to filter.',
+                    text: 'Track total submissions, requests in processing, approved records, and returned revisions at a glance — click any card to filter.',
                     pad: 10,
                     radius: 14,
                     zoomSize: 'lg'
@@ -364,8 +354,7 @@
                 {
                     selector: '[data-open-submit-modal]',
                     kicker: 'Applying a Request',
-                    title: 'Start a New IP Request',
-                    text: 'Click Submit Application anytime to file a new IP request. Click Next now to preview the guided request form step by step.',
+                    text: 'Click Submit Application whenever you want to file a new IP request. Click Next now and I will show you how applying works.',
                     pad: 8,
                     radius: 12,
                     zoomSize: 'sm'
@@ -373,9 +362,8 @@
                 {
                     selector: '#wizStepper',
                     inRequestModal: true,
-                    kicker: 'Applying a Request · 1 of 4',
-                    title: '4-Step Guided Filing Flow',
-                    text: 'Submitting a request takes four clear steps: pick Category & Title, complete the Official Filing Form, attach PDF Files, then Review & Submit.',
+                    kicker: 'Applying a Request · 1/4',
+                    text: 'Applying for a request follows 4 guided steps: pick Category & Title, fill out the Official Filing Form, upload PDF Files, then Review & Submit.',
                     pad: 8,
                     radius: 12,
                     zoomSize: 'lg'
@@ -383,9 +371,8 @@
                 {
                     selector: '#wizCategoryField',
                     inRequestModal: true,
-                    kicker: 'Applying a Request · 2 of 4',
-                    title: 'Choose Your IP Category',
-                    text: 'Select Copyright, Utility Model, Industrial Design, Patent, Trademark, or Others — Step 2 automatically loads the matching official IPOPHL form.',
+                    kicker: 'Applying a Request · 2/4',
+                    text: 'Select Copyright, Utility Model, Industrial Design, Patent, Trademark, or Others here — Step 2 automatically loads the matching official IPOPHL form.',
                     pad: 10,
                     radius: 12,
                     zoomSize: 'lg'
@@ -393,8 +380,7 @@
                 {
                     selector: '#wiz_title',
                     inRequestModal: true,
-                    kicker: 'Applying a Request · 3 of 4',
-                    title: 'Title & Optional Co-Authors',
+                    kicker: 'Applying a Request · 3/4',
                     text: 'Enter the formal title of your work or invention here, and use Add Co-Author right below if your request has co-inventors or co-authors.',
                     pad: 8,
                     radius: 10,
@@ -403,9 +389,8 @@
                 {
                     selector: '#submitAppModal .wiz-footer',
                     inRequestModal: true,
-                    kicker: 'Applying a Request · 4 of 4',
-                    title: 'Continue, Upload PDFs & Submit',
-                    text: 'Use Continue to move through the official questionnaire, upload your supporting PDF documents, and submit your request. Drafts save automatically.',
+                    kicker: 'Applying a Request · 4/4',
+                    text: 'Click Continue to complete the official disclosure form, attach your supporting PDF documents, and submit. Your progress saves automatically as a draft.',
                     pad: 6,
                     radius: 12,
                     zoomSize: 'lg'
@@ -414,9 +399,8 @@
                     selector: '.sidebar-nav a[href*="my_applications.php"]',
                     inSidebar: true,
                     isNavPill: true,
-                    kicker: 'Navigation',
-                    title: 'My Applications & Certificates',
-                    text: 'Review every submitted request, read evaluator feedback, resubmit revisions, and print your official approval certificate.',
+                    kicker: 'My Applications',
+                    text: 'My Applications keeps your full filing history, evaluator feedback, revision resubmissions, and printable approval certificates.',
                     pad: 6,
                     radius: 12,
                     zoomSize: 'sm'
@@ -424,8 +408,7 @@
                 {
                     selector: '#notifBellBtn',
                     kicker: 'Alerts & Replay',
-                    title: 'Notifications & Account Menu',
-                    text: 'Check here for status updates and approvals. You can replay this walkthrough anytime from Quick Tour in your account menu.',
+                    text: 'Notifications alert you as soon as your request is reviewed or approved. Replay this tour anytime from Quick Tour in your account menu.',
                     pad: 8,
                     radius: 999,
                     zoomSize: 'sm'
@@ -460,19 +443,18 @@
             '<div class="qt-blur-pane" id="qtPaneLeft" aria-hidden="true" hidden></div>',
             '<div class="qt-spotlight" id="qtSpotlight" aria-hidden="true" hidden><span class="qt-beacon"></span></div>',
             '<div class="qt-guide-float" id="qtGuideFloat" role="dialog" aria-modal="false" aria-label="Guided Tour Step" data-place="bottom-right" hidden>',
-            '  <div class="qt-guide-card">',
-            '    <span class="qt-card-pointer" aria-hidden="true"></span>',
+            '  <div class="qt-guide-bubble">',
+            '    <span class="qt-bubble-pointer" aria-hidden="true"></span>',
             '    <div class="qt-progress-bars" id="qtProgressBars" aria-hidden="true"></div>',
-            '    <div class="qt-card-head">',
-            '      <span class="qt-step-kicker" id="qtStepKicker"></span>',
-            '      <span class="qt-card-identity">',
-            '        <span class="qt-avatar-slot qt-card-avatar" data-tour-guide-avatar aria-hidden="true"></span>',
+            '    <div class="qt-bubble-head">',
+            '      <span class="qt-bubble-speaker">',
+            '        <span class="qt-avatar-slot qt-bubble-avatar" data-tour-guide-avatar aria-hidden="true"></span>',
             '        <span class="qt-guide-name" data-tour-guide-name></span>',
             '      </span>',
+            '      <span class="qt-step-kicker" id="qtStepKicker"></span>',
             '    </div>',
-            '    <h3 class="qt-card-title" id="qtCardTitle"></h3>',
-            '    <p class="qt-card-copy" id="qtCardCopy"></p>',
-            '    <div class="qt-card-foot">',
+            '    <p class="qt-bubble-copy" id="qtBubbleCopy"></p>',
+            '    <div class="qt-bubble-foot">',
             '      <div class="qt-foot-left">',
             '        <button type="button" class="qt-ctrl-ghost" id="qtPrevBtn">Back</button>',
             '        <button type="button" class="qt-ctrl-ghost" id="qtSkipBtn">Skip</button>',
@@ -500,8 +482,7 @@
         state.floatEl = root.querySelector('#qtGuideFloat');
         state.progressEl = root.querySelector('#qtProgressBars');
         state.kickerEl = root.querySelector('#qtStepKicker');
-        state.titleEl = root.querySelector('#qtCardTitle');
-        state.copyEl = root.querySelector('#qtCardCopy');
+        state.copyEl = root.querySelector('#qtBubbleCopy');
         state.counterEl = root.querySelector('#qtStepCounter');
         state.prevBtn = root.querySelector('#qtPrevBtn');
         state.skipBtn = root.querySelector('#qtSkipBtn');
@@ -557,70 +538,127 @@
         state.progressEl.innerHTML = html.join('');
     }
 
-    function renderVeilCard(mode) {
+    function runSequentialChat(messages, actionsHtml, onReady) {
+        clearSeqTimers();
+
+        var bubblesMarkup = messages.map(function (msg, idx) {
+            return '<div class="qt-chat-pill" id="qtSeqMsg' + idx + '" hidden>' + msg + '</div>';
+        }).join('');
+
+        state.veilEl.innerHTML = [
+            '<div class="qt-chat-stage">',
+            '  <div class="qt-chat-meta" id="qtSeqMeta">',
+            '    <span data-tour-guide-name></span>',
+            '    <span class="qt-chat-meta-role" data-tour-guide-role></span>',
+            '  </div>',
+            '  <div class="qt-chat-row">',
+            '    <div class="qt-avatar-wrap" id="qtSeqAvatar" aria-hidden="true">',
+            '      <span class="qt-avatar-slot qt-intro-avatar" data-tour-guide-avatar></span>',
+            '      <span class="qt-avatar-status"></span>',
+            '    </div>',
+            '    <div class="qt-chat-bubbles">',
+            bubblesMarkup,
+            '      <div class="qt-typing-pill" id="qtSeqTyping" aria-hidden="true" hidden>',
+            '        <span class="qt-typing-dot"></span><span class="qt-typing-dot"></span><span class="qt-typing-dot"></span>',
+            '      </div>',
+            '    </div>',
+            '  </div>',
+            '  <div class="qt-chat-actions" id="qtSeqActions">' + actionsHtml + '</div>',
+            '</div>'
+        ].join('');
+
+        applyGuideIdentity(state.veilEl);
+
+        var metaEl = state.veilEl.querySelector('#qtSeqMeta');
+        var avatarEl = state.veilEl.querySelector('#qtSeqAvatar');
+        var typingEl = state.veilEl.querySelector('#qtSeqTyping');
+        var actionsEl = state.veilEl.querySelector('#qtSeqActions');
+
+        if (typeof onReady === 'function') {
+            onReady(state.veilEl);
+        }
+
+        if (reducedMotion) {
+            if (metaEl) metaEl.classList.add('is-shown');
+            if (avatarEl) avatarEl.classList.add('is-shown');
+            messages.forEach(function (_, idx) {
+                var b = state.veilEl.querySelector('#qtSeqMsg' + idx);
+                if (b) { b.hidden = false; b.classList.add('is-shown'); }
+            });
+            if (actionsEl) actionsEl.classList.add('is-shown');
+            return;
+        }
+
+        // Sequential pop-up choreography
+        addSeqTimer(function () {
+            if (metaEl) metaEl.classList.add('is-shown');
+            if (avatarEl) avatarEl.classList.add('is-shown');
+        }, 90);
+
+        // Message 1 pops up
+        addSeqTimer(function () {
+            var b0 = state.veilEl.querySelector('#qtSeqMsg0');
+            if (b0) { b0.hidden = false; b0.classList.add('is-shown'); }
+        }, 240);
+
+        if (messages.length > 1) {
+            // Brief 3-dot typing cue before Message 2 pops up
+            addSeqTimer(function () {
+                if (typingEl) typingEl.hidden = false;
+            }, 520);
+
+            addSeqTimer(function () {
+                if (typingEl) typingEl.hidden = true;
+                var b1 = state.veilEl.querySelector('#qtSeqMsg1');
+                if (b1) { b1.hidden = false; b1.classList.add('is-shown'); }
+            }, 900);
+
+            addSeqTimer(function () {
+                if (actionsEl) actionsEl.classList.add('is-shown');
+                var focusEl = state.veilEl.querySelector('.qt-btn-accept');
+                if (focusEl) focusEl.focus();
+            }, 1220);
+        } else {
+            addSeqTimer(function () {
+                if (actionsEl) actionsEl.classList.add('is-shown');
+                var focusEl = state.veilEl.querySelector('.qt-btn-accept');
+                if (focusEl) focusEl.focus();
+            }, 560);
+        }
+    }
+
+    function renderVeilChat(mode) {
         var firstName = formatFirstName(cfg.firstName);
         var role = String(cfg.role || '').toLowerCase();
         var isApplicant = role.indexOf('applicant') !== -1;
 
         if (mode === 'intro') {
-            var heading = firstName ? ('Welcome, ' + escapeHtml(firstName)) : 'Welcome to ZPPSU-IPO';
-            var subcopy = isApplicant
-                ? 'Would you like a quick guided tour of your Applicant Portal — including how to submit a new IP request?'
-                : 'Would you like a quick guided tour of your ZPPSU-IPO workspace and core navigation?';
+            var line1 = firstName ? ('Welcome to ZPPSU-IPO, ' + escapeHtml(firstName) + '!') : 'Welcome to ZPPSU-IPO!';
+            var line2 = isApplicant
+                ? 'Would you like a quick tour — including how to apply for an IP request?'
+                : 'Would you like a quick tour of your workspace?';
 
-            state.veilEl.innerHTML = [
-                '<div class="qt-welcome-card">',
-                '  <div class="qt-welcome-top">',
-                '    <div class="qt-guide-slot">',
-                '      <span class="qt-avatar-slot qt-welcome-avatar" data-tour-guide-avatar aria-hidden="true"></span>',
-                '      <span class="qt-welcome-meta" data-tour-guide-meta></span>',
-                '    </div>',
-                '    <span class="qt-welcome-badge"><span class="qt-welcome-badge-dot" aria-hidden="true"></span>Quick Tour</span>',
-                '  </div>',
-                '  <h2 class="qt-welcome-title">' + heading + '</h2>',
-                '  <p class="qt-welcome-desc">' + subcopy + '</p>',
-                '  <div class="qt-welcome-actions">',
-                '    <button type="button" class="qt-btn-decline" id="qtIntroNoBtn">No thanks</button>',
-                '    <button type="button" class="qt-btn-accept" id="qtIntroYesBtn">Yes, show me &rarr;</button>',
-                '  </div>',
-                '</div>'
-            ].join('');
-            applyGuideIdentity(state.veilEl);
-            state.veilEl.querySelector('#qtIntroNoBtn').addEventListener('click', function () {
-                endTour('skip');
+            var btns = '<button type="button" class="qt-btn-decline" id="qtIntroNoBtn">No thanks</button>'
+                     + '<button type="button" class="qt-btn-accept" id="qtIntroYesBtn">Yes, show me</button>';
+
+            runSequentialChat([line1, line2], btns, function (container) {
+                container.querySelector('#qtIntroNoBtn').addEventListener('click', function () {
+                    endTour('skip');
+                });
+                container.querySelector('#qtIntroYesBtn').addEventListener('click', function () {
+                    beginSteps();
+                });
             });
-            state.veilEl.querySelector('#qtIntroYesBtn').addEventListener('click', function () {
-                beginSteps();
-            });
-            setTimeout(function () {
-                var yesBtn = state.veilEl.querySelector('#qtIntroYesBtn');
-                if (yesBtn) yesBtn.focus();
-            }, 60);
         } else {
-            state.veilEl.innerHTML = [
-                '<div class="qt-welcome-card">',
-                '  <div class="qt-welcome-top">',
-                '    <div class="qt-guide-slot">',
-                '      <span class="qt-avatar-slot qt-welcome-avatar" data-tour-guide-avatar aria-hidden="true"></span>',
-                '      <span class="qt-welcome-meta" data-tour-guide-meta></span>',
-                '    </div>',
-                '    <span class="qt-welcome-badge"><span class="qt-welcome-badge-dot" aria-hidden="true"></span>Complete</span>',
-                '  </div>',
-                '  <h2 class="qt-welcome-title">You\'re ready to go</h2>',
-                '  <p class="qt-welcome-desc">That covers the key areas of your ZPPSU-IPO workspace. You can replay this tour anytime from <strong>Quick Tour</strong> in your top-right account menu.</p>',
-                '  <div class="qt-welcome-actions">',
-                '    <button type="button" class="qt-btn-accept" id="qtFinishDoneBtn">Finish tour</button>',
-                '  </div>',
-                '</div>'
-            ].join('');
-            applyGuideIdentity(state.veilEl);
-            state.veilEl.querySelector('#qtFinishDoneBtn').addEventListener('click', function () {
-                endTour('complete');
+            var done1 = 'That wraps up your quick tour!';
+            var done2 = 'You can replay this anytime from Quick Tour in your top-right account menu.';
+            var doneBtn = '<button type="button" class="qt-btn-accept" id="qtFinishDoneBtn">Finish tour</button>';
+
+            runSequentialChat([done1, done2], doneBtn, function (container) {
+                container.querySelector('#qtFinishDoneBtn').addEventListener('click', function () {
+                    endTour('complete');
+                });
             });
-            setTimeout(function () {
-                var doneBtn = state.veilEl.querySelector('#qtFinishDoneBtn');
-                if (doneBtn) doneBtn.focus();
-            }, 60);
         }
     }
 
@@ -639,7 +677,6 @@
         var boxWidth = Math.max(24, boxRight - boxLeft);
         var boxHeight = Math.max(24, boxBottom - boxTop);
 
-        // Position 4 frosted high-contrast blur panes cleanly around the cutout
         state.panes.top.style.top = '0px';
         state.panes.top.style.left = '0px';
         state.panes.top.style.width = vw + 'px';
@@ -660,17 +697,15 @@
         state.panes.right.style.width = Math.max(0, vw - boxRight) + 'px';
         state.panes.right.style.height = boxHeight + 'px';
 
-        // Crisp focus spotlight ring around the zoomed element
         state.spotlightEl.style.top = boxTop + 'px';
         state.spotlightEl.style.left = boxLeft + 'px';
         state.spotlightEl.style.width = boxWidth + 'px';
         state.spotlightEl.style.height = boxHeight + 'px';
         state.spotlightEl.style.borderRadius = (step.radius || 14) + 'px';
 
-        // Position floating ZPPSU guide card cleanly without clipping
         var bRect = state.floatEl.getBoundingClientRect();
-        var bw = bRect.width || Math.min(356, vw - 24);
-        var bh = bRect.height || 184;
+        var bw = bRect.width || Math.min(352, vw - 24);
+        var bh = bRect.height || 164;
         var margin = 14;
 
         var placeV = 'bottom';
@@ -680,7 +715,6 @@
             : Math.min(boxLeft + Math.min(28, boxWidth * 0.2), vw - bw - margin);
         var floatY = boxBottom + 16;
 
-        // Place beside sidebar item on wide screens if space allows
         if (step.isNavPill && boxRight + bw + 26 < vw) {
             floatX = boxRight + 16;
             floatY = Math.max(margin, Math.min(boxTop - 8, vh - bh - margin));
@@ -747,7 +781,6 @@
                 setTimeout(function () {
                     if (!state.active || state.phase !== 'steps') return;
 
-                    // Apply smooth focus zoom onto the specific target
                     var zCls = step.zoomSize === 'lg' ? 'qt-zoom-target-lg' : 'qt-zoom-target';
                     el.classList.add(zCls);
                     state.activeTargetEl = el;
@@ -760,8 +793,11 @@
 
                     renderProgressSegments(idx, state.steps.length);
                     state.kickerEl.textContent = step.kicker || 'Quick Tour';
-                    state.titleEl.textContent = step.title || '';
+                    state.copyEl.classList.remove('is-anim');
+                    void state.copyEl.offsetWidth;
                     state.copyEl.textContent = step.text || '';
+                    if (!reducedMotion) state.copyEl.classList.add('is-anim');
+
                     state.prevBtn.hidden = (idx === 0);
                     state.counterEl.textContent = (idx + 1) + ' / ' + state.steps.length;
                     state.nextBtn.textContent = (idx === state.steps.length - 1) ? 'Finish' : 'Next';
@@ -770,7 +806,6 @@
                     state.spotlightEl.hidden = false;
                     state.floatEl.hidden = false;
 
-                    // Measure right away and again after zoom transform finishes so panes hug zoomed edges tightly
                     positionSpotlightAndGuide(step, el);
                     requestAnimationFrame(function () {
                         state.spotlightEl.classList.add('is-visible');
@@ -792,6 +827,7 @@
     }
 
     function beginSteps() {
+        clearSeqTimers();
         state.steps = getRoleSteps();
         if (!state.steps.length) {
             showCompletion();
@@ -818,7 +854,7 @@
             .then(function () { return ensureSidebarState(false); })
             .then(function () {
                 if (!state.active) return;
-                renderVeilCard('complete');
+                renderVeilChat('complete');
                 state.veilEl.hidden = false;
                 requestAnimationFrame(function () {
                     state.veilEl.classList.add('is-visible');
@@ -860,7 +896,7 @@
         state.spotlightEl.hidden = true;
         state.floatEl.hidden = true;
 
-        renderVeilCard('intro');
+        renderVeilChat('intro');
         state.veilEl.hidden = false;
         requestAnimationFrame(function () {
             state.veilEl.classList.add('is-visible');
@@ -868,6 +904,7 @@
     }
 
     function endTour(outcome) {
+        clearSeqTimers();
         clearTargetHighlight();
         state.active = false;
         state.phase = 'idle';
@@ -918,7 +955,6 @@
         });
     }
 
-    // Capture phase ensures Escape exits the Quick Tour cleanly even while #submitAppModal is open
     document.addEventListener('keydown', function (e) {
         if (!state.active) return;
         if (e.key === 'Escape') {
@@ -964,7 +1000,6 @@
         var localSeen = false;
         try { localSeen = localStorage.getItem(storageKey) === '1'; } catch (e) {}
 
-        // First-time account only (autoStart is strictly true only on first login)
         var shouldAutoStart = forcedByQuery || (!!cfg.autoStart && !!cfg.isDashboard && !localSeen);
         if (!shouldAutoStart) return;
 

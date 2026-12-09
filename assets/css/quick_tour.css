@@ -1,17 +1,17 @@
 /* =====================================================================
-   ZPPSU-IPO v7.1 — Original Guided Quick Tour Design
+   ZPPSU-IPO v7.3 — Borderless Floating Conversational Quick Tour
    =====================================================================
-   Distinct ZPPSU-IPO visual identity (not a clone of any third-party
-   reference):
-     - Frosted high-contrast 4-pane blurred backdrop around the target
-     - Smooth visual focus zoom onto the specific spotlighted UI part
-     - Botanical Emerald-Slate floating guide card (Light) / GitHub
-       Obsidian Slate card (Dark) with segmented progress bar, topic
-       eyebrow, blank future-configurable avatar & guide name slots
-     - Zero modifications to Light Mode app styles; no sidebar clutter
+   Original ZPPSU-IPO visual language (distinct from third-party
+   references — no modal box on welcome/completion):
+     - Frosted high-contrast blurred veil & 4-pane blurred spotlight
+     - Smooth focus zoom onto each highlighted UI part
+     - Sequential pop-up chat intro featuring Edgar Coronel's portrait,
+       brief typing indicator, staggered botanical-emerald chat bubbles,
+       and floating emerald action pills
+     - Consistent borderless conversational guide bubble during steps
    ===================================================================== */
 
-/* Account Menu button variant (inherits .account-menu-item look cleanly) */
+/* Account Menu button variant (inherits .account-menu-item styling) */
 button.account-menu-item {
     width: 100%;
     background: transparent;
@@ -34,7 +34,7 @@ button.account-menu-item {
     display: none !important;
 }
 
-/* ---- A. Frosted High-Contrast Welcome & Completion Backdrop -------- */
+/* ---- A. Borderless Floating Sequential Chat Intro & Completion ----- */
 .qt-veil {
     position: fixed;
     inset: 0;
@@ -42,10 +42,10 @@ button.account-menu-item {
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 24px 16px;
-    background: rgba(12, 20, 16, 0.44);
-    backdrop-filter: blur(8px) contrast(0.92);
-    -webkit-backdrop-filter: blur(8px) contrast(0.92);
+    padding: 24px 18px;
+    background: rgba(244, 247, 245, 0.82);
+    backdrop-filter: blur(7px) contrast(0.95);
+    -webkit-backdrop-filter: blur(7px) contrast(0.95);
     pointer-events: auto;
     opacity: 0;
     transition: opacity 240ms ease;
@@ -56,58 +56,77 @@ button.account-menu-item {
 }
 
 [data-theme="dark"] .qt-veil {
-    background: rgba(1, 4, 9, 0.76);
-    backdrop-filter: blur(9px) brightness(0.75);
-    -webkit-backdrop-filter: blur(9px) brightness(0.75);
+    background: rgba(1, 4, 9, 0.78);
+    backdrop-filter: blur(8px) brightness(0.75);
+    -webkit-backdrop-filter: blur(8px) brightness(0.75);
 }
 
-/* Original ZPPSU-IPO Welcome / Completion Card */
-.qt-welcome-card {
+/* No modal card or box — pure floating conversational chat stack */
+.qt-chat-stage {
     width: 100%;
-    max-width: 424px;
-    background: #FFFFFF;
-    color: #161816;
-    border: 1px solid #D6DBD7;
-    border-radius: 18px;
-    padding: 24px 24px 20px;
-    box-shadow:
-        0 24px 56px rgba(10, 22, 16, 0.24),
-        0 4px 14px rgba(10, 22, 16, 0.08);
-    transform: translateY(12px) scale(0.975);
-    opacity: 0;
-    transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease;
-}
-
-.qt-veil.is-visible .qt-welcome-card {
-    transform: translateY(0) scale(1);
-    opacity: 1;
-}
-
-[data-theme="dark"] .qt-welcome-card {
-    background: #161B22;
-    color: #E6EDF3;
-    border-color: #30363D;
-    box-shadow:
-        0 28px 64px rgba(1, 4, 9, 0.78),
-        0 0 0 1px rgba(63, 185, 80, 0.14);
-}
-
-.qt-welcome-top {
+    max-width: 416px;
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 14px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
 }
 
-.qt-guide-slot {
+.qt-chat-meta {
+    margin-left: 52px;
     display: inline-flex;
     align-items: center;
-    gap: 10px;
-    min-width: 0;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #36453D;
+    line-height: 1.2;
+    opacity: 0;
+    transform: translateY(6px);
+    transition: opacity 240ms ease, transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Blank circular profile placeholder — intentionally empty until configured */
+.qt-chat-meta.is-shown {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+.qt-chat-meta-role {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 600;
+    color: #105430;
+    letter-spacing: 0.04em;
+}
+
+[data-theme="dark"] .qt-chat-meta {
+    color: #C9D1D9;
+}
+
+[data-theme="dark"] .qt-chat-meta-role {
+    color: #56D364;
+}
+
+.qt-chat-row {
+    display: flex;
+    align-items: flex-end;
+    gap: 11px;
+    width: 100%;
+}
+
+/* Circular Guide Portrait with subtle online emerald status dot */
+.qt-avatar-wrap {
+    position: relative;
+    flex-shrink: 0;
+    opacity: 0;
+    transform: scale(0.84) translateY(8px);
+    transition: opacity 240ms ease, transform 320ms cubic-bezier(0.22, 1.24, 0.36, 1);
+}
+
+.qt-avatar-wrap.is-shown {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+}
+
 .qt-avatar-slot {
     border-radius: 50%;
     flex-shrink: 0;
@@ -116,144 +135,173 @@ button.account-menu-item {
     align-items: center;
     justify-content: center;
     box-sizing: border-box;
+    background: #E8EEEA;
 }
 
 .qt-avatar-slot img {
     width: 100%;
     height: 100%;
     object-fit: cover;
+    object-position: center 20%;
     display: block;
 }
 
-.qt-welcome-avatar {
-    width: 36px;
-    height: 36px;
-    background: #F1F4F2;
-    border: 1.5px solid #D4DDD7;
+.qt-intro-avatar {
+    width: 41px;
+    height: 41px;
+    border: 2px solid #FFFFFF;
+    box-shadow: 0 4px 12px rgba(16, 36, 27, 0.18);
 }
 
-[data-theme="dark"] .qt-welcome-avatar {
+[data-theme="dark"] .qt-intro-avatar {
     background: #21262D;
-    border-color: #3D444D;
+    border-color: #3FB950;
+    box-shadow: 0 6px 16px rgba(1, 4, 9, 0.58);
 }
 
-.qt-welcome-meta {
-    font-size: 12px;
-    font-weight: 600;
-    color: #4D5550;
-    line-height: 1.25;
+.qt-avatar-status {
+    position: absolute;
+    right: -1px;
+    bottom: 1px;
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: #1B874B;
+    border: 2px solid #FFFFFF;
 }
 
-.qt-welcome-meta:empty {
-    display: none;
+[data-theme="dark"] .qt-avatar-status {
+    background: #3FB950;
+    border-color: #0D1117;
 }
 
-[data-theme="dark"] .qt-welcome-meta {
-    color: #8B949E;
+.qt-chat-bubbles {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 7px;
+    min-width: 0;
+    flex: 1;
 }
 
-.qt-welcome-badge {
+/* Original ZPPSU Botanical-Slate Conversational Pills (no iMessage tail clone) */
+.qt-chat-pill {
+    display: inline-block;
+    max-width: 100%;
+    padding: 11px 17px;
+    border-radius: 18px 18px 18px 6px;
+    background: #11241B;
+    color: #F4F7F5;
+    border: 1px solid rgba(102, 212, 151, 0.22);
+    font-size: 14.5px;
+    font-weight: 500;
+    line-height: 1.44;
+    letter-spacing: -0.005em;
+    box-shadow:
+        0 8px 22px rgba(10, 22, 16, 0.16),
+        0 2px 6px rgba(10, 22, 16, 0.08);
+    opacity: 0;
+    transform: translateY(12px) scale(0.94);
+    transform-origin: left bottom;
+}
+
+.qt-chat-pill.is-shown {
+    animation: qtSeqPop 360ms cubic-bezier(0.22, 1.24, 0.36, 1) forwards;
+}
+
+.qt-chat-pill[hidden] {
+    display: none !important;
+}
+
+[data-theme="dark"] .qt-chat-pill {
+    background: #161B22;
+    color: #F0F6FC;
+    border-color: #30363D;
+    box-shadow:
+        0 10px 28px rgba(1, 4, 9, 0.62),
+        0 0 0 1px rgba(63, 185, 80, 0.14);
+}
+
+/* Brief 3-Dot Typing Indicator Bubble between sequential messages */
+.qt-typing-pill {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 3px 9px;
-    border-radius: 999px;
-    background: #EDF5F0;
-    border: 1px solid #C6DEC9;
-    font-family: var(--font-mono);
-    font-size: 10.5px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: #105430;
+    gap: 5px;
+    padding: 12px 16px;
+    border-radius: 18px 18px 18px 6px;
+    background: #11241B;
+    border: 1px solid rgba(102, 212, 151, 0.22);
+    box-shadow: 0 6px 18px rgba(10, 22, 16, 0.14);
+    animation: qtSeqPop 220ms cubic-bezier(0.22, 1.2, 0.36, 1) forwards;
 }
 
-.qt-welcome-badge-dot {
+.qt-typing-pill[hidden] {
+    display: none !important;
+}
+
+[data-theme="dark"] .qt-typing-pill {
+    background: #161B22;
+    border-color: #30363D;
+}
+
+.qt-typing-dot {
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    background: #105430;
+    background: #66D497;
+    animation: qtDotBounce 0.9s ease-in-out infinite;
 }
 
-[data-theme="dark"] .qt-welcome-badge {
-    background: rgba(46, 160, 67, 0.15);
-    border-color: rgba(63, 185, 80, 0.36);
-    color: #56D364;
-}
+.qt-typing-dot:nth-child(2) { animation-delay: 0.14s; }
+.qt-typing-dot:nth-child(3) { animation-delay: 0.28s; }
 
-[data-theme="dark"] .qt-welcome-badge-dot {
-    background: #3FB950;
-}
-
-.qt-welcome-title {
-    margin: 0 0 8px;
-    font-family: var(--font-serif);
-    font-size: 19px;
-    font-weight: 700;
-    line-height: 1.3;
-    letter-spacing: -0.012em;
-    color: #161816;
-}
-
-[data-theme="dark"] .qt-welcome-title {
-    color: #F0F6FC;
-}
-
-.qt-welcome-desc {
-    margin: 0;
-    font-size: 14px;
-    line-height: 1.56;
-    color: #4A524D;
-}
-
-[data-theme="dark"] .qt-welcome-desc {
-    color: #8B949E;
-}
-
-.qt-welcome-actions {
+/* Floating Borderless Action Row directly beneath bubbles */
+.qt-chat-actions {
+    width: 100%;
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    gap: 10px;
-    margin-top: 20px;
-    padding-top: 16px;
-    border-top: 1px solid #E7EAE7;
+    gap: 12px;
+    margin-top: 8px;
+    padding-right: 2px;
+    opacity: 0;
+    transform: translateY(10px);
+    pointer-events: none;
+    transition: opacity 280ms ease, transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-[data-theme="dark"] .qt-welcome-actions {
-    border-top-color: #21262D;
+.qt-chat-actions.is-shown {
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
 }
 
 .qt-btn-decline {
-    padding: 9px 15px;
-    min-height: 40px;
-    border-radius: 10px;
-    border: 1px solid #D4D9D5;
-    background: #FFFFFF;
-    color: #47504B;
+    padding: 8px 14px;
+    min-height: 38px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: #B83333;
     font-family: var(--font-body);
     font-size: 13.5px;
     font-weight: 600;
     cursor: pointer;
-    transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+    transition: background 140ms ease, color 140ms ease;
 }
 
 .qt-btn-decline:hover {
-    background: #F4F6F4;
-    border-color: #B8C1BB;
-    color: #161816;
+    background: rgba(184, 51, 51, 0.09);
+    color: #932222;
 }
 
 [data-theme="dark"] .qt-btn-decline {
-    background: #21262D;
-    border-color: #30363D;
-    color: #C9D1D9;
+    color: #FF7B72;
 }
 
 [data-theme="dark"] .qt-btn-decline:hover {
-    background: #30363D;
-    border-color: #484F58;
-    color: #F0F6FC;
+    background: rgba(248, 81, 73, 0.14);
+    color: #FFA198;
 }
 
 .qt-btn-accept {
@@ -261,9 +309,9 @@ button.account-menu-item {
     align-items: center;
     justify-content: center;
     gap: 7px;
-    padding: 9px 18px;
-    min-height: 40px;
-    border-radius: 10px;
+    padding: 9px 20px;
+    min-height: 38px;
+    border-radius: 999px;
     border: 1px solid transparent;
     background: #105430;
     color: #FFFFFF;
@@ -271,31 +319,36 @@ button.account-menu-item {
     font-size: 13.5px;
     font-weight: 600;
     cursor: pointer;
-    box-shadow: 0 2px 8px rgba(16, 84, 48, 0.22);
+    outline: 1.5px solid rgba(16, 84, 48, 0.55);
+    outline-offset: 2px;
+    box-shadow: 0 6px 18px rgba(16, 84, 48, 0.26);
     transition: background 140ms ease, transform 140ms ease, box-shadow 140ms ease;
 }
 
 .qt-btn-accept:hover {
     background: #0C4326;
+    outline-color: #0C4326;
     transform: translateY(-1px);
-    box-shadow: 0 4px 12px rgba(16, 84, 48, 0.28);
+    box-shadow: 0 8px 22px rgba(16, 84, 48, 0.34);
 }
 
 [data-theme="dark"] .qt-btn-accept {
     background: #238636;
     border-color: rgba(240, 246, 252, 0.14);
     color: #FFFFFF;
-    box-shadow: 0 4px 14px rgba(1, 4, 9, 0.45);
+    outline-color: rgba(63, 185, 80, 0.65);
+    box-shadow: 0 8px 22px rgba(1, 4, 9, 0.56);
 }
 
 [data-theme="dark"] .qt-btn-accept:hover {
     background: #2EA043;
+    outline-color: #3FB950;
 }
 
 .qt-btn-accept:focus-visible,
 .qt-btn-decline:focus-visible {
     outline: 2px solid #105430 !important;
-    outline-offset: 2px;
+    outline-offset: 3px;
 }
 
 [data-theme="dark"] .qt-btn-accept:focus-visible,
@@ -330,7 +383,7 @@ button.account-menu-item {
     -webkit-backdrop-filter: blur(7.5px) contrast(1.06) brightness(0.68);
 }
 
-/* Crisp Target Focus Frame (unblurred interior, sharp contrast ring) */
+/* Crisp Emerald Target Focus Frame (unblurred interior, high-contrast ring) */
 .qt-spotlight {
     position: fixed;
     z-index: 1400;
@@ -364,7 +417,7 @@ button.account-menu-item {
         0 20px 48px rgba(1, 4, 9, 0.65);
 }
 
-/* Pulsing target focus beacon dot on spotlight edge (original ZPPSU cue) */
+/* Subtle pulsing emerald focus beacon on spotlight edge */
 .qt-beacon {
     position: absolute;
     top: -6px;
@@ -413,7 +466,6 @@ button.account-menu-item {
     transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 320ms ease !important;
 }
 
-/* Crisp focused pill elevation for sidebar nav targets */
 .sidebar-nav a.qt-nav-spotlight-target {
     background: #FFFFFF !important;
     color: #105430 !important;
@@ -439,7 +491,7 @@ button.account-menu-item {
     color: #3FB950 !important;
 }
 
-/* ---- C. Original Floating ZPPSU Guide Popover Card ----------------- */
+/* ---- C. Borderless Floating Conversational Guide Bubble ------------ */
 .qt-guide-float {
     position: fixed;
     top: 0;
@@ -457,30 +509,29 @@ button.account-menu-item {
     opacity: 1;
 }
 
-.qt-guide-card {
+.qt-guide-bubble {
     position: relative;
-    width: min(356px, calc(100vw - 24px));
+    width: min(352px, calc(100vw - 24px));
     background: #11241B;
     color: #F4F7F5;
     border: 1px solid rgba(102, 212, 151, 0.28);
-    border-radius: 15px;
-    padding: 14px 16px 13px;
+    border-radius: 18px;
+    padding: 13px 16px 12px;
     box-shadow:
-        0 20px 44px rgba(10, 22, 16, 0.38),
-        0 4px 12px rgba(10, 22, 16, 0.18);
+        0 18px 42px rgba(10, 22, 16, 0.34),
+        0 4px 12px rgba(10, 22, 16, 0.16);
 }
 
-[data-theme="dark"] .qt-guide-card {
+[data-theme="dark"] .qt-guide-bubble {
     background: #161B22;
     color: #F0F6FC;
     border: 1px solid #30363D;
     box-shadow:
-        0 22px 52px rgba(1, 4, 9, 0.80),
+        0 20px 50px rgba(1, 4, 9, 0.80),
         0 0 0 1px rgba(63, 185, 80, 0.24);
 }
 
-/* Directional pointer caret */
-.qt-card-pointer {
+.qt-bubble-pointer {
     position: absolute;
     width: 11px;
     height: 11px;
@@ -491,39 +542,39 @@ button.account-menu-item {
     pointer-events: none;
 }
 
-[data-theme="dark"] .qt-card-pointer {
+[data-theme="dark"] .qt-bubble-pointer {
     border-left-color: #30363D;
     border-top-color: #30363D;
 }
 
-.qt-guide-float[data-place="bottom-right"] .qt-card-pointer {
+.qt-guide-float[data-place="bottom-right"] .qt-bubble-pointer {
     top: -6px;
     left: 24px;
 }
 
-.qt-guide-float[data-place="bottom-left"] .qt-card-pointer {
+.qt-guide-float[data-place="bottom-left"] .qt-bubble-pointer {
     top: -6px;
     right: 24px;
 }
 
-.qt-guide-float[data-place="top-right"] .qt-card-pointer {
+.qt-guide-float[data-place="top-right"] .qt-bubble-pointer {
     bottom: -6px;
     left: 24px;
     transform: rotate(225deg);
 }
 
-.qt-guide-float[data-place="top-left"] .qt-card-pointer {
+.qt-guide-float[data-place="top-left"] .qt-bubble-pointer {
     bottom: -6px;
     right: 24px;
     transform: rotate(225deg);
 }
 
-/* Segmented Step Progress Strip */
+/* Segmented Step Progress Mini-Bar */
 .qt-progress-bars {
     display: flex;
     align-items: center;
     gap: 4px;
-    margin-bottom: 11px;
+    margin-bottom: 10px;
 }
 
 .qt-progress-seg {
@@ -554,8 +605,8 @@ button.account-menu-item {
     background: #3FB950;
 }
 
-/* Header: Blank Avatar + Blank Guide Name Slot + Topic Pill */
-.qt-card-head {
+/* Conversational Speaker Header: Edgar Coronel portrait + name + topic */
+.qt-bubble-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -563,83 +614,73 @@ button.account-menu-item {
     margin-bottom: 8px;
 }
 
-.qt-card-identity {
+.qt-bubble-speaker {
     display: inline-flex;
     align-items: center;
     gap: 8px;
     min-width: 0;
 }
 
-.qt-card-avatar {
-    width: 22px;
-    height: 22px;
-    background: rgba(255, 255, 255, 0.10);
-    border: 1.5px solid rgba(255, 255, 255, 0.30);
+.qt-bubble-avatar {
+    width: 26px;
+    height: 26px;
+    border: 1.5px solid rgba(102, 212, 151, 0.55);
 }
 
-[data-theme="dark"] .qt-card-avatar {
+[data-theme="dark"] .qt-bubble-avatar {
     background: #21262D;
-    border-color: #3D444D;
+    border-color: #3FB950;
 }
 
 .qt-guide-name {
-    font-size: 12px;
-    font-weight: 600;
-    color: rgba(244, 247, 245, 0.88);
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #FFFFFF;
     line-height: 1.2;
-}
-
-.qt-guide-name:empty {
-    display: none;
 }
 
 .qt-step-kicker {
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: 10px;
     font-weight: 700;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.05em;
     text-transform: uppercase;
     color: #66D497;
+    white-space: nowrap;
 }
 
 [data-theme="dark"] .qt-step-kicker {
     color: #56D364;
 }
 
-.qt-card-title {
-    margin: 0 0 5px;
-    font-family: var(--font-serif);
-    font-size: 15px;
-    font-weight: 700;
-    line-height: 1.32;
-    color: #FFFFFF;
-}
-
-.qt-card-copy {
+.qt-bubble-copy {
     margin: 0;
-    font-size: 13.5px;
+    font-size: 13.75px;
     font-weight: 400;
     line-height: 1.52;
-    color: #DCE5DF;
-    animation: qtCopyFade 200ms ease;
+    color: #E6EFEA;
 }
 
-[data-theme="dark"] .qt-card-copy {
-    color: #C9D1D9;
+.qt-bubble-copy.is-anim {
+    animation: qtMsgReveal 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Footer Controls */
-.qt-card-foot {
+[data-theme="dark"] .qt-bubble-copy {
+    color: #E6EDF3;
+}
+
+/* Inline Conversational Controls */
+.qt-bubble-foot {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    margin-top: 13px;
-    padding-top: 10px;
+    margin-top: 12px;
+    padding-top: 9px;
     border-top: 1px solid rgba(255, 255, 255, 0.14);
 }
 
-[data-theme="dark"] .qt-card-foot {
+[data-theme="dark"] .qt-bubble-foot {
     border-top-color: #21262D;
 }
 
@@ -671,10 +712,10 @@ button.account-menu-item {
     background: transparent;
     border: none;
     padding: 5px 9px;
-    min-height: 32px;
-    border-radius: 8px;
+    min-height: 30px;
+    border-radius: 999px;
     font-family: var(--font-body);
-    font-size: 12.25px;
+    font-size: 12px;
     font-weight: 600;
     color: #DCE5DF;
     cursor: pointer;
@@ -704,14 +745,14 @@ button.account-menu-item {
     align-items: center;
     justify-content: center;
     gap: 5px;
-    padding: 6px 14px;
-    min-height: 32px;
-    border-radius: 9px;
+    padding: 5px 14px;
+    min-height: 30px;
+    border-radius: 999px;
     border: 1px solid transparent;
     background: #FFFFFF;
     color: #0E4728;
     font-family: var(--font-body);
-    font-size: 12.5px;
+    font-size: 12.25px;
     font-weight: 700;
     cursor: pointer;
     box-shadow: 0 2px 6px rgba(1, 4, 9, 0.18);
@@ -744,7 +785,29 @@ button.account-menu-item {
     outline-color: #58A6FF !important;
 }
 
-/* ---- Animations ---------------------------------------------------- */
+/* ---- Sequential Pop-Up & Beacon Keyframes -------------------------- */
+@keyframes qtSeqPop {
+    0% {
+        opacity: 0;
+        transform: translateY(12px) scale(0.93);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes qtDotBounce {
+    0%, 80%, 100% {
+        transform: translateY(0);
+        opacity: 0.45;
+    }
+    40% {
+        transform: translateY(-4px);
+        opacity: 1;
+    }
+}
+
 @keyframes qtBeaconPulse {
     0% {
         transform: scale(0.75);
@@ -756,10 +819,10 @@ button.account-menu-item {
     }
 }
 
-@keyframes qtCopyFade {
+@keyframes qtMsgReveal {
     from {
         opacity: 0;
-        transform: translateY(3px);
+        transform: translateY(5px);
     }
     to {
         opacity: 1;
@@ -769,39 +832,41 @@ button.account-menu-item {
 
 /* ---- Responsive Adaptation (Mobile & Small Laptops) ---------------- */
 @media (max-width: 640px) {
-    .qt-welcome-card {
-        padding: 20px 18px 18px;
-        border-radius: 16px;
+    .qt-chat-stage {
+        max-width: min(350px, calc(100vw - 24px));
     }
-    .qt-welcome-actions {
-        flex-direction: column-reverse;
-        align-items: stretch;
+    .qt-chat-pill {
+        font-size: 13.75px;
+        padding: 10px 14px;
     }
     .qt-btn-accept,
     .qt-btn-decline {
-        width: 100%;
-        justify-content: center;
-        min-height: 44px;
+        min-height: 42px;
     }
-    .qt-guide-card {
-        width: min(326px, calc(100vw - 20px));
-        padding: 13px 14px 12px;
+    .qt-guide-bubble {
+        width: min(322px, calc(100vw - 20px));
+        padding: 12px 14px 11px;
     }
     .qt-ctrl-ghost,
     .qt-ctrl-next {
-        min-height: 36px;
+        min-height: 34px;
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
     .qt-veil,
-    .qt-welcome-card,
+    .qt-chat-meta,
+    .qt-avatar-wrap,
+    .qt-chat-pill,
+    .qt-typing-pill,
+    .qt-typing-dot,
+    .qt-chat-actions,
     .qt-blur-pane,
     .qt-spotlight,
     .qt-guide-float,
     .qt-zoom-target,
     .qt-zoom-target-lg,
-    .qt-card-copy,
+    .qt-bubble-copy,
     .qt-beacon::after {
         animation: none !important;
         transition: none !important;
@@ -809,5 +874,13 @@ button.account-menu-item {
     .qt-zoom-target,
     .qt-zoom-target-lg {
         transform: none !important;
+    }
+    .qt-chat-meta,
+    .qt-avatar-wrap,
+    .qt-chat-pill,
+    .qt-chat-actions {
+        opacity: 1 !important;
+        transform: none !important;
+        pointer-events: auto !important;
     }
 }

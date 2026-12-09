@@ -35,14 +35,17 @@ if (is_logged_in() && isset($conn)) {
     $__qtScript = strtolower(basename((string) ($_SERVER['SCRIPT_NAME'] ?? '')));
     $__qtIsDash = ($__qtScript === 'dashboard.php') || (($currentPage ?? '') === 'dashboard');
     $__qtPayload = [
-        'userId'       => $__qtUserId,
-        'firstName'    => (string) ($_SESSION['first_name'] ?? ''),
-        'role'         => $__qtRole,
-        'isDashboard'  => $__qtIsDash,
-        'dashboardUrl' => BASE_URL . role_home($__qtRole),
-        'autoStart'    => $__qtAutoStart,
-        'endpoint'     => BASE_URL . 'includes/quick_tour.php',
-        'csrf'         => csrf_token(),
+        'userId'         => $__qtUserId,
+        'firstName'      => (string) ($_SESSION['first_name'] ?? ''),
+        'role'           => $__qtRole,
+        'isDashboard'    => $__qtIsDash,
+        'dashboardUrl'   => BASE_URL . role_home($__qtRole),
+        'autoStart'      => $__qtAutoStart,
+        'endpoint'       => BASE_URL . 'includes/quick_tour.php',
+        'csrf'           => csrf_token(),
+        'guideName'      => 'Edgar Coronel',
+        'guideRole'      => 'ZPPSU-IPO',
+        'guideAvatarUrl' => BASE_URL . 'assets/images/guide_edgar_coronel.jpg',
     ];
 ?>
 <script>
