@@ -1,17 +1,17 @@
 /* =====================================================================
-   ZPPSU-IPO v7.3 — Borderless Floating Conversational Quick Tour
+   ZPPSU-IPO v7.4 — Government-Grade Borderless Floating Quick Tour
    =====================================================================
-   Original ZPPSU-IPO visual language (distinct from third-party
-   references — no modal box on welcome/completion):
+   Restrained civic design (GOVPH / USWDS / ZPPSU palette — zero AI slop,
+   zero modal box, zero glowing halos, zero uppercase neon pills):
      - Frosted high-contrast blurred veil & 4-pane blurred spotlight
      - Smooth focus zoom onto each highlighted UI part
-     - Sequential pop-up chat intro featuring Edgar Coronel's portrait,
-       brief typing indicator, staggered botanical-emerald chat bubbles,
-       and floating emerald action pills
-     - Consistent borderless conversational guide bubble during steps
+     - Sequential pop-up intro bubbles hosted by Edgar Coronel in
+       dignified civic ink (#1B2420) & official ZPPSU forest green
+     - Compact pure floating text bubble during tour steps (no modal
+       header strip, no progress dashes, no footer divider) with quiet
+       inline navigation controls floating neatly beneath
    ===================================================================== */
 
-/* Account Menu button variant (inherits .account-menu-item styling) */
 button.account-menu-item {
     width: 100%;
     background: transparent;
@@ -34,7 +34,7 @@ button.account-menu-item {
     display: none !important;
 }
 
-/* ---- A. Borderless Floating Sequential Chat Intro & Completion ----- */
+/* ---- A. Borderless Sequential Chat Intro & Completion -------------- */
 .qt-veil {
     position: fixed;
     inset: 0;
@@ -43,12 +43,12 @@ button.account-menu-item {
     align-items: center;
     justify-content: center;
     padding: 24px 18px;
-    background: rgba(244, 247, 245, 0.82);
-    backdrop-filter: blur(7px) contrast(0.95);
-    -webkit-backdrop-filter: blur(7px) contrast(0.95);
+    background: rgba(246, 247, 245, 0.84);
+    backdrop-filter: blur(7px) contrast(0.96);
+    -webkit-backdrop-filter: blur(7px) contrast(0.96);
     pointer-events: auto;
     opacity: 0;
-    transition: opacity 240ms ease;
+    transition: opacity 220ms ease;
 }
 
 .qt-veil.is-visible {
@@ -56,33 +56,34 @@ button.account-menu-item {
 }
 
 [data-theme="dark"] .qt-veil {
-    background: rgba(1, 4, 9, 0.78);
-    backdrop-filter: blur(8px) brightness(0.75);
-    -webkit-backdrop-filter: blur(8px) brightness(0.75);
+    background: rgba(1, 4, 9, 0.80);
+    backdrop-filter: blur(8px) brightness(0.76);
+    -webkit-backdrop-filter: blur(8px) brightness(0.76);
 }
 
-/* No modal card or box — pure floating conversational chat stack */
+/* Pure floating conversational stack — zero modal frame */
 .qt-chat-stage {
     width: 100%;
-    max-width: 416px;
+    max-width: 400px;
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 8px;
+    gap: 7px;
 }
 
+/* Dignified Government Typography for Speaker Name & Office */
 .qt-chat-meta {
-    margin-left: 52px;
+    margin-left: 50px;
     display: inline-flex;
     align-items: center;
     gap: 6px;
     font-size: 12px;
     font-weight: 600;
-    color: #36453D;
-    line-height: 1.2;
+    color: #1B2420;
+    line-height: 1.25;
     opacity: 0;
     transform: translateY(6px);
-    transition: opacity 240ms ease, transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: opacity 220ms ease, transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .qt-chat-meta.is-shown {
@@ -91,35 +92,32 @@ button.account-menu-item {
 }
 
 .qt-chat-meta-role {
-    font-family: var(--font-mono);
-    font-size: 10.5px;
-    font-weight: 600;
-    color: #105430;
-    letter-spacing: 0.04em;
+    font-size: 11.5px;
+    font-weight: 500;
+    color: #4B5550;
 }
 
 [data-theme="dark"] .qt-chat-meta {
-    color: #C9D1D9;
+    color: #E6EDF3;
 }
 
 [data-theme="dark"] .qt-chat-meta-role {
-    color: #56D364;
+    color: #8B949E;
 }
 
 .qt-chat-row {
     display: flex;
     align-items: flex-end;
-    gap: 11px;
+    gap: 10px;
     width: 100%;
 }
 
-/* Circular Guide Portrait with subtle online emerald status dot */
 .qt-avatar-wrap {
     position: relative;
     flex-shrink: 0;
     opacity: 0;
-    transform: scale(0.84) translateY(8px);
-    transition: opacity 240ms ease, transform 320ms cubic-bezier(0.22, 1.24, 0.36, 1);
+    transform: scale(0.86) translateY(6px);
+    transition: opacity 220ms ease, transform 280ms cubic-bezier(0.22, 1.2, 0.36, 1);
 }
 
 .qt-avatar-wrap.is-shown {
@@ -135,7 +133,7 @@ button.account-menu-item {
     align-items: center;
     justify-content: center;
     box-sizing: border-box;
-    background: #E8EEEA;
+    background: #E7EBE8;
 }
 
 .qt-avatar-slot img {
@@ -147,66 +145,47 @@ button.account-menu-item {
 }
 
 .qt-intro-avatar {
-    width: 41px;
-    height: 41px;
-    border: 2px solid #FFFFFF;
-    box-shadow: 0 4px 12px rgba(16, 36, 27, 0.18);
+    width: 39px;
+    height: 39px;
+    border: 1.5px solid #FFFFFF;
+    box-shadow: 0 2px 8px rgba(16, 24, 20, 0.16);
 }
 
 [data-theme="dark"] .qt-intro-avatar {
     background: #21262D;
-    border-color: #3FB950;
-    box-shadow: 0 6px 16px rgba(1, 4, 9, 0.58);
-}
-
-.qt-avatar-status {
-    position: absolute;
-    right: -1px;
-    bottom: 1px;
-    width: 11px;
-    height: 11px;
-    border-radius: 50%;
-    background: #1B874B;
-    border: 2px solid #FFFFFF;
-}
-
-[data-theme="dark"] .qt-avatar-status {
-    background: #3FB950;
-    border-color: #0D1117;
+    border-color: #30363D;
+    box-shadow: 0 4px 12px rgba(1, 4, 9, 0.55);
 }
 
 .qt-chat-bubbles {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 7px;
+    gap: 6px;
     min-width: 0;
     flex: 1;
 }
 
-/* Original ZPPSU Botanical-Slate Conversational Pills (no iMessage tail clone) */
+/* Official Civic Ink Conversational Pills */
 .qt-chat-pill {
     display: inline-block;
     max-width: 100%;
-    padding: 11px 17px;
-    border-radius: 18px 18px 18px 6px;
-    background: #11241B;
-    color: #F4F7F5;
-    border: 1px solid rgba(102, 212, 151, 0.22);
-    font-size: 14.5px;
+    padding: 10px 16px;
+    border-radius: 18px 18px 18px 5px;
+    background: #1B2420;
+    color: #F8FAF9;
+    font-size: 14.25px;
     font-weight: 500;
     line-height: 1.44;
-    letter-spacing: -0.005em;
-    box-shadow:
-        0 8px 22px rgba(10, 22, 16, 0.16),
-        0 2px 6px rgba(10, 22, 16, 0.08);
+    letter-spacing: -0.004em;
+    box-shadow: 0 4px 14px rgba(16, 24, 20, 0.14);
     opacity: 0;
-    transform: translateY(12px) scale(0.94);
+    transform: translateY(10px) scale(0.95);
     transform-origin: left bottom;
 }
 
 .qt-chat-pill.is-shown {
-    animation: qtSeqPop 360ms cubic-bezier(0.22, 1.24, 0.36, 1) forwards;
+    animation: qtSeqPop 320ms cubic-bezier(0.22, 1.2, 0.36, 1) forwards;
 }
 
 .qt-chat-pill[hidden] {
@@ -215,24 +194,21 @@ button.account-menu-item {
 
 [data-theme="dark"] .qt-chat-pill {
     background: #161B22;
-    color: #F0F6FC;
-    border-color: #30363D;
-    box-shadow:
-        0 10px 28px rgba(1, 4, 9, 0.62),
-        0 0 0 1px rgba(63, 185, 80, 0.14);
+    color: #E6EDF3;
+    border: 1px solid #30363D;
+    box-shadow: 0 8px 22px rgba(1, 4, 9, 0.56);
 }
 
-/* Brief 3-Dot Typing Indicator Bubble between sequential messages */
+/* Brief 3-Dot Typing Indicator between sequential messages */
 .qt-typing-pill {
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    padding: 12px 16px;
-    border-radius: 18px 18px 18px 6px;
-    background: #11241B;
-    border: 1px solid rgba(102, 212, 151, 0.22);
-    box-shadow: 0 6px 18px rgba(10, 22, 16, 0.14);
-    animation: qtSeqPop 220ms cubic-bezier(0.22, 1.2, 0.36, 1) forwards;
+    padding: 11px 15px;
+    border-radius: 18px 18px 18px 5px;
+    background: #1B2420;
+    box-shadow: 0 4px 12px rgba(16, 24, 20, 0.12);
+    animation: qtSeqPop 200ms cubic-bezier(0.22, 1.2, 0.36, 1) forwards;
 }
 
 .qt-typing-pill[hidden] {
@@ -241,33 +217,32 @@ button.account-menu-item {
 
 [data-theme="dark"] .qt-typing-pill {
     background: #161B22;
-    border-color: #30363D;
+    border: 1px solid #30363D;
 }
 
 .qt-typing-dot {
-    width: 6px;
-    height: 6px;
+    width: 5px;
+    height: 5px;
     border-radius: 50%;
-    background: #66D497;
-    animation: qtDotBounce 0.9s ease-in-out infinite;
+    background: #C9D6CE;
+    animation: qtDotBounce 0.88s ease-in-out infinite;
 }
 
 .qt-typing-dot:nth-child(2) { animation-delay: 0.14s; }
 .qt-typing-dot:nth-child(3) { animation-delay: 0.28s; }
 
-/* Floating Borderless Action Row directly beneath bubbles */
+/* Restrained Civic Floating Action Row */
 .qt-chat-actions {
     width: 100%;
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    gap: 12px;
+    gap: 10px;
     margin-top: 8px;
-    padding-right: 2px;
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(8px);
     pointer-events: none;
-    transition: opacity 280ms ease, transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: opacity 240ms ease, transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .qt-chat-actions.is-shown {
@@ -277,78 +252,72 @@ button.account-menu-item {
 }
 
 .qt-btn-decline {
-    padding: 8px 14px;
-    min-height: 38px;
+    padding: 8px 13px;
+    min-height: 36px;
     border-radius: 999px;
-    border: 1px solid transparent;
+    border: none;
     background: transparent;
-    color: #B83333;
+    color: #4B5550;
     font-family: var(--font-body);
-    font-size: 13.5px;
+    font-size: 13.25px;
     font-weight: 600;
     cursor: pointer;
-    transition: background 140ms ease, color 140ms ease;
+    transition: background 130ms ease, color 130ms ease;
 }
 
 .qt-btn-decline:hover {
-    background: rgba(184, 51, 51, 0.09);
-    color: #932222;
+    background: rgba(27, 36, 32, 0.08);
+    color: #1B2420;
 }
 
 [data-theme="dark"] .qt-btn-decline {
-    color: #FF7B72;
+    color: #8B949E;
 }
 
 [data-theme="dark"] .qt-btn-decline:hover {
-    background: rgba(248, 81, 73, 0.14);
-    color: #FFA198;
+    background: #21262D;
+    color: #E6EDF3;
 }
 
 .qt-btn-accept {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 7px;
-    padding: 9px 20px;
-    min-height: 38px;
+    gap: 6px;
+    padding: 8px 18px;
+    min-height: 36px;
     border-radius: 999px;
-    border: 1px solid transparent;
+    border: 1px solid #0C4326;
     background: #105430;
     color: #FFFFFF;
     font-family: var(--font-body);
-    font-size: 13.5px;
+    font-size: 13.25px;
     font-weight: 600;
     cursor: pointer;
-    outline: 1.5px solid rgba(16, 84, 48, 0.55);
-    outline-offset: 2px;
-    box-shadow: 0 6px 18px rgba(16, 84, 48, 0.26);
-    transition: background 140ms ease, transform 140ms ease, box-shadow 140ms ease;
+    box-shadow: 0 2px 8px rgba(16, 84, 48, 0.22);
+    transition: background 130ms ease, transform 130ms ease;
 }
 
 .qt-btn-accept:hover {
     background: #0C4326;
-    outline-color: #0C4326;
     transform: translateY(-1px);
-    box-shadow: 0 8px 22px rgba(16, 84, 48, 0.34);
 }
 
 [data-theme="dark"] .qt-btn-accept {
     background: #238636;
     border-color: rgba(240, 246, 252, 0.14);
     color: #FFFFFF;
-    outline-color: rgba(63, 185, 80, 0.65);
-    box-shadow: 0 8px 22px rgba(1, 4, 9, 0.56);
+    box-shadow: 0 4px 12px rgba(1, 4, 9, 0.48);
 }
 
 [data-theme="dark"] .qt-btn-accept:hover {
     background: #2EA043;
-    outline-color: #3FB950;
 }
 
 .qt-btn-accept:focus-visible,
 .qt-btn-decline:focus-visible {
     outline: 2px solid #105430 !important;
-    outline-offset: 3px;
+    outline-offset: 2px;
 }
 
 [data-theme="dark"] .qt-btn-accept:focus-visible,
@@ -360,17 +329,17 @@ button.account-menu-item {
 .qt-blur-pane {
     position: fixed;
     z-index: 1392;
-    background: rgba(12, 20, 16, 0.42);
-    backdrop-filter: blur(6.5px) contrast(0.92) brightness(0.76);
-    -webkit-backdrop-filter: blur(6.5px) contrast(0.92) brightness(0.76);
+    background: rgba(16, 22, 19, 0.36);
+    backdrop-filter: blur(6px) contrast(0.94) brightness(0.80);
+    -webkit-backdrop-filter: blur(6px) contrast(0.94) brightness(0.80);
     pointer-events: auto;
     opacity: 0;
     transition:
-        opacity 240ms ease,
-        top 320ms cubic-bezier(0.22, 1, 0.36, 1),
-        left 320ms cubic-bezier(0.22, 1, 0.36, 1),
-        width 320ms cubic-bezier(0.22, 1, 0.36, 1),
-        height 320ms cubic-bezier(0.22, 1, 0.36, 1);
+        opacity 220ms ease,
+        top 300ms cubic-bezier(0.22, 1, 0.36, 1),
+        left 300ms cubic-bezier(0.22, 1, 0.36, 1),
+        width 300ms cubic-bezier(0.22, 1, 0.36, 1),
+        height 300ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .qt-blur-pane.is-visible {
@@ -379,29 +348,26 @@ button.account-menu-item {
 
 [data-theme="dark"] .qt-blur-pane {
     background: rgba(1, 4, 9, 0.72);
-    backdrop-filter: blur(7.5px) contrast(1.06) brightness(0.68);
-    -webkit-backdrop-filter: blur(7.5px) contrast(1.06) brightness(0.68);
+    backdrop-filter: blur(7px) contrast(1.04) brightness(0.70);
+    -webkit-backdrop-filter: blur(7px) contrast(1.04) brightness(0.70);
 }
 
-/* Crisp Emerald Target Focus Frame (unblurred interior, high-contrast ring) */
+/* Clean Civic Outline Ring (zero glowing halo or pulsing radar dot) */
 .qt-spotlight {
     position: fixed;
     z-index: 1400;
     pointer-events: none;
     border-radius: 14px;
-    border: 2.5px solid #105430;
+    border: 2.5px solid #1B2420;
     background: transparent;
-    box-shadow:
-        0 0 0 2px rgba(255, 255, 255, 0.92),
-        0 0 0 6px rgba(16, 84, 48, 0.22),
-        0 18px 42px rgba(10, 22, 16, 0.22);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.65);
     transition:
-        top 320ms cubic-bezier(0.22, 1, 0.36, 1),
-        left 320ms cubic-bezier(0.22, 1, 0.36, 1),
-        width 320ms cubic-bezier(0.22, 1, 0.36, 1),
-        height 320ms cubic-bezier(0.22, 1, 0.36, 1),
-        border-radius 240ms ease,
-        opacity 220ms ease;
+        top 300ms cubic-bezier(0.22, 1, 0.36, 1),
+        left 300ms cubic-bezier(0.22, 1, 0.36, 1),
+        width 300ms cubic-bezier(0.22, 1, 0.36, 1),
+        height 300ms cubic-bezier(0.22, 1, 0.36, 1),
+        border-radius 220ms ease,
+        opacity 200ms ease;
     opacity: 0;
 }
 
@@ -410,51 +376,17 @@ button.account-menu-item {
 }
 
 [data-theme="dark"] .qt-spotlight {
-    border: 2.5px solid #3FB950;
-    box-shadow:
-        0 0 0 2px #0D1117,
-        0 0 0 6px rgba(63, 185, 80, 0.24),
-        0 20px 48px rgba(1, 4, 9, 0.65);
+    border: 2.5px solid #E6EDF3;
+    box-shadow: 0 0 0 2px #0D1117;
 }
 
-/* Subtle pulsing emerald focus beacon on spotlight edge */
-.qt-beacon {
-    position: absolute;
-    top: -6px;
-    right: 16px;
-    width: 11px;
-    height: 11px;
-    border-radius: 50%;
-    background: #105430;
-    border: 2px solid #FFFFFF;
-    box-shadow: 0 2px 6px rgba(10, 22, 16, 0.28);
-}
-
-.qt-beacon::after {
-    content: "";
-    position: absolute;
-    inset: -5px;
-    border-radius: 50%;
-    border: 2px solid rgba(16, 84, 48, 0.55);
-    animation: qtBeaconPulse 1.8s ease-out infinite;
-}
-
-[data-theme="dark"] .qt-beacon {
-    background: #3FB950;
-    border-color: #0D1117;
-}
-
-[data-theme="dark"] .qt-beacon::after {
-    border-color: rgba(63, 185, 80, 0.6);
-}
-
-/* Smooth Visual Zoom onto the Specific Spotlighted Element */
+/* Smooth Visual Focus Zoom onto the Highlighted Element */
 .qt-zoom-target {
     position: relative;
     z-index: 1396 !important;
     transform: scale(1.045) !important;
     transform-origin: center center;
-    transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 320ms ease !important;
+    transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1) !important;
     border-radius: 10px;
 }
 
@@ -463,15 +395,14 @@ button.account-menu-item {
     z-index: 1396 !important;
     transform: scale(1.016) !important;
     transform-origin: center center;
-    transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 320ms ease !important;
+    transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
 
 .sidebar-nav a.qt-nav-spotlight-target {
     background: #FFFFFF !important;
     color: #105430 !important;
-    border-color: #105430 !important;
+    border-color: #1B2420 !important;
     font-weight: 700 !important;
-    box-shadow: 0 8px 20px rgba(10, 22, 16, 0.16) !important;
 }
 
 .sidebar-nav a.qt-nav-spotlight-target .nav-icon,
@@ -482,26 +413,29 @@ button.account-menu-item {
 [data-theme="dark"] .sidebar-nav a.qt-nav-spotlight-target {
     background: #1C2128 !important;
     color: #F0F6FC !important;
-    border-color: #3FB950 !important;
-    box-shadow: 0 10px 24px rgba(1, 4, 9, 0.60) !important;
+    border-color: #E6EDF3 !important;
 }
 
 [data-theme="dark"] .sidebar-nav a.qt-nav-spotlight-target .nav-icon,
 [data-theme="dark"] .sidebar-nav a.qt-nav-spotlight-target svg {
-    color: #3FB950 !important;
+    color: #E6EDF3 !important;
 }
 
-/* ---- C. Borderless Floating Conversational Guide Bubble ------------ */
+/* ---- C. Pure Floating Speech Text Bubble (NO Modal Box Chrome!) ---- */
 .qt-guide-float {
     position: fixed;
     top: 0;
     left: 0;
     z-index: 1410;
     pointer-events: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 7px;
     will-change: transform;
     transition:
-        transform 360ms cubic-bezier(0.22, 1, 0.36, 1),
-        opacity 220ms ease;
+        transform 340ms cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 200ms ease;
     opacity: 0;
 }
 
@@ -509,179 +443,99 @@ button.account-menu-item {
     opacity: 1;
 }
 
+/* Compact Floating Text Bubble (Official ZPPSU Forest Green — 9.00:1 AAA) */
 .qt-guide-bubble {
     position: relative;
-    width: min(352px, calc(100vw - 24px));
-    background: #11241B;
-    color: #F4F7F5;
-    border: 1px solid rgba(102, 212, 151, 0.28);
-    border-radius: 18px;
-    padding: 13px 16px 12px;
+    width: min(322px, calc(100vw - 24px));
+    background: #105430;
+    color: #FFFFFF;
+    border-radius: 14px;
+    padding: 10px 14px 11px;
     box-shadow:
-        0 18px 42px rgba(10, 22, 16, 0.34),
-        0 4px 12px rgba(10, 22, 16, 0.16);
+        0 10px 26px rgba(10, 28, 18, 0.28),
+        0 2px 6px rgba(10, 28, 18, 0.14);
 }
 
 [data-theme="dark"] .qt-guide-bubble {
-    background: #161B22;
+    background: #165B37;
     color: #F0F6FC;
-    border: 1px solid #30363D;
-    box-shadow:
-        0 20px 50px rgba(1, 4, 9, 0.80),
-        0 0 0 1px rgba(63, 185, 80, 0.24);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 14px 36px rgba(1, 4, 9, 0.70);
 }
 
+/* Small crisp speech pointer toward highlighted element */
 .qt-bubble-pointer {
     position: absolute;
-    width: 11px;
-    height: 11px;
+    width: 9px;
+    height: 9px;
     background: inherit;
-    border-left: 1px solid rgba(102, 212, 151, 0.28);
-    border-top: 1px solid rgba(102, 212, 151, 0.28);
     transform: rotate(45deg);
     pointer-events: none;
-}
-
-[data-theme="dark"] .qt-bubble-pointer {
-    border-left-color: #30363D;
-    border-top-color: #30363D;
+    border-radius: 1.5px;
 }
 
 .qt-guide-float[data-place="bottom-right"] .qt-bubble-pointer {
-    top: -6px;
-    left: 24px;
+    top: -4px;
+    left: 18px;
 }
 
 .qt-guide-float[data-place="bottom-left"] .qt-bubble-pointer {
-    top: -6px;
-    right: 24px;
+    top: -4px;
+    right: 18px;
 }
 
 .qt-guide-float[data-place="top-right"] .qt-bubble-pointer {
-    bottom: -6px;
-    left: 24px;
-    transform: rotate(225deg);
+    bottom: -4px;
+    left: 18px;
 }
 
 .qt-guide-float[data-place="top-left"] .qt-bubble-pointer {
-    bottom: -6px;
-    right: 24px;
-    transform: rotate(225deg);
+    bottom: -4px;
+    right: 18px;
 }
 
-/* Segmented Step Progress Mini-Bar */
-.qt-progress-bars {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    margin-bottom: 10px;
-}
-
-.qt-progress-seg {
-    flex: 1;
-    height: 3px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.16);
-    transition: background 220ms ease;
-}
-
-.qt-progress-seg.is-done {
-    background: rgba(102, 212, 151, 0.58);
-}
-
-.qt-progress-seg.is-current {
-    background: #66D497;
-}
-
-[data-theme="dark"] .qt-progress-seg {
-    background: #21262D;
-}
-
-[data-theme="dark"] .qt-progress-seg.is-done {
-    background: rgba(63, 185, 80, 0.48);
-}
-
-[data-theme="dark"] .qt-progress-seg.is-current {
-    background: #3FB950;
-}
-
-/* Conversational Speaker Header: Edgar Coronel portrait + name + topic */
+/* Minimal Speaker Row inside Bubble: Portrait + Name ONLY */
 .qt-bubble-head {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    margin-bottom: 8px;
-}
-
-.qt-bubble-speaker {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
+    gap: 7px;
+    margin-bottom: 5px;
 }
 
 .qt-bubble-avatar {
-    width: 26px;
-    height: 26px;
-    border: 1.5px solid rgba(102, 212, 151, 0.55);
-}
-
-[data-theme="dark"] .qt-bubble-avatar {
-    background: #21262D;
-    border-color: #3FB950;
+    width: 21px;
+    height: 21px;
+    border: 1.5px solid rgba(255, 255, 255, 0.55);
 }
 
 .qt-guide-name {
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 700;
-    color: #FFFFFF;
+    color: rgba(255, 255, 255, 0.96);
     line-height: 1.2;
 }
 
-.qt-step-kicker {
-    font-family: var(--font-mono);
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-    color: #66D497;
-    white-space: nowrap;
-}
-
-[data-theme="dark"] .qt-step-kicker {
-    color: #56D364;
-}
-
+/* Pure Floating Message Text */
 .qt-bubble-copy {
     margin: 0;
-    font-size: 13.75px;
-    font-weight: 400;
-    line-height: 1.52;
-    color: #E6EFEA;
+    font-size: 13.5px;
+    font-weight: 500;
+    line-height: 1.46;
+    color: #FFFFFF;
 }
 
 .qt-bubble-copy.is-anim {
-    animation: qtMsgReveal 240ms cubic-bezier(0.22, 1, 0.36, 1);
+    animation: qtMsgReveal 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-[data-theme="dark"] .qt-bubble-copy {
-    color: #E6EDF3;
-}
-
-/* Inline Conversational Controls */
-.qt-bubble-foot {
+/* Lightweight Controls Floating OUTSIDE beneath the bubble (zero modal footer!) */
+.qt-float-controls {
+    width: min(322px, calc(100vw - 24px));
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    margin-top: 12px;
-    padding-top: 9px;
-    border-top: 1px solid rgba(255, 255, 255, 0.14);
-}
-
-[data-theme="dark"] .qt-bubble-foot {
-    border-top-color: #21262D;
+    padding: 0 2px;
 }
 
 .qt-foot-left {
@@ -693,38 +547,27 @@ button.account-menu-item {
 .qt-foot-right {
     display: inline-flex;
     align-items: center;
-    gap: 9px;
-}
-
-.qt-step-counter {
-    font-family: var(--font-mono);
-    font-size: 11px;
-    font-weight: 600;
-    color: #A8BDB1;
-    font-variant-numeric: tabular-nums;
-}
-
-[data-theme="dark"] .qt-step-counter {
-    color: #8B949E;
+    gap: 8px;
 }
 
 .qt-ctrl-ghost {
-    background: transparent;
-    border: none;
-    padding: 5px 9px;
-    min-height: 30px;
+    background: rgba(255, 255, 255, 0.90);
+    border: 1px solid rgba(27, 36, 32, 0.14);
+    padding: 4px 10px;
+    min-height: 28px;
     border-radius: 999px;
     font-family: var(--font-body);
-    font-size: 12px;
+    font-size: 11.75px;
     font-weight: 600;
-    color: #DCE5DF;
+    color: #1B2420;
     cursor: pointer;
-    transition: background 130ms ease, color 130ms ease;
+    box-shadow: 0 2px 6px rgba(10, 22, 16, 0.12);
+    transition: background 120ms ease, color 120ms ease;
 }
 
 .qt-ctrl-ghost:hover {
-    background: rgba(255, 255, 255, 0.12);
-    color: #FFFFFF;
+    background: #FFFFFF;
+    color: #0A3820;
 }
 
 .qt-ctrl-ghost[hidden] {
@@ -732,7 +575,10 @@ button.account-menu-item {
 }
 
 [data-theme="dark"] .qt-ctrl-ghost {
-    color: #8B949E;
+    background: #161B22;
+    border-color: #30363D;
+    color: #C9D1D9;
+    box-shadow: 0 4px 12px rgba(1, 4, 9, 0.50);
 }
 
 [data-theme="dark"] .qt-ctrl-ghost:hover {
@@ -744,23 +590,23 @@ button.account-menu-item {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 5px;
-    padding: 5px 14px;
-    min-height: 30px;
+    gap: 4px;
+    padding: 4px 13px;
+    min-height: 28px;
     border-radius: 999px;
-    border: 1px solid transparent;
-    background: #FFFFFF;
-    color: #0E4728;
+    border: 1px solid #0A3820;
+    background: #105430;
+    color: #FFFFFF;
     font-family: var(--font-body);
-    font-size: 12.25px;
-    font-weight: 700;
+    font-size: 11.75px;
+    font-weight: 600;
     cursor: pointer;
-    box-shadow: 0 2px 6px rgba(1, 4, 9, 0.18);
-    transition: background 130ms ease, transform 130ms ease;
+    box-shadow: 0 2px 8px rgba(10, 28, 18, 0.24);
+    transition: background 120ms ease, transform 120ms ease;
 }
 
 .qt-ctrl-next:hover {
-    background: #EAF5EE;
+    background: #0C4326;
     transform: translateY(-1px);
 }
 
@@ -776,7 +622,7 @@ button.account-menu-item {
 
 .qt-ctrl-ghost:focus-visible,
 .qt-ctrl-next:focus-visible {
-    outline: 2px solid #66D497 !important;
+    outline: 2px solid #105430 !important;
     outline-offset: 2px;
 }
 
@@ -785,11 +631,11 @@ button.account-menu-item {
     outline-color: #58A6FF !important;
 }
 
-/* ---- Sequential Pop-Up & Beacon Keyframes -------------------------- */
+/* ---- Animations ---------------------------------------------------- */
 @keyframes qtSeqPop {
     0% {
         opacity: 0;
-        transform: translateY(12px) scale(0.93);
+        transform: translateY(10px) scale(0.94);
     }
     100% {
         opacity: 1;
@@ -808,21 +654,10 @@ button.account-menu-item {
     }
 }
 
-@keyframes qtBeaconPulse {
-    0% {
-        transform: scale(0.75);
-        opacity: 0.9;
-    }
-    100% {
-        transform: scale(1.9);
-        opacity: 0;
-    }
-}
-
 @keyframes qtMsgReveal {
     from {
         opacity: 0;
-        transform: translateY(5px);
+        transform: translateY(4px);
     }
     to {
         opacity: 1;
@@ -833,23 +668,24 @@ button.account-menu-item {
 /* ---- Responsive Adaptation (Mobile & Small Laptops) ---------------- */
 @media (max-width: 640px) {
     .qt-chat-stage {
-        max-width: min(350px, calc(100vw - 24px));
+        max-width: min(344px, calc(100vw - 24px));
     }
     .qt-chat-pill {
         font-size: 13.75px;
-        padding: 10px 14px;
+        padding: 9px 14px;
     }
     .qt-btn-accept,
     .qt-btn-decline {
-        min-height: 42px;
+        min-height: 40px;
     }
-    .qt-guide-bubble {
-        width: min(322px, calc(100vw - 20px));
-        padding: 12px 14px 11px;
+    .qt-guide-bubble,
+    .qt-float-controls {
+        width: min(306px, calc(100vw - 20px));
     }
     .qt-ctrl-ghost,
     .qt-ctrl-next {
         min-height: 34px;
+        padding-inline: 12px;
     }
 }
 
@@ -866,8 +702,7 @@ button.account-menu-item {
     .qt-guide-float,
     .qt-zoom-target,
     .qt-zoom-target-lg,
-    .qt-bubble-copy,
-    .qt-beacon::after {
+    .qt-bubble-copy {
         animation: none !important;
         transition: none !important;
     }

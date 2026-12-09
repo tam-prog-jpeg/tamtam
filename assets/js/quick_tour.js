@@ -48,10 +48,7 @@
         panes: null,
         spotlightEl: null,
         floatEl: null,
-        progressEl: null,
-        kickerEl: null,
         copyEl: null,
-        counterEl: null,
         prevBtn: null,
         skipBtn: null,
         nextBtn: null
@@ -441,28 +438,23 @@
             '<div class="qt-blur-pane" id="qtPaneRight" aria-hidden="true" hidden></div>',
             '<div class="qt-blur-pane" id="qtPaneBottom" aria-hidden="true" hidden></div>',
             '<div class="qt-blur-pane" id="qtPaneLeft" aria-hidden="true" hidden></div>',
-            '<div class="qt-spotlight" id="qtSpotlight" aria-hidden="true" hidden><span class="qt-beacon"></span></div>',
+            '<div class="qt-spotlight" id="qtSpotlight" aria-hidden="true" hidden></div>',
             '<div class="qt-guide-float" id="qtGuideFloat" role="dialog" aria-modal="false" aria-label="Guided Tour Step" data-place="bottom-right" hidden>',
             '  <div class="qt-guide-bubble">',
             '    <span class="qt-bubble-pointer" aria-hidden="true"></span>',
-            '    <div class="qt-progress-bars" id="qtProgressBars" aria-hidden="true"></div>',
             '    <div class="qt-bubble-head">',
-            '      <span class="qt-bubble-speaker">',
-            '        <span class="qt-avatar-slot qt-bubble-avatar" data-tour-guide-avatar aria-hidden="true"></span>',
-            '        <span class="qt-guide-name" data-tour-guide-name></span>',
-            '      </span>',
-            '      <span class="qt-step-kicker" id="qtStepKicker"></span>',
+            '      <span class="qt-avatar-slot qt-bubble-avatar" data-tour-guide-avatar aria-hidden="true"></span>',
+            '      <span class="qt-guide-name" data-tour-guide-name></span>',
             '    </div>',
             '    <p class="qt-bubble-copy" id="qtBubbleCopy"></p>',
-            '    <div class="qt-bubble-foot">',
-            '      <div class="qt-foot-left">',
-            '        <button type="button" class="qt-ctrl-ghost" id="qtPrevBtn">Back</button>',
-            '        <button type="button" class="qt-ctrl-ghost" id="qtSkipBtn">Skip</button>',
-            '      </div>',
-            '      <div class="qt-foot-right">',
-            '        <span class="qt-step-counter" id="qtStepCounter"></span>',
-            '        <button type="button" class="qt-ctrl-next" id="qtNextBtn">Next</button>',
-            '      </div>',
+            '  </div>',
+            '  <div class="qt-float-controls">',
+            '    <div class="qt-foot-left">',
+            '      <button type="button" class="qt-ctrl-ghost" id="qtPrevBtn">Back</button>',
+            '      <button type="button" class="qt-ctrl-ghost" id="qtSkipBtn">Skip</button>',
+            '    </div>',
+            '    <div class="qt-foot-right">',
+            '      <button type="button" class="qt-ctrl-next" id="qtNextBtn">Next</button>',
             '    </div>',
             '  </div>',
             '</div>'
@@ -480,10 +472,7 @@
         };
         state.spotlightEl = root.querySelector('#qtSpotlight');
         state.floatEl = root.querySelector('#qtGuideFloat');
-        state.progressEl = root.querySelector('#qtProgressBars');
-        state.kickerEl = root.querySelector('#qtStepKicker');
         state.copyEl = root.querySelector('#qtBubbleCopy');
-        state.counterEl = root.querySelector('#qtStepCounter');
         state.prevBtn = root.querySelector('#qtPrevBtn');
         state.skipBtn = root.querySelector('#qtSkipBtn');
         state.nextBtn = root.querySelector('#qtNextBtn');
@@ -526,18 +515,6 @@
         }
     }
 
-    function renderProgressSegments(activeIdx, total) {
-        if (!state.progressEl) return;
-        var html = [];
-        for (var i = 0; i < total; i++) {
-            var cls = 'qt-progress-seg';
-            if (i < activeIdx) cls += ' is-done';
-            else if (i === activeIdx) cls += ' is-current';
-            html.push('<span class="' + cls + '"></span>');
-        }
-        state.progressEl.innerHTML = html.join('');
-    }
-
     function runSequentialChat(messages, actionsHtml, onReady) {
         clearSeqTimers();
 
@@ -554,7 +531,6 @@
             '  <div class="qt-chat-row">',
             '    <div class="qt-avatar-wrap" id="qtSeqAvatar" aria-hidden="true">',
             '      <span class="qt-avatar-slot qt-intro-avatar" data-tour-guide-avatar></span>',
-            '      <span class="qt-avatar-status"></span>',
             '    </div>',
             '    <div class="qt-chat-bubbles">',
             bubblesMarkup,
@@ -791,15 +767,12 @@
                         state.activeNavClass = true;
                     }
 
-                    renderProgressSegments(idx, state.steps.length);
-                    state.kickerEl.textContent = step.kicker || 'Quick Tour';
                     state.copyEl.classList.remove('is-anim');
                     void state.copyEl.offsetWidth;
                     state.copyEl.textContent = step.text || '';
                     if (!reducedMotion) state.copyEl.classList.add('is-anim');
 
                     state.prevBtn.hidden = (idx === 0);
-                    state.counterEl.textContent = (idx + 1) + ' / ' + state.steps.length;
                     state.nextBtn.textContent = (idx === state.steps.length - 1) ? 'Finish' : 'Next';
 
                     setPanesVisible(true);
