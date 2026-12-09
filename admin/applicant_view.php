@@ -72,7 +72,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'toggl
     redirect('admin/applicant_view.php?id=' . $applicantId);
 }
 
-$delSelectView = $hasSoftDel ? ', u.deleted_at, du.username AS deleted_by_username' : ', NULL AS deleted_at, NULL AS deleted_by_username';
+$delSelectView = $hasSoftDel ? ', u.deleted_at, u.archived_email, u.archived_username, du.username AS deleted_by_username' : ', NULL AS deleted_at, NULL AS archived_email, NULL AS archived_username, NULL AS deleted_by_username';
 $delJoinView   = $hasSoftDel ? 'LEFT JOIN users du ON du.user_id = u.deleted_by' : '';
 $stmt = mysqli_prepare($conn, "
     SELECT ap.*, u.first_name, u.middle_initial, u.last_name, u.email, u.contact_number, u.status, u.is_verified, u.avatar, u.username, u.created_at{$delSelectView},
@@ -194,7 +194,7 @@ require_once __DIR__ . '/../includes/header.php';
                 </div>
                 <div style="min-width:0;">
                     <div style="font-weight:700;font-family:var(--font-mono);font-size:13.5px;color:var(--color-text);word-break:break-word;"><?= clean(format_user_row_name($applicant)) ?></div>
-                    <div style="font-size:12.5px;color:var(--color-text-muted);word-break:break-word;"><?= clean($applicant['email']) ?></div>
+                    <div style="font-size:12.5px;color:var(--color-text-muted);word-break:break-word;"><?= clean(user_display_email($applicant)) ?></div>
                 </div>
             </div>
 
@@ -202,11 +202,11 @@ require_once __DIR__ . '/../includes/header.php';
             <dl class="dossier-summary-list">
                 <div class="dossier-summary-row">
                     <dt>Username</dt>
-                    <dd style="font-family:var(--font-mono);font-size:13px;font-weight:600;"><?= clean($applicant['username']) ?></dd>
+                    <dd style="font-family:var(--font-mono);font-size:13px;font-weight:600;"><?= clean(user_display_username($applicant)) ?></dd>
                 </div>
                 <div class="dossier-summary-row">
                     <dt>Primary Email</dt>
-                    <dd style="font-size:13px;"><?= clean($applicant['email']) ?></dd>
+                    <dd style="font-size:13px;"><?= clean(user_display_email($applicant)) ?></dd>
                 </div>
                 <div class="dossier-summary-row">
                     <dt>Contact Number</dt>

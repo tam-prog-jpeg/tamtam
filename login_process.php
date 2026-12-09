@@ -56,6 +56,7 @@ $hasTourCol   = ensure_quick_tour_column($conn);
 $tourSelect   = $hasTourCol ? ', u.quick_tour_seen' : ', 1 AS quick_tour_seen';
 $hasSoftDel   = ensure_user_soft_delete_columns($conn);
 $delSelect    = $hasSoftDel ? ', u.deleted_at' : ', NULL AS deleted_at';
+$delOrder     = $hasSoftDel ? ' ORDER BY (u.deleted_at IS NULL) DESC, u.user_id DESC' : '';
 
 $stmt = mysqli_prepare($conn, "
     SELECT u.user_id, u.username, u.email, u.password_hash,
@@ -63,13 +64,34 @@ $stmt = mysqli_prepare($conn, "
            u.status, u.is_verified, u.avatar{$promptSelect}{$tourSelect}{$delSelect}, r.role_name
     FROM users u
     JOIN roles r ON r.role_id = u.role_id
-    WHERE u.username = ? OR u.email = ?
+    WHERE u.username = ? OR u.email = ?{$delOrder}
     LIMIT 1
 ");
 mysqli_stmt_bind_param($stmt, 'ss', $identifier, $identifier);
 mysqli_stmt_execute($stmt);
 $user = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
 mysqli_stmt_close($stmt);
+
+// If no active match exists, check archived credentials so deleted accounts get an honest explanation
+if (!$user && $hasSoftDel) {
+    $arcStmt = mysqli_prepare($conn, "
+        SELECT u.user_id, u.username, u.archived_username, u.email, u.password_hash,
+               u.first_name, u.middle_initial, u.last_name,
+               u.status, u.is_verified, u.avatar{$promptSelect}{$tourSelect}, u.deleted_at, r.role_name
+        FROM users u
+        JOIN roles r ON r.role_id = u.role_id
+        WHERE u.deleted_at IS NOT NULL
+          AND (u.archived_username = ? OR u.archived_email = ?)
+        ORDER BY u.deleted_at DESC, u.user_id DESC
+        LIMIT 1
+    ");
+    if ($arcStmt) {
+        mysqli_stmt_bind_param($arcStmt, 'ss', $identifier, $identifier);
+        mysqli_stmt_execute($arcStmt);
+        $user = mysqli_fetch_assoc(mysqli_stmt_get_result($arcStmt));
+        mysqli_stmt_close($arcStmt);
+    }
+}
 
 $genericError = 'Invalid username/email or password.';
 // Constant-time dummy bcrypt check mitigates username-timing enumeration
@@ -88,8 +110,9 @@ if (!$user || !$pwdValid) {
 }
 
 if (!empty($user['deleted_at'])) {
-    log_audit($conn, (int) $user['user_id'], 'login_blocked_deleted', 'Blocked login for soft-deleted account (' . $user['username'] . ')');
-    set_flash('error', 'This account is no longer active. Please contact the ZPPSU-IPO office.');
+    $delUserLabel = user_display_username($user);
+    log_audit($conn, (int) $user['user_id'], 'login_blocked_deleted', 'Blocked login for soft-deleted account (' . $delUserLabel . ')');
+    set_flash('error', 'This account has been deleted/archived. You may register a new account using this email, or ask the ZPPSU-IPO Administrator to restore it.');
     redirect('login.php');
 }
 

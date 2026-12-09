@@ -1192,8 +1192,10 @@ function render_avatar_inner(?string $avatarPath, string $initials, int $size = 
 }
 
 /**
- * Idempotently ensure `users.deleted_at` and `users.deleted_by` exist once per
- * request so accounts support soft deletion without breaking older DB dumps.
+ * Idempotently ensure `users.deleted_at`, `users.deleted_by`,
+ * `users.archived_email`, and `users.archived_username` exist once per
+ * request so soft-deleted accounts release their email/username for reuse
+ * without breaking older DB dumps or historical foreign keys.
  */
 function ensure_user_soft_delete_columns(mysqli $conn): bool
 {
@@ -1201,27 +1203,55 @@ function ensure_user_soft_delete_columns(mysqli $conn): bool
     if ($checked !== null) {
         return $checked;
     }
-    $c1 = @mysqli_query($conn, "SHOW COLUMNS FROM users LIKE 'deleted_at'");
-    $c2 = @mysqli_query($conn, "SHOW COLUMNS FROM users LIKE 'deleted_by'");
-    if ($c1 && mysqli_num_rows($c1) > 0 && $c2 && mysqli_num_rows($c2) > 0) {
+    $res = @mysqli_query(
+        $conn,
+        "SELECT COLUMN_NAME FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users'
+           AND COLUMN_NAME IN ('deleted_at','deleted_by','archived_email','archived_username')"
+    );
+    $found = [];
+    if ($res) {
+        while ($row = mysqli_fetch_assoc($res)) {
+            $found[$row['COLUMN_NAME']] = true;
+        }
+    }
+    if (isset($found['deleted_at'], $found['deleted_by'], $found['archived_email'], $found['archived_username'])) {
         $checked = true;
         return true;
     }
-    $ok = (bool) @mysqli_query(
+    @mysqli_query(
         $conn,
         "ALTER TABLE users
             ADD COLUMN IF NOT EXISTS deleted_at DATETIME DEFAULT NULL AFTER updated_at,
             ADD COLUMN IF NOT EXISTS deleted_by INT UNSIGNED DEFAULT NULL AFTER deleted_at,
+            ADD COLUMN IF NOT EXISTS archived_email VARCHAR(150) DEFAULT NULL AFTER deleted_by,
+            ADD COLUMN IF NOT EXISTS archived_username VARCHAR(50) DEFAULT NULL AFTER archived_email,
             ADD INDEX IF NOT EXISTS idx_users_deleted_at (deleted_at)"
     );
-    if (!$ok) {
-        // Fallback check in case index/column existed partially on MySQL 8 without IF NOT EXISTS
-        $c1b = @mysqli_query($conn, "SHOW COLUMNS FROM users LIKE 'deleted_at'");
-        $c2b = @mysqli_query($conn, "SHOW COLUMNS FROM users LIKE 'deleted_by'");
-        $ok = (bool) ($c1b && mysqli_num_rows($c1b) > 0 && $c2b && mysqli_num_rows($c2b) > 0);
-    }
+    $c1 = @mysqli_query($conn, "SHOW COLUMNS FROM users LIKE 'deleted_at'");
+    $c2 = @mysqli_query($conn, "SHOW COLUMNS FROM users LIKE 'deleted_by'");
+    $ok = (bool) ($c1 && mysqli_num_rows($c1) > 0 && $c2 && mysqli_num_rows($c2) > 0);
     $checked = $ok;
     return $checked;
+}
+
+/**
+ * Return the human-readable email/username for active or soft-deleted user rows.
+ */
+function user_display_email(array $row): string
+{
+    if (!empty($row['deleted_at']) && !empty($row['archived_email'])) {
+        return (string) $row['archived_email'];
+    }
+    return (string) ($row['email'] ?? '');
+}
+
+function user_display_username(array $row): string
+{
+    if (!empty($row['deleted_at']) && !empty($row['archived_username'])) {
+        return (string) $row['archived_username'];
+    }
+    return (string) ($row['username'] ?? '');
 }
 
 /**

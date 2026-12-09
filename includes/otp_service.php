@@ -118,8 +118,11 @@ function otp_send_registration_code(mysqli $conn, string $rawEmail, string $ipAd
         return ['ok' => false, 'code' => 'invalid_email', 'message' => 'Please enter a valid email address.'];
     }
 
-    // Prevent sending OTPs to addresses that already own an account
-    $chkUser = mysqli_prepare($conn, "SELECT user_id FROM users WHERE LOWER(email) = ? LIMIT 1");
+    // Prevent sending OTPs to addresses that already own an active (non-deleted) account
+    $delClause = (function_exists('ensure_user_soft_delete_columns') && ensure_user_soft_delete_columns($conn))
+        ? ' AND deleted_at IS NULL'
+        : '';
+    $chkUser = mysqli_prepare($conn, "SELECT user_id FROM users WHERE LOWER(email) = ?{$delClause} LIMIT 1");
     mysqli_stmt_bind_param($chkUser, 's', $email);
     mysqli_stmt_execute($chkUser);
     $alreadyRegistered = (mysqli_num_rows(mysqli_stmt_get_result($chkUser)) > 0);

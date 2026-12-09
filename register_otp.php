@@ -117,7 +117,8 @@ if ($action === 'check_username') {
     if (!preg_match('/^[A-Za-z0-9._@-]+$/', $username)) {
         json_reply(['ok' => false, 'available' => false, 'message' => 'Username may contain letters, numbers, dots, underscores, @, or hyphens only.'], 422);
     }
-    $stmt = mysqli_prepare($conn, "SELECT user_id FROM users WHERE LOWER(username) = LOWER(?) LIMIT 1");
+    $delClause = ensure_user_soft_delete_columns($conn) ? ' AND deleted_at IS NULL' : '';
+    $stmt = mysqli_prepare($conn, "SELECT user_id FROM users WHERE LOWER(username) = LOWER(?){$delClause} LIMIT 1");
     mysqli_stmt_bind_param($stmt, 's', $username);
     mysqli_stmt_execute($stmt);
     $taken = (mysqli_num_rows(mysqli_stmt_get_result($stmt)) > 0);

@@ -123,8 +123,9 @@ if ($applicantRoleId <= 0) {
 }
 
 if (empty($errors)) {
-    // utf8mb4_unicode_ci is case-insensitive, allowing direct UNIQUE index lookups
-    $stmt = mysqli_prepare($conn, "SELECT user_id, username, email FROM users WHERE username = ? OR email = ? LIMIT 1");
+    // Only active (non-deleted) accounts reserve usernames and emails
+    $delClause = ensure_user_soft_delete_columns($conn) ? ' AND deleted_at IS NULL' : '';
+    $stmt = mysqli_prepare($conn, "SELECT user_id, username, email FROM users WHERE (username = ? OR email = ?){$delClause} LIMIT 1");
     mysqli_stmt_bind_param($stmt, 'ss', $username, $email);
     mysqli_stmt_execute($stmt);
     $existing = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));

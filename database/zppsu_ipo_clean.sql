@@ -135,6 +135,8 @@ CREATE TABLE `users` (
     `updated_at`          TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     `deleted_at`          DATETIME     DEFAULT NULL,
     `deleted_by`          INT UNSIGNED DEFAULT NULL,
+    `archived_email`      VARCHAR(150) DEFAULT NULL,
+    `archived_username`   VARCHAR(50)  DEFAULT NULL,
     PRIMARY KEY (`user_id`),
     UNIQUE KEY `username` (`username`),
     UNIQUE KEY `email` (`email`),
@@ -152,13 +154,13 @@ INSERT INTO `users` (
     `user_id`, `role_id`, `username`, `email`, `recovery_email`, `password_hash`,
     `first_name`, `middle_initial`, `last_name`, `contact_number`,
     `status`, `is_verified`, `email_verified_at`, `email_notifications`,
-    `avatar`, `avatar_prompt_seen`, `quick_tour_seen`, `deleted_at`, `deleted_by`
+    `avatar`, `avatar_prompt_seen`, `quick_tour_seen`, `deleted_at`, `deleted_by`, `archived_email`, `archived_username`
 ) VALUES (
     1, 1, 'admin', 'admin@zppsu.edu.ph', NULL,
     '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi',
     'SYSTEM', 'A.', 'ADMINISTRATOR', NULL,
     'active', 1, NOW(), 1,
-    NULL, 1, 0, NULL, NULL
+    NULL, 1, 0, NULL, NULL, NULL, NULL
 );
 
 -- ---------------------------------------------------------------------
