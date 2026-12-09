@@ -2225,6 +2225,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     window.openSubmitApplicationModal = openModal;
+    window.closeSubmitApplicationModal = forceCloseModal;
 
     // Delegated open triggers across any Applicant page
     document.addEventListener('click', function (e) {

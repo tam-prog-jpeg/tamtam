@@ -136,7 +136,7 @@ if ($plStmt) {
 $promptSeen  = (int) ($user['avatar_prompt_seen'] ?? 0);
 $hasAvatar   = user_avatar_url($user['avatar'] ?? null) !== null;
 $showOnboard = (!$hasAvatar && $promptSeen === 0 && $priorLogins === 0);
-$showTour    = ((int) ($user['quick_tour_seen'] ?? 0) === 0);
+$showTour    = ((int) ($user['quick_tour_seen'] ?? 0) === 0 && $priorLogins === 0);
 
 session_regenerate_id(true);
 $_SESSION['user_id']                = $uidInt;

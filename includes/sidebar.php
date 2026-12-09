@@ -129,14 +129,6 @@ $isDrawerSidebar = in_array($role, [ROLE_APPLICANT, ROLE_EVALUATOR], true);
     </ul>
 
     <div class="sidebar-footer">
-        <button type="button" class="sidebar-tour-btn" id="sidebarQuickTourBtn" data-start-quick-tour title="Take an interactive Quick Tour of the portal">
-            <span class="sidebar-tour-left">
-                <i data-lucide="compass" aria-hidden="true"></i>
-                <span>Quick Tour</span>
-            </span>
-            <span class="sidebar-tour-tag" aria-hidden="true">Guide</span>
-        </button>
-
         <div class="sidebar-dark-mode-row">
             <span class="dark-mode-label">
                 <i data-lucide="moon" style="width:15px;height:15px;"></i>

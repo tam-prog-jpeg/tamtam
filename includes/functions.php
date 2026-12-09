@@ -1291,13 +1291,21 @@ function ensure_quick_tour_column(mysqli $conn): bool
         $conn,
         "ALTER TABLE users ADD COLUMN IF NOT EXISTS quick_tour_seen TINYINT(1) NOT NULL DEFAULT 0 AFTER avatar_prompt_seen"
     );
+    if ($added) {
+        @mysqli_query(
+            $conn,
+            "UPDATE users u SET u.quick_tour_seen = 1
+             WHERE u.quick_tour_seen = 0
+               AND EXISTS (SELECT 1 FROM audit_logs al WHERE al.user_id = u.user_id AND al.action = 'login')"
+        );
+    }
     $checked = $added;
     return $checked;
 }
 
 /**
  * Determine whether the signed-in user should be offered the one-time
- * conversational Quick Tour welcome introduction on this session.
+ * Quick Tour automatically (strictly first-time account login only).
  */
 function should_show_quick_tour(mysqli $conn, int $userId): bool
 {
@@ -1312,15 +1320,24 @@ function should_show_quick_tour(mysqli $conn, int $userId): bool
         return false;
     }
     $seen = 1;
-    $st = @mysqli_prepare($conn, "SELECT quick_tour_seen FROM users WHERE user_id = ? LIMIT 1");
+    $loginCount = 2;
+    $st = @mysqli_prepare(
+        $conn,
+        "SELECT u.quick_tour_seen,
+                (SELECT COUNT(*) FROM audit_logs al WHERE al.user_id = u.user_id AND al.action = 'login') AS login_cnt
+         FROM users u
+         WHERE u.user_id = ?
+         LIMIT 1"
+    );
     if ($st) {
         mysqli_stmt_bind_param($st, 'i', $userId);
         mysqli_stmt_execute($st);
         $row = mysqli_fetch_assoc(mysqli_stmt_get_result($st));
-        $seen = (int) ($row['quick_tour_seen'] ?? 0);
+        $seen = (int) ($row['quick_tour_seen'] ?? 1);
+        $loginCount = (int) ($row['login_cnt'] ?? 2);
         mysqli_stmt_close($st);
     }
-    $_SESSION['show_quick_tour'] = ($seen === 0);
+    $_SESSION['show_quick_tour'] = ($seen === 0 && $loginCount <= 1);
     return $_SESSION['show_quick_tour'];
 }
 
