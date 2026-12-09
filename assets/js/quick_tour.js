@@ -41,8 +41,6 @@
         modalOpenedByTour: false,
         activeTargetEl: null,
         activeNavClass: false,
-        stepInteracted: true,
-        interactionCleanup: null,
         cam: {
             stageEl: null,
             ox: 0,
@@ -59,12 +57,8 @@
         veilEl: null,
         panes: null,
         spotlightEl: null,
-        cursorEl: null,
-        cursorTagEl: null,
         floatEl: null,
-        headlineEl: null,
         copyEl: null,
-        followStatusEl: null,
         prevBtn: null,
         skipBtn: null,
         nextBtn: null
@@ -492,7 +486,7 @@
             ];
         }
 
-        var validSteps = candidates.filter(function (step) {
+        return candidates.filter(function (step) {
             if (step.inRequestModal) {
                 return !!document.getElementById('submitAppModal');
             }
@@ -501,26 +495,6 @@
             if (step.inSidebar) return true;
             return isElementRenderable(el);
         });
-
-        // Prepend the interactive "Follow my cursor" step right after "Yes, show me"
-        if (validSteps.length > 0) {
-            var leadTarget = validSteps[0];
-            validSteps.unshift({
-                selector: leadTarget.selector,
-                inSidebar: !!leadTarget.inSidebar,
-                inTopbar: !!leadTarget.inTopbar,
-                isNavPill: !!leadTarget.isNavPill,
-                isFollowCursor: true,
-                requireInteraction: true,
-                headline: 'Follow my cursor',
-                text: 'Point to or click the highlighted area to unlock the next step.',
-                pad: typeof leadTarget.pad === 'number' ? leadTarget.pad : 10,
-                radius: leadTarget.radius || 14,
-                zoomSize: leadTarget.zoomSize || 'lg'
-            });
-        }
-
-        return validSteps;
     }
 
     function closeAllDropdowns() {
@@ -554,96 +528,6 @@
         });
     }
 
-    function detachInteractionGate() {
-        if (typeof state.interactionCleanup === 'function') {
-            state.interactionCleanup();
-            state.interactionCleanup = null;
-        }
-        if (state.spotlightEl) {
-            state.spotlightEl.classList.remove('is-interactive-target', 'is-confirmed');
-        }
-        if (state.cursorEl) {
-            state.cursorEl.classList.remove('is-confirmed');
-        }
-    }
-
-    function attachInteractionGate(step, el) {
-        detachInteractionGate();
-        if (!step || !step.requireInteraction || !el) {
-            state.stepInteracted = true;
-            if (state.nextBtn) {
-                state.nextBtn.disabled = false;
-                state.nextBtn.removeAttribute('aria-disabled');
-            }
-            if (state.followStatusEl) state.followStatusEl.hidden = true;
-            return;
-        }
-
-        state.stepInteracted = false;
-        if (state.nextBtn) {
-            state.nextBtn.disabled = true;
-            state.nextBtn.setAttribute('aria-disabled', 'true');
-        }
-        if (state.spotlightEl) {
-            state.spotlightEl.classList.add('is-interactive-target');
-        }
-        if (state.cursorTagEl) {
-            state.cursorTagEl.textContent = 'Follow my cursor';
-            state.cursorTagEl.hidden = false;
-        }
-        if (state.followStatusEl) {
-            state.followStatusEl.classList.remove('is-done');
-            state.followStatusEl.textContent = 'Waiting: point to or click the highlighted area';
-            state.followStatusEl.hidden = false;
-        }
-
-        var markInteracted = function (e) {
-            if (!state.active || state.phase !== 'steps') return;
-            // Prevent accidental link navigation when clicking the target during this interactive cue
-            if (e && e.type === 'click') {
-                e.preventDefault();
-                e.stopPropagation();
-            }
-            if (state.stepInteracted) return;
-            state.stepInteracted = true;
-
-            if (state.spotlightEl) {
-                state.spotlightEl.classList.remove('is-interactive-target');
-                state.spotlightEl.classList.add('is-confirmed');
-            }
-            if (state.cursorEl) {
-                state.cursorEl.classList.add('is-confirmed');
-            }
-            if (state.cursorTagEl) {
-                state.cursorTagEl.textContent = '✓ Ready';
-            }
-            if (state.followStatusEl) {
-                state.followStatusEl.classList.add('is-done');
-                state.followStatusEl.textContent = '✓ Great — click Next to continue.';
-                state.followStatusEl.hidden = false;
-            }
-            if (state.nextBtn) {
-                state.nextBtn.disabled = false;
-                state.nextBtn.removeAttribute('aria-disabled');
-                try { state.nextBtn.focus({ preventScroll: true }); } catch (err) { state.nextBtn.focus(); }
-            }
-        };
-
-        el.addEventListener('pointerenter', markInteracted);
-        el.addEventListener('mouseenter', markInteracted);
-        el.addEventListener('pointerdown', markInteracted, true);
-        el.addEventListener('click', markInteracted, true);
-        el.addEventListener('focusin', markInteracted);
-
-        state.interactionCleanup = function () {
-            el.removeEventListener('pointerenter', markInteracted);
-            el.removeEventListener('mouseenter', markInteracted);
-            el.removeEventListener('pointerdown', markInteracted, true);
-            el.removeEventListener('click', markInteracted, true);
-            el.removeEventListener('focusin', markInteracted);
-        };
-    }
-
     function ensureRootDom() {
         if (state.root) return state.root;
 
@@ -659,12 +543,6 @@
             '<div class="qt-blur-pane" id="qtPaneBottom" aria-hidden="true" hidden></div>',
             '<div class="qt-blur-pane" id="qtPaneLeft" aria-hidden="true" hidden></div>',
             '<div class="qt-spotlight" id="qtSpotlight" aria-hidden="true" hidden></div>',
-            '<div class="qt-guide-cursor" id="qtGuideCursor" aria-hidden="true" hidden>',
-            '  <svg class="qt-guide-cursor-svg" viewBox="0 0 24 24" fill="none">',
-            '    <path d="M4.5 3.5L19.5 11.2L12.6 13.1L10.3 19.8L4.5 3.5Z" fill="#105430" stroke="#FFFFFF" stroke-width="1.8" stroke-linejoin="round"/>',
-            '  </svg>',
-            '  <span class="qt-guide-cursor-tag" id="qtCursorTag" hidden>Follow my cursor</span>',
-            '</div>',
             '<div class="qt-guide-float" id="qtGuideFloat" role="dialog" aria-modal="false" aria-label="Guided Tour Step" data-place="bottom-right" hidden>',
             '  <div class="qt-guide-bubble">',
             '    <span class="qt-bubble-pointer" aria-hidden="true"></span>',
@@ -672,9 +550,7 @@
             '      <span class="qt-avatar-slot qt-bubble-avatar" data-tour-guide-avatar aria-hidden="true"></span>',
             '      <span class="qt-guide-name" data-tour-guide-name></span>',
             '    </div>',
-            '    <p class="qt-follow-headline" id="qtFollowHeadline" hidden></p>',
             '    <p class="qt-bubble-copy" id="qtBubbleCopy"></p>',
-            '    <div class="qt-follow-status" id="qtFollowStatus" role="status" aria-live="polite" hidden></div>',
             '  </div>',
             '  <div class="qt-float-controls">',
             '    <div class="qt-foot-left">',
@@ -699,12 +575,8 @@
             left: root.querySelector('#qtPaneLeft')
         };
         state.spotlightEl = root.querySelector('#qtSpotlight');
-        state.cursorEl = root.querySelector('#qtGuideCursor');
-        state.cursorTagEl = root.querySelector('#qtCursorTag');
         state.floatEl = root.querySelector('#qtGuideFloat');
-        state.headlineEl = root.querySelector('#qtFollowHeadline');
         state.copyEl = root.querySelector('#qtBubbleCopy');
-        state.followStatusEl = root.querySelector('#qtFollowStatus');
         state.prevBtn = root.querySelector('#qtPrevBtn');
         state.skipBtn = root.querySelector('#qtSkipBtn');
         state.nextBtn = root.querySelector('#qtNextBtn');
@@ -1122,14 +994,6 @@
 
         state.floatEl.setAttribute('data-place', placeV + '-' + placeH);
         state.floatEl.style.transform = 'translate3d(' + Math.round(floatX) + 'px, ' + Math.round(floatY) + 'px, 0)';
-
-        if (state.cursorEl) {
-            var curX = step.isNavPill
-                ? Math.min(vw - 36, boxRight - 14)
-                : Math.min(vw - 36, Math.round(boxLeft + Math.min(boxWidth * 0.56, Math.max(28, boxWidth - 36))));
-            var curY = Math.min(vh - 36, Math.round(boxTop + Math.min(boxHeight * 0.62, Math.max(18, boxHeight - 12))));
-            state.cursorEl.style.transform = 'translate3d(' + curX + 'px, ' + curY + 'px, 0)';
-        }
     }
 
     function showStep(idx) {
@@ -1142,7 +1006,6 @@
         state.index = idx;
         state.phase = 'steps';
         clearTargetHighlight();
-        detachInteractionGate();
         closeAllDropdowns();
 
         var step = state.steps[idx];
@@ -1220,16 +1083,6 @@
                         state.activeNavClass = true;
                     }
 
-                    if (state.headlineEl) {
-                        if (step.headline) {
-                            state.headlineEl.textContent = step.headline;
-                            state.headlineEl.hidden = false;
-                        } else {
-                            state.headlineEl.textContent = '';
-                            state.headlineEl.hidden = true;
-                        }
-                    }
-
                     state.copyEl.classList.remove('is-anim');
                     void state.copyEl.offsetWidth;
                     state.copyEl.textContent = step.text || '';
@@ -1238,25 +1091,11 @@
                     state.prevBtn.hidden = (idx === 0);
                     state.nextBtn.textContent = (idx === state.steps.length - 1) ? 'Finish' : 'Next';
 
-                    if (state.cursorTagEl) {
-                        state.cursorTagEl.hidden = !step.isFollowCursor;
-                    }
-
                     clearHideTimers();
                     state.spotlightEl.hidden = false;
                     state.floatEl.hidden = false;
-                    if (state.cursorEl) {
-                        state.cursorEl.hidden = false;
-                        if (step.isFollowCursor && !state.cursorEl.classList.contains('is-visible')) {
-                            // Start smoothly near viewport center before gliding onto the highlighted target
-                            state.cursorEl.style.transform = 'translate3d(' + Math.round(window.innerWidth * 0.48) + 'px, ' + Math.round(window.innerHeight * 0.52) + 'px, 0)';
-                            void state.cursorEl.offsetWidth;
-                        }
-                    }
 
-                    attachInteractionGate(step, el);
-
-                    // Zoom the actual screen smoothly onto this section & move spotlight/bubble/cursor in lockstep
+                    // Zoom the actual screen smoothly onto this section & move spotlight/bubble in lockstep
                     var predRect = applyScreenZoomToElement(step, el);
                     positionSpotlightAndGuide(step, predRect);
                     setPanesVisible(true);
@@ -1266,9 +1105,8 @@
                         state.spotlightEl.classList.add('is-visible');
                         state.floatEl.classList.add('is-visible');
                         state.floatEl.classList.remove('is-switching');
-                        if (state.cursorEl) state.cursorEl.classList.add('is-visible');
                         positionSpotlightAndGuide(step, predRect);
-                        if (!step.requireInteraction && state.nextBtn && typeof state.nextBtn.focus === 'function') {
+                        if (state.nextBtn && typeof state.nextBtn.focus === 'function') {
                             try { state.nextBtn.focus({ preventScroll: true }); } catch (e) { state.nextBtn.focus(); }
                         }
                     });
@@ -1302,7 +1140,6 @@
 
     function showCompletion() {
         clearTargetHighlight();
-        detachInteractionGate();
         clearHideTimers();
         resetScreenZoom(false);
         state.phase = 'complete';
@@ -1311,13 +1148,11 @@
         state.spotlightEl.classList.remove('is-visible');
         state.floatEl.classList.remove('is-visible');
         state.floatEl.classList.remove('is-switching');
-        if (state.cursorEl) state.cursorEl.classList.remove('is-visible');
 
         addHideTimer(function () {
             if (state.active && state.phase === 'steps') return;
             state.spotlightEl.hidden = true;
             state.floatEl.hidden = true;
-            if (state.cursorEl) state.cursorEl.hidden = true;
         }, reducedMotion ? 0 : 280);
 
         new Promise(function (resolve) {
@@ -1341,14 +1176,6 @@
 
     function nextStep() {
         if (state.phase !== 'steps') return;
-        var cur = state.steps[state.index];
-        if (cur && cur.requireInteraction && !state.stepInteracted) {
-            if (state.followStatusEl) {
-                state.followStatusEl.textContent = 'Point to or click the highlighted area first.';
-                state.followStatusEl.hidden = false;
-            }
-            return;
-        }
         showStep(state.index + 1);
     }
 
@@ -1368,7 +1195,6 @@
 
         clearSeqTimers();
         clearHideTimers();
-        detachInteractionGate();
 
         if (typeof window.closeAppSidebarDrawer === 'function' && !isSidebarHiddenOffCanvas()) {
             window.closeAppSidebarDrawer(false);
@@ -1381,10 +1207,6 @@
         setPanesVisible(false, true);
         state.spotlightEl.classList.remove('is-visible');
         state.spotlightEl.hidden = true;
-        if (state.cursorEl) {
-            state.cursorEl.classList.remove('is-visible', 'is-confirmed');
-            state.cursorEl.hidden = true;
-        }
         state.floatEl.classList.remove('is-visible', 'is-switching');
         state.floatEl.hidden = true;
 
@@ -1404,7 +1226,6 @@
         clearSeqTimers();
         clearHideTimers();
         clearTargetHighlight();
-        detachInteractionGate();
         resetScreenZoom(false);
         state.active = false;
         state.phase = 'idle';
@@ -1416,9 +1237,6 @@
         if (state.spotlightEl) {
             state.spotlightEl.classList.remove('is-visible');
         }
-        if (state.cursorEl) {
-            state.cursorEl.classList.remove('is-visible', 'is-confirmed');
-        }
         if (state.floatEl) {
             state.floatEl.classList.remove('is-visible', 'is-switching');
         }
@@ -1427,7 +1245,6 @@
             if (state.active) return;
             if (state.veilEl) state.veilEl.hidden = true;
             if (state.spotlightEl) state.spotlightEl.hidden = true;
-            if (state.cursorEl) state.cursorEl.hidden = true;
             if (state.floatEl) state.floatEl.hidden = true;
             if (state.root) state.root.hidden = true;
         }, reducedMotion ? 0 : 300);
