@@ -39,8 +39,16 @@
         drawerOpenedByTour: false,
         modalOpenedByTour: false,
         activeTargetEl: null,
-        activeZoomClass: '',
         activeNavClass: false,
+        cam: {
+            stageEl: null,
+            ox: 0,
+            oy: 0,
+            tx: 0,
+            ty: 0,
+            scale: 1
+        },
+        camCleanupTimer: null,
         seqTimers: [],
         rafId: null,
         root: null,
@@ -267,6 +275,7 @@
                 },
                 {
                     selector: '#notifBellBtn',
+                    inTopbar: true,
                     kicker: 'Alerts & Replay',
                     text: 'Check notifications here for new filings and evaluator recommendations — and replay this tour anytime from your account menu.',
                     pad: 8,
@@ -322,6 +331,7 @@
                 },
                 {
                     selector: '#notifBellBtn',
+                    inTopbar: true,
                     kicker: 'Alerts & Replay',
                     text: 'Watch the bell for newly assigned dossiers and resubmissions — and replay this tour anytime from your account menu.',
                     pad: 8,
@@ -404,6 +414,7 @@
                 },
                 {
                     selector: '#notifBellBtn',
+                    inTopbar: true,
                     kicker: 'Alerts & Replay',
                     text: 'Notifications alert you as soon as your request is reviewed or approved. Replay this tour anytime from Quick Tour in your account menu.',
                     pad: 8,
@@ -503,16 +514,174 @@
 
     function clearTargetHighlight() {
         if (state.activeTargetEl) {
-            if (state.activeZoomClass) {
-                state.activeTargetEl.classList.remove(state.activeZoomClass);
-            }
             if (state.activeNavClass) {
                 state.activeTargetEl.classList.remove('qt-nav-spotlight-target');
             }
             state.activeTargetEl = null;
-            state.activeZoomClass = '';
             state.activeNavClass = false;
         }
+    }
+
+    function getStageElement(step) {
+        if (step && step.inRequestModal) {
+            return document.querySelector('#submitAppModal .wiz-dialog') || document.getElementById('submitAppModal');
+        }
+        return document.getElementById('appShell') || document.querySelector('.app-shell');
+    }
+
+    function resetScreenZoom(immediate) {
+        if (state.camCleanupTimer) {
+            clearTimeout(state.camCleanupTimer);
+            state.camCleanupTimer = null;
+        }
+        var stage = state.cam.stageEl;
+        if (!stage) {
+            document.body.classList.remove('qt-zoom-lock');
+            return;
+        }
+        state.cam.tx = 0;
+        state.cam.ty = 0;
+        state.cam.scale = 1;
+
+        if (immediate || reducedMotion) {
+            stage.style.transition = 'none';
+            stage.style.transform = '';
+            stage.classList.remove('qt-screen-zoom-stage');
+            void stage.offsetWidth;
+            stage.style.transition = '';
+            state.cam.stageEl = null;
+            document.body.classList.remove('qt-zoom-lock');
+            return;
+        }
+
+        stage.style.transform = 'translate3d(0px, 0px, 0px) scale(1)';
+        state.camCleanupTimer = setTimeout(function () {
+            stage.style.transform = '';
+            stage.classList.remove('qt-screen-zoom-stage');
+            if (state.cam.stageEl === stage) {
+                state.cam.stageEl = null;
+            }
+            document.body.classList.remove('qt-zoom-lock');
+            state.camCleanupTimer = null;
+        }, 440);
+    }
+
+    function applyScreenZoomToElement(step, el) {
+        var curRect = el.getBoundingClientRect();
+        if (reducedMotion) {
+            return curRect;
+        }
+
+        var stage = getStageElement(step);
+        if (!stage) return curRect;
+
+        // If switching between #appShell and #submitAppModal, cleanly reset the previous stage
+        if (state.cam.stageEl && state.cam.stageEl !== stage) {
+            resetScreenZoom(true);
+        }
+
+        if (state.camCleanupTimer) {
+            clearTimeout(state.camCleanupTimer);
+            state.camCleanupTimer = null;
+        }
+
+        // Capture natural unzoomed stage origin when starting fresh at scale === 1
+        var ox, oy, tx0, ty0, s0;
+        if (state.cam.stageEl !== stage) {
+            var sRect = stage.getBoundingClientRect();
+            ox = sRect.left;
+            oy = sRect.top;
+            tx0 = 0;
+            ty0 = 0;
+            s0 = 1;
+            state.cam = { stageEl: stage, ox: ox, oy: oy, tx: 0, ty: 0, scale: 1 };
+            stage.classList.add('qt-screen-zoom-stage');
+            document.body.classList.add('qt-zoom-lock');
+        } else {
+            tx0 = state.cam.tx;
+            ty0 = state.cam.ty;
+            s0 = state.cam.scale || 1;
+            var liveStageRect = stage.getBoundingClientRect();
+            ox = liveStageRect.left - tx0;
+            oy = liveStageRect.top - ty0;
+            state.cam.ox = ox;
+            state.cam.oy = oy;
+        }
+
+        // Recover exact unzoomed element viewport rect by inverting current transform
+        var nx = ox + (curRect.left - ox - tx0) / s0;
+        var ny = oy + (curRect.top - oy - ty0) / s0;
+        var nw = curRect.width / s0;
+        var nh = curRect.height / s0;
+
+        var vw = window.innerWidth;
+        var vh = window.innerHeight;
+
+        // Compute ideal screen zoom factor that fits comfortably with room for Edgar's bubble
+        var desiredScale = step.zoomScale || (step.zoomSize === 'lg' ? 1.13 : 1.24);
+        if (step.inRequestModal) {
+            desiredScale = step.zoomSize === 'lg' ? 1.09 : 1.16;
+        }
+        if (vw < 640) {
+            desiredScale = Math.min(desiredScale, 1.12);
+        }
+
+        var maxFitW = (vw * 0.84) / Math.max(nw + 28, 1);
+        var maxFitH = (vh * 0.56) / Math.max(nh + 28, 1);
+        var scale = Math.min(desiredScale, maxFitW, maxFitH);
+        scale = Math.max(1.05, Math.min(scale, 1.28));
+
+        // Target center slightly above vertical midpoint so floating bubble sits cleanly beneath
+        var targetX = vw * 0.50;
+        var targetY = step.inTopbar ? Math.max(58, vh * 0.16) : (vh * 0.42);
+        if (step.isNavPill && vw >= 760) {
+            targetX = Math.min(vw * 0.24, Math.max(160, nw * scale * 0.65));
+        }
+
+        var ncx = nx + nw * 0.5;
+        var ncy = ny + nh * 0.5;
+
+        var tx = targetX - ox - (ncx - ox) * scale;
+        var ty = targetY - oy - (ncy - oy) * scale;
+
+        // Clamp camera pan so viewport never reveals empty void beyond document bounds
+        var stageW = stage.offsetWidth || vw;
+        var stageH = stage.scrollHeight || vh;
+        var minTx = Math.min(0, vw - ox - stageW * scale);
+        var maxTx = Math.max(0, -ox);
+        var minTy = Math.min(0, vh - oy - stageH * scale);
+        var maxTy = Math.max(0, -oy);
+
+        if (!step.inRequestModal) {
+            tx = Math.max(minTx, Math.min(maxTx, tx));
+            ty = Math.max(minTy, Math.min(maxTy, ty));
+        } else {
+            // Keep modal centered cleanly inside viewport while zoomed
+            var maxPanX = (stageW * (scale - 1)) * 0.6 + 24;
+            var maxPanY = (stageH * (scale - 1)) * 0.6 + 24;
+            tx = Math.max(-maxPanX, Math.min(maxPanX, tx));
+            ty = Math.max(-maxPanY, Math.min(maxPanY, ty));
+        }
+
+        state.cam.tx = tx;
+        state.cam.ty = ty;
+        state.cam.scale = scale;
+
+        stage.style.transform = 'translate3d(' + tx.toFixed(1) + 'px, ' + ty.toFixed(1) + 'px, 0px) scale(' + scale.toFixed(4) + ')';
+
+        // Return exact predicted post-zoom viewport rect so blur panes & bubble glide in lockstep
+        var pLeft = ox + tx + (nx - ox) * scale;
+        var pTop = oy + ty + (ny - oy) * scale;
+        var pW = nw * scale;
+        var pH = nh * scale;
+        return {
+            top: pTop,
+            left: pLeft,
+            right: pLeft + pW,
+            bottom: pTop + pH,
+            width: pW,
+            height: pH
+        };
     }
 
     function runSequentialChat(messages, actionsHtml, onReady) {
@@ -638,10 +807,9 @@
         }
     }
 
-    function positionSpotlightAndGuide(step, el) {
-        if (!el || !state.spotlightEl || !state.floatEl || !state.panes) return;
+    function positionSpotlightAndGuide(step, rect) {
+        if (!rect || !state.spotlightEl || !state.floatEl || !state.panes) return;
 
-        var rect = el.getBoundingClientRect();
         var pad = typeof step.pad === 'number' ? step.pad : 8;
         var vw = window.innerWidth;
         var vh = window.innerHeight;
@@ -729,6 +897,13 @@
 
         var step = state.steps[idx];
 
+        // If moving into modal or fixed sidebar/topbar while scrolled, reset camera first so coordinates stay exact
+        var targetStage = getStageElement(step);
+        var switchingStage = !!(state.cam.stageEl && state.cam.stageEl !== targetStage);
+        if (switchingStage) {
+            resetScreenZoom(true);
+        }
+
         ensureRequestModalState(!!step.inRequestModal)
             .then(function () { return ensureSidebarState(!!step.inSidebar); })
             .then(function () {
@@ -744,9 +919,18 @@
                     return;
                 }
 
+                // Ensure fixed sidebar/topbar targets align with scrollY=0 before screen camera zoom
+                var scrolledForFixed = false;
+                if ((step.inSidebar || step.inTopbar) && window.scrollY > 4) {
+                    resetScreenZoom(true);
+                    window.scrollTo({ top: 0, behavior: 'auto' });
+                    scrolledForFixed = true;
+                }
+
                 var rect = el.getBoundingClientRect();
-                var needsScroll = !step.inSidebar && (rect.top < 76 || rect.bottom > window.innerHeight - 190);
+                var needsScroll = !scrolledForFixed && !step.inSidebar && !step.inTopbar && (rect.top < 76 || rect.bottom > window.innerHeight - 170);
                 if (needsScroll) {
+                    resetScreenZoom(true);
                     el.scrollIntoView({
                         behavior: reducedMotion ? 'auto' : 'smooth',
                         block: 'center',
@@ -757,13 +941,9 @@
                 setTimeout(function () {
                     if (!state.active || state.phase !== 'steps') return;
 
-                    var zCls = step.zoomSize === 'lg' ? 'qt-zoom-target-lg' : 'qt-zoom-target';
-                    el.classList.add(zCls);
-                    state.activeTargetEl = el;
-                    state.activeZoomClass = zCls;
-
                     if (step.isNavPill) {
                         el.classList.add('qt-nav-spotlight-target');
+                        state.activeTargetEl = el;
                         state.activeNavClass = true;
                     }
 
@@ -779,11 +959,14 @@
                     state.spotlightEl.hidden = false;
                     state.floatEl.hidden = false;
 
-                    positionSpotlightAndGuide(step, el);
+                    // Zoom the actual screen smoothly onto this section & move spotlight/bubble in lockstep
+                    var predRect = applyScreenZoomToElement(step, el);
+                    positionSpotlightAndGuide(step, predRect);
+
                     requestAnimationFrame(function () {
                         state.spotlightEl.classList.add('is-visible');
                         state.floatEl.classList.add('is-visible');
-                        positionSpotlightAndGuide(step, el);
+                        positionSpotlightAndGuide(step, predRect);
                         if (state.nextBtn && typeof state.nextBtn.focus === 'function') {
                             try { state.nextBtn.focus({ preventScroll: true }); } catch (e) { state.nextBtn.focus(); }
                         }
@@ -791,9 +974,9 @@
                     if (!reducedMotion) {
                         setTimeout(function () {
                             if (state.active && state.phase === 'steps' && state.index === idx) {
-                                positionSpotlightAndGuide(step, el);
+                                positionSpotlightAndGuide(step, el.getBoundingClientRect());
                             }
-                        }, 340);
+                        }, 440);
                     }
                 }, needsScroll && !reducedMotion ? 340 : 30);
             });
@@ -815,6 +998,7 @@
 
     function showCompletion() {
         clearTargetHighlight();
+        resetScreenZoom(false);
         state.phase = 'complete';
 
         setPanesVisible(false);
@@ -879,6 +1063,7 @@
     function endTour(outcome) {
         clearSeqTimers();
         clearTargetHighlight();
+        resetScreenZoom(false);
         state.active = false;
         state.phase = 'idle';
 
@@ -923,9 +1108,21 @@
             if (!step) return;
             var el = document.querySelector(step.selector);
             if (el && isElementRenderable(el)) {
-                positionSpotlightAndGuide(step, el);
+                positionSpotlightAndGuide(step, el.getBoundingClientRect());
             }
         });
+    }
+
+    function onViewportResize() {
+        if (!state.active || state.phase !== 'steps') return;
+        var step = state.steps[state.index];
+        if (!step) return;
+        var el = document.querySelector(step.selector);
+        if (el && isElementRenderable(el)) {
+            resetScreenZoom(true);
+            var pred = applyScreenZoomToElement(step, el);
+            positionSpotlightAndGuide(step, pred);
+        }
     }
 
     document.addEventListener('keydown', function (e) {
@@ -945,7 +1142,7 @@
         }
     }, true);
 
-    window.addEventListener('resize', scheduleReposition, { passive: true });
+    window.addEventListener('resize', onViewportResize, { passive: true });
     window.addEventListener('scroll', scheduleReposition, { passive: true, capture: true });
 
     window.ZPPSUQuickTour = {

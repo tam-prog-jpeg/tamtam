@@ -326,6 +326,17 @@ button.account-menu-item {
 }
 
 /* ---- B. 4-Pane Blurred Contrast Backdrop + Focus Zoom Spotlight ---- */
+/* ---- Smooth Screen Camera Zoom (Pans & Zooms Viewport to Active Section) ---- */
+body.qt-zoom-lock {
+    overflow-x: clip !important;
+}
+
+.qt-screen-zoom-stage {
+    transform-origin: 0 0 !important;
+    will-change: transform;
+    transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
 .qt-blur-pane {
     position: fixed;
     z-index: 1392;
@@ -336,10 +347,10 @@ button.account-menu-item {
     opacity: 0;
     transition:
         opacity 220ms ease,
-        top 300ms cubic-bezier(0.22, 1, 0.36, 1),
-        left 300ms cubic-bezier(0.22, 1, 0.36, 1),
-        width 300ms cubic-bezier(0.22, 1, 0.36, 1),
-        height 300ms cubic-bezier(0.22, 1, 0.36, 1);
+        top 420ms cubic-bezier(0.22, 1, 0.36, 1),
+        left 420ms cubic-bezier(0.22, 1, 0.36, 1),
+        width 420ms cubic-bezier(0.22, 1, 0.36, 1),
+        height 420ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .qt-blur-pane.is-visible {
@@ -362,10 +373,10 @@ button.account-menu-item {
     background: transparent;
     box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.65);
     transition:
-        top 300ms cubic-bezier(0.22, 1, 0.36, 1),
-        left 300ms cubic-bezier(0.22, 1, 0.36, 1),
-        width 300ms cubic-bezier(0.22, 1, 0.36, 1),
-        height 300ms cubic-bezier(0.22, 1, 0.36, 1),
+        top 420ms cubic-bezier(0.22, 1, 0.36, 1),
+        left 420ms cubic-bezier(0.22, 1, 0.36, 1),
+        width 420ms cubic-bezier(0.22, 1, 0.36, 1),
+        height 420ms cubic-bezier(0.22, 1, 0.36, 1),
         border-radius 220ms ease,
         opacity 200ms ease;
     opacity: 0;
@@ -380,24 +391,7 @@ button.account-menu-item {
     box-shadow: 0 0 0 2px #0D1117;
 }
 
-/* Smooth Visual Focus Zoom onto the Highlighted Element */
-.qt-zoom-target {
-    position: relative;
-    z-index: 1396 !important;
-    transform: scale(1.045) !important;
-    transform-origin: center center;
-    transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1) !important;
-    border-radius: 10px;
-}
-
-.qt-zoom-target-lg {
-    position: relative;
-    z-index: 1396 !important;
-    transform: scale(1.016) !important;
-    transform-origin: center center;
-    transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1) !important;
-}
-
+/* Subtle emphasis on highlighted sidebar nav links */
 .sidebar-nav a.qt-nav-spotlight-target {
     background: #FFFFFF !important;
     color: #105430 !important;
@@ -700,14 +694,12 @@ button.account-menu-item {
     .qt-blur-pane,
     .qt-spotlight,
     .qt-guide-float,
-    .qt-zoom-target,
-    .qt-zoom-target-lg,
+    .qt-screen-zoom-stage,
     .qt-bubble-copy {
         animation: none !important;
         transition: none !important;
     }
-    .qt-zoom-target,
-    .qt-zoom-target-lg {
+    .qt-screen-zoom-stage {
         transform: none !important;
     }
     .qt-chat-meta,
