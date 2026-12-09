@@ -175,11 +175,11 @@ $pwaVer   = @filemtime(__DIR__ . '/assets/css/pwa.css') ?: time();
                             decoding="async"
                         >
                     </span>
-                    <span class="auth-split-office">Intellectual Property Office &middot; Republic of the Philippines</span>
+                    <span class="auth-split-office">Intellectual Property Office</span>
                 </div>
             </div>
             <h1>Create an applicant account</h1>
-            <p>Verify your email address first, complete your profile, and set a password to request portal access.</p>
+            <p>Complete 3 steps to request ZPPSU-IPO portal access.</p>
         </div>
 
         <!-- Centered Institutional Registration Card -->
@@ -223,7 +223,7 @@ $pwaVer   = @filemtime(__DIR__ . '/assets/css/pwa.css') ?: time();
                                 </span>
                                 <span class="reg-step-text">
                                     <span class="reg-step-title">Verify email</span>
-                                    <span class="reg-step-sub">6-digit OTP</span>
+                                    <span class="reg-step-sub">OTP code</span>
                                 </span>
                             </button>
                         </li>
@@ -235,7 +235,7 @@ $pwaVer   = @filemtime(__DIR__ . '/assets/css/pwa.css') ?: time();
                                 </span>
                                 <span class="reg-step-text">
                                     <span class="reg-step-title">Personal info</span>
-                                    <span class="reg-step-sub">Name &amp; office</span>
+                                    <span class="reg-step-sub">Profile</span>
                                 </span>
                             </button>
                         </li>
@@ -247,7 +247,7 @@ $pwaVer   = @filemtime(__DIR__ . '/assets/css/pwa.css') ?: time();
                                 </span>
                                 <span class="reg-step-text">
                                     <span class="reg-step-title">Password</span>
-                                    <span class="reg-step-sub">Review &amp; submit</span>
+                                    <span class="reg-step-sub">Submit</span>
                                 </span>
                             </button>
                         </li>
@@ -258,7 +258,7 @@ $pwaVer   = @filemtime(__DIR__ . '/assets/css/pwa.css') ?: time();
                 </div>
                 <div class="reg-after-note">
                     <i data-lucide="clock" aria-hidden="true"></i>
-                    <span>After Step 3, your account awaits ZPPSU-IPO Administrator verification approval before first sign-in.</span>
+                    <span>New accounts require IPO Administrator approval before sign-in.</span>
                 </div>
             </div>
 
@@ -272,8 +272,8 @@ $pwaVer   = @filemtime(__DIR__ . '/assets/css/pwa.css') ?: time();
                      ========================================================= -->
                 <section class="reg-pane" data-reg-step="1" <?= $initialStep !== 1 ? 'hidden' : '' ?> aria-label="Step 1: Email Verification">
                     <div class="reg-pane-head">
-                        <h2>Verify your email address</h2>
-                        <p>Enter an active email address to receive a 6-digit one-time verification code before completing your profile.</p>
+                        <h2>Verify your email</h2>
+                        <p>We will send a 6-digit verification code to your email.</p>
                     </div>
 
                     <div class="reg-inline-alert" id="step1Alert" role="alert" hidden></div>
@@ -284,10 +284,10 @@ $pwaVer   = @filemtime(__DIR__ . '/assets/css/pwa.css') ?: time();
                             <span class="reg-verified-icon" aria-hidden="true"><i data-lucide="check"></i></span>
                             <div>
                                 <div class="reg-verified-email" id="step1VerifiedEmailText"><?= clean($verifiedEmail) ?></div>
-                                <div class="reg-verified-tag">Email address verified &middot; Ready for Step 2</div>
+                                <div class="reg-verified-tag">Email verified</div>
                             </div>
                         </div>
-                        <button type="button" class="reg-link-btn" data-change-email>Change email</button>
+                        <button type="button" class="reg-link-btn" data-change-email>Change</button>
                     </div>
 
                     <!-- Email Entry Area -->
@@ -320,7 +320,7 @@ $pwaVer   = @filemtime(__DIR__ . '/assets/css/pwa.css') ?: time();
                             </div>
                             <div class="reg-field-err" id="emailErr" data-reg-err="email" role="alert"></div>
                             <p class="reg-field-help" id="emailHelp">
-                                This serves as your official correspondence address for account approval notices and application updates. Codes expire in <?= (int) $otpCfg['expiry_minutes'] ?> minutes.
+                                Used for account approval and application notices. Expires in <?= (int) $otpCfg['expiry_minutes'] ?> minutes.
                             </p>
                         </div>
                     </div>
@@ -328,12 +328,12 @@ $pwaVer   = @filemtime(__DIR__ . '/assets/css/pwa.css') ?: time();
                     <!-- Dedicated 6-Digit OTP Verification Interface (GOV.UK One Login / USWDS pattern) -->
                     <div class="reg-otp-panel" id="otpVerifyPanel" <?= ($pendingEmail === '' || $verifiedEmail !== '') ? 'hidden' : '' ?>>
                         <div class="reg-otp-target">
-                            <span>Verification code sent to <strong id="otpTargetEmail"><?= clean($pendingEmail) ?></strong></span>
-                            <button type="button" class="reg-link-btn" data-change-email>Use different email</button>
+                            <span>Code sent to <strong id="otpTargetEmail"><?= clean($pendingEmail) ?></strong></span>
+                            <button type="button" class="reg-link-btn" data-change-email>Change email</button>
                         </div>
 
                         <label class="auth-field-label reg-otp-label" for="otpDigit0">
-                            Enter 6-digit security code <span class="required-mark" aria-hidden="true">*</span>
+                            6-digit verification code <span class="required-mark" aria-hidden="true">*</span>
                         </label>
                         <div class="reg-otp-boxes" id="otpBoxes" role="group" aria-label="6-digit verification code">
                             <?php for ($d = 0; $d < 6; $d++): ?>
@@ -363,18 +363,18 @@ $pwaVer   = @filemtime(__DIR__ . '/assets/css/pwa.css') ?: time();
 
                         <button type="button" class="auth-split-submit" id="verifyOtpBtn">
                             <span class="reg-btn-spinner" aria-hidden="true"></span>
-                            <span>Verify email &amp; continue</span>
+                            <span>Verify &amp; continue</span>
                             <i data-lucide="arrow-right" class="reg-btn-icon" aria-hidden="true"></i>
                         </button>
 
                         <p class="reg-otp-help">
-                            Didn&rsquo;t receive an email? Check your <strong>spam or junk folder</strong>. You may read the code on your phone and enter or paste all 6 digits above.
+                            No email? Check your <strong>spam folder</strong>, or paste all 6 digits above.
                         </p>
                     </div>
 
                     <div class="reg-actions is-end" id="step1ContinueWrap" <?= $verifiedEmail === '' ? 'hidden' : '' ?>>
                         <button type="button" class="auth-split-submit is-compact-lg" id="step1NextBtn">
-                            <span>Continue to personal info</span>
+                            <span>Continue</span>
                             <i data-lucide="arrow-right" aria-hidden="true"></i>
                         </button>
                     </div>
@@ -385,8 +385,8 @@ $pwaVer   = @filemtime(__DIR__ . '/assets/css/pwa.css') ?: time();
                      ========================================================= -->
                 <section class="reg-pane" data-reg-step="2" <?= $initialStep !== 2 ? 'hidden' : '' ?> aria-label="Step 2: Personal Information">
                     <div class="reg-pane-head">
-                        <h2>Personal &amp; affiliation information</h2>
-                        <p>Provide your standardized author name, university office or college, and preferred portal username.</p>
+                        <h2>Personal information</h2>
+                        <p>Enter your legal name, university office, and username.</p>
                     </div>
 
                     <div class="reg-inline-alert" id="step2Alert" role="alert" hidden></div>
@@ -396,15 +396,15 @@ $pwaVer   = @filemtime(__DIR__ . '/assets/css/pwa.css') ?: time();
                             <span class="reg-verified-icon" aria-hidden="true"><i data-lucide="check"></i></span>
                             <div>
                                 <div class="reg-verified-email" id="step2VerifiedEmailText"><?= clean($verifiedEmail) ?></div>
-                                <div class="reg-verified-tag">Verified email address</div>
+                                <div class="reg-verified-tag">Verified email</div>
                             </div>
                         </div>
                         <button type="button" class="reg-link-btn" data-change-email>Change</button>
                     </div>
 
                     <div class="auth-section-title">
-                        <span>Standardized Author / Inventor Name</span>
-                        <span class="reg-mono-tag">AUTO-UPPERCASE</span>
+                        <span>Author / Inventor Name</span>
+                        <span class="reg-mono-tag">UPPERCASE</span>
                     </div>
 
                     <div class="auth-name-grid">
@@ -461,12 +461,12 @@ $pwaVer   = @filemtime(__DIR__ . '/assets/css/pwa.css') ?: time();
                     </div>
 
                     <div class="reg-name-preview">
-                        <span class="reg-name-preview-lbl">Indexed citation format:</span>
+                        <span class="reg-name-preview-lbl">Indexed as:</span>
                         <strong id="nameIndexPreview">FAMILY NAME, FIRST NAME M.I.</strong>
                     </div>
 
                     <div class="auth-section-title">
-                        <span>University Affiliation &amp; Account ID</span>
+                        <span>Affiliation &amp; Username</span>
                     </div>
 
                     <div class="auth-two-col">
@@ -500,10 +500,10 @@ $pwaVer   = @filemtime(__DIR__ . '/assets/css/pwa.css') ?: time();
                     <div class="auth-two-col">
                         <div class="auth-field">
                             <label class="auth-field-label" for="college_id">
-                                Office / College / Department <span class="required-mark" aria-hidden="true">*</span>
+                                College / Office <span class="required-mark" aria-hidden="true">*</span>
                             </label>
                             <select class="auth-field-input" id="college_id" name="college_id" required>
-                                <option value="">— Select college or university office —</option>
+                                <option value="">— Select college or office —</option>
                                 <?php foreach ($colleges as $c): ?>
                                     <option value="<?= (int) $c['college_id'] ?>" <?= ((int) ($old['college_id'] ?? 0) === (int) $c['college_id']) ? 'selected' : '' ?>>
                                         <?= clean($c['college_name']) ?>
@@ -541,7 +541,7 @@ $pwaVer   = @filemtime(__DIR__ . '/assets/css/pwa.css') ?: time();
                         </button>
                         <button type="button" class="auth-split-submit is-compact-lg" id="step2NextBtn">
                             <span class="reg-btn-spinner" aria-hidden="true"></span>
-                            <span>Continue to password</span>
+                            <span>Continue</span>
                             <i data-lucide="arrow-right" class="reg-btn-icon" aria-hidden="true"></i>
                         </button>
                     </div>
@@ -552,8 +552,8 @@ $pwaVer   = @filemtime(__DIR__ . '/assets/css/pwa.css') ?: time();
                      ========================================================= -->
                 <section class="reg-pane" data-reg-step="3" <?= $initialStep !== 3 ? 'hidden' : '' ?> aria-label="Step 3: Password Setup">
                     <div class="reg-pane-head">
-                        <h2>Create your password &amp; review</h2>
-                        <p>Set a strong password, check your registration details below, and submit your account for administrator approval.</p>
+                        <h2>Set password &amp; submit</h2>
+                        <p>Create a password and confirm your details below.</p>
                     </div>
 
                     <div class="reg-inline-alert" id="step3Alert" role="alert" hidden></div>
@@ -623,23 +623,23 @@ $pwaVer   = @filemtime(__DIR__ . '/assets/css/pwa.css') ?: time();
                         <strong id="pwStrengthLabel" aria-live="polite">Enter a password</strong>
                     </div>
                     <ul class="reg-pw-rules" id="pwRulesList" aria-label="Password requirements">
-                        <li data-rule="len"><span class="rule-dot" aria-hidden="true"></span>At least 8 characters</li>
-                        <li data-rule="upper"><span class="rule-dot" aria-hidden="true"></span>One uppercase letter (A&ndash;Z)</li>
-                        <li data-rule="lower"><span class="rule-dot" aria-hidden="true"></span>One lowercase letter (a&ndash;z)</li>
-                        <li data-rule="num"><span class="rule-dot" aria-hidden="true"></span>One number (0&ndash;9)</li>
-                        <li data-rule="special"><span class="rule-dot" aria-hidden="true"></span>Special character (recommended)</li>
-                        <li data-rule="match"><span class="rule-dot" aria-hidden="true"></span>Both passwords match</li>
+                        <li data-rule="len"><span class="rule-dot" aria-hidden="true"></span>8+ characters</li>
+                        <li data-rule="upper"><span class="rule-dot" aria-hidden="true"></span>Uppercase (A&ndash;Z)</li>
+                        <li data-rule="lower"><span class="rule-dot" aria-hidden="true"></span>Lowercase (a&ndash;z)</li>
+                        <li data-rule="num"><span class="rule-dot" aria-hidden="true"></span>Number (0&ndash;9)</li>
+                        <li data-rule="special"><span class="rule-dot" aria-hidden="true"></span>Symbol (optional)</li>
+                        <li data-rule="match"><span class="rule-dot" aria-hidden="true"></span>Passwords match</li>
                     </ul>
 
                     <!-- Check Your Details Summary (GOV.UK pattern) -->
                     <div class="reg-summary-box">
                         <div class="reg-summary-head">
-                            <span>Check your details</span>
-                            <button type="button" class="reg-link-btn" data-reg-goto="2">Edit details</button>
+                            <span>Review details</span>
+                            <button type="button" class="reg-link-btn" data-reg-goto="2">Edit</button>
                         </div>
                         <dl class="reg-summary-grid">
                             <div>
-                                <dt>Verified email</dt>
+                                <dt>Email</dt>
                                 <dd id="sumEmail" class="reg-mono-val">&mdash;</dd>
                             </div>
                             <div>
@@ -647,23 +647,21 @@ $pwaVer   = @filemtime(__DIR__ . '/assets/css/pwa.css') ?: time();
                                 <dd id="sumUsername" class="reg-mono-val">&mdash;</dd>
                             </div>
                             <div>
-                                <dt>Indexed author name</dt>
+                                <dt>Author name</dt>
                                 <dd id="sumName" class="reg-mono-val">&mdash;</dd>
                             </div>
                             <div>
-                                <dt>Affiliation &amp; office</dt>
+                                <dt>Affiliation</dt>
                                 <dd id="sumUnit">&mdash;</dd>
                             </div>
                         </dl>
                     </div>
 
-                    <!-- Honest v3.8 Admin Approval Gate Notice -->
+                    <!-- Admin Approval Gate Notice -->
                     <div class="reg-approval-notice">
                         <i data-lucide="info" aria-hidden="true"></i>
                         <div>
-                            <strong>What happens after you submit:</strong> Your account will be created in
-                            <strong>Pending Approval</strong> status. Once the ZPPSU-IPO Administrator approves your
-                            university verification, an approval email will be sent to your inbox so you can sign in.
+                            <strong>Pending IPO Approval:</strong> You will receive an email once an administrator approves your account for sign-in.
                         </div>
                     </div>
 
@@ -674,7 +672,7 @@ $pwaVer   = @filemtime(__DIR__ . '/assets/css/pwa.css') ?: time();
                         </button>
                         <button type="submit" class="auth-split-submit is-compact-lg" id="completeRegBtn">
                             <span class="reg-btn-spinner" aria-hidden="true"></span>
-                            <span>Complete registration</span>
+                            <span>Submit registration</span>
                             <i data-lucide="check" class="reg-btn-icon" aria-hidden="true"></i>
                         </button>
                     </div>
@@ -682,8 +680,8 @@ $pwaVer   = @filemtime(__DIR__ . '/assets/css/pwa.css') ?: time();
             </form>
 
             <div class="reg-gov-card-foot">
-                <span>Already have a verified account?</span>
-                <a href="<?= BASE_URL ?>login.php">Sign in to portal</a>
+                <span>Already registered?</span>
+                <a href="<?= BASE_URL ?>login.php">Sign in</a>
             </div>
         </div>
 
@@ -691,10 +689,10 @@ $pwaVer   = @filemtime(__DIR__ . '/assets/css/pwa.css') ?: time();
     </main>
 
     <footer class="reg-gov-footer">
-        <div>&copy; <?= date('Y') ?> Zamboanga Peninsula Polytechnic State University &middot; Intellectual Property Office</div>
+        <div>&copy; <?= date('Y') ?> ZPPSU Intellectual Property Office</div>
         <div class="reg-gov-footer-sub">
-            In compliance with Republic Act No. 8293 &amp; RA 10173 &middot;
-            Support: <a href="mailto:<?= clean($siteEmail) ?>"><?= clean($siteEmail) ?></a>
+            RA 8293 &amp; RA 10173 &middot;
+            <a href="mailto:<?= clean($siteEmail) ?>"><?= clean($siteEmail) ?></a>
         </div>
     </footer>
 

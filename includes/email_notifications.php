@@ -4,12 +4,13 @@
  * -----------------------------------------------------------------
  * Role- and Assignment-Aware Email Notification Dispatcher for
  * ZPPSU-IPO lifecycle events:
- *   - Registration welcome email
+ *   - Account verification approved email
  *   - Application submitted (Applicant confirmation + Admin alert)
- *   - Evaluator / staff assignment (assigned reviewer only)
+ *   - Evaluator / staff assignment (assigned reviewer + applicant)
  *   - Application accepted / approved (Applicant + relevant staff)
  *   - Application rejected / disqualified (Applicant + relevant staff)
  *   - General status updates (Applicant + relevant staff when applicable)
+ *   (Note: account-created registration welcome email is intentionally disabled.)
  *
  * Design guarantees:
  *  - ZERO hardcoded personal email addresses
@@ -288,45 +289,13 @@ function email_record_summary(array &$summary, array $res): void
 }
 
 /* =========================================================================
-   1. REGISTRATION WELCOME EMAIL
+   1. REGISTRATION WELCOME EMAIL (DISABLED — NO ACCOUNT-CREATED USER EMAIL)
    ========================================================================= */
 function dispatch_welcome_email(mysqli $conn, int $userId, array $info): array
 {
-    $summary = ['sent' => 0, 'failed' => 0, 'skipped' => 0, 'duplicates' => 0];
-    try {
-        $email = strtolower(trim((string) ($info['email'] ?? '')));
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            return $summary;
-        }
-        $brand = email_get_brand($conn);
-        $tpl = email_template_registration_welcome([
-            'applicant_name' => $info['applicant_name'] ?? 'Applicant',
-            'username'       => $info['username'] ?? '',
-            'email'          => $email,
-            'applicant_type' => $info['applicant_type'] ?? 'Applicant',
-            'college_name'   => $info['college_name'] ?? '—',
-            'login_url'      => app_absolute_url('login.php'),
-            'timestamp'      => date('F j, Y · g:i A'),
-        ], $brand);
-
-        $res = Mailer::sendLogged($conn, [
-            'event_type'        => 'registration_welcome',
-            'event_key'         => "reg_welcome_{$userId}",
-            'recipient_user_id' => $userId > 0 ? $userId : null,
-            'recipient_role'    => ROLE_APPLICANT,
-            'triggered_by'      => $userId > 0 ? $userId : null,
-            'to'                => $email,
-            'to_name'           => $info['applicant_name'] ?? '',
-            'subject'           => $tpl['subject'],
-            'html'              => $tpl['html'],
-            'text'              => $tpl['text'],
-        ]);
-        email_record_summary($summary, $res);
-    } catch (Throwable $e) {
-        error_log('[ZPPSU-IPO Email] dispatch_welcome_email error: ' . $e->getMessage());
-        $summary['failed']++;
-    }
-    return $summary;
+    // Account-created email to newly registered users has been removed by policy.
+    // Users receive OTP verification during Step 1 and an approval email once verified by an Admin.
+    return ['sent' => 0, 'failed' => 0, 'skipped' => 1, 'duplicates' => 0];
 }
 
 /* =========================================================================

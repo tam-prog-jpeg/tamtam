@@ -80,6 +80,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
             };
 
+            window.openAppSidebarDrawer = openDrawer;
             window.closeAppSidebarDrawer = closeDrawer;
 
             toggleBtn.addEventListener('click', (e) => {
@@ -140,6 +141,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
             const openMobileSidebar = () => {
                 sidebar.classList.add('open');
+                sidebar.removeAttribute('inert');
+                sidebar.setAttribute('aria-hidden', 'false');
                 if (appShell) appShell.classList.add('drawer-open');
                 toggleBtn.setAttribute('aria-expanded', 'true');
                 toggleBtn.setAttribute('aria-label', 'Close navigation menu');
@@ -151,6 +154,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
             };
 
+            window.openAppSidebarDrawer = openMobileSidebar;
             window.closeAppSidebarDrawer = closeMobileSidebar;
 
             toggleBtn.addEventListener('click', (e) => {
@@ -167,12 +171,15 @@ document.addEventListener('DOMContentLoaded', function () {
             }
 
             document.addEventListener('click', (e) => {
+                if (e.target && e.target.closest && e.target.closest('#quickTourRoot')) return;
                 if (sidebar.classList.contains('open') && !sidebar.contains(e.target) && !toggleBtn.contains(e.target)) {
                     closeMobileSidebar(false);
                 }
             });
 
             document.addEventListener('keydown', (e) => {
+                const qt = document.getElementById('quickTourRoot');
+                if (qt && !qt.hidden) return;
                 if (e.key === 'Escape' && sidebar.classList.contains('open')) {
                     e.preventDefault();
                     closeMobileSidebar(true);

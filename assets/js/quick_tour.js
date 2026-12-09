@@ -37,6 +37,7 @@
         steps: [],
         index: 0,
         drawerOpenedByTour: false,
+        sidebarExpandedByTour: null,
         modalOpenedByTour: false,
         activeTargetEl: null,
         activeNavClass: false,
@@ -158,31 +159,79 @@
         if (appShell && appShell.classList.contains('sidebar-drawer-mode')) {
             return !appShell.classList.contains('drawer-open');
         }
+        // Admin responsive slide-over drawer at <= 960px
+        if (window.matchMedia && window.matchMedia('(max-width: 960px)').matches) {
+            return !sidebar.classList.contains('open') && !(appShell && appShell.classList.contains('drawer-open'));
+        }
         return sidebar.getBoundingClientRect().right <= 20;
     }
 
     function ensureSidebarState(needsSidebar) {
         return new Promise(function (resolve) {
             var sidebar = document.getElementById('sidebar') || document.querySelector('.sidebar');
+            var appShell = document.getElementById('appShell') || document.querySelector('.app-shell');
             var toggleBtn = document.getElementById('sidebarToggle') || document.querySelector('.sidebar-toggle');
-            if (!sidebar || !toggleBtn) {
+            if (!sidebar) {
                 resolve();
                 return;
             }
-            var hidden = isSidebarHiddenOffCanvas();
-            if (needsSidebar && hidden) {
-                state.drawerOpenedByTour = true;
-                toggleBtn.click();
-                setTimeout(resolve, reducedMotion ? 20 : 270);
+
+            if (needsSidebar) {
+                // Temporarily expand collapsed/compact desktop sidebar so nav labels are readable
+                var hadCompact = document.body.classList.contains('sidebar-compact');
+                var hadCollapsed = document.body.classList.contains('sidebar-collapsed');
+                if ((hadCompact || hadCollapsed) && !state.sidebarExpandedByTour) {
+                    state.sidebarExpandedByTour = { compact: hadCompact, collapsed: hadCollapsed };
+                    document.body.classList.remove('sidebar-compact', 'sidebar-collapsed');
+                }
+
+                var hidden = isSidebarHiddenOffCanvas();
+                if (hidden) {
+                    // Reset camera & scroll to top BEFORE locking body overflow so fixed sidebar opens at (0,0)
+                    resetScreenZoom(true);
+                    if (window.scrollY > 4) {
+                        window.scrollTo({ top: 0, behavior: 'auto' });
+                    }
+                    state.drawerOpenedByTour = true;
+                    if (typeof window.openAppSidebarDrawer === 'function') {
+                        window.openAppSidebarDrawer();
+                    } else {
+                        sidebar.classList.add('open');
+                        sidebar.removeAttribute('inert');
+                        sidebar.setAttribute('aria-hidden', 'false');
+                        if (appShell) appShell.classList.add('drawer-open');
+                        if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'true');
+                    }
+                    setTimeout(resolve, reducedMotion ? 20 : 280);
+                    return;
+                }
+                if (hadCompact || hadCollapsed) {
+                    setTimeout(resolve, reducedMotion ? 20 : 220);
+                    return;
+                }
+                resolve();
                 return;
             }
-            if (!needsSidebar && state.drawerOpenedByTour) {
+
+            var closedSomething = false;
+            if (state.drawerOpenedByTour) {
                 state.drawerOpenedByTour = false;
+                closedSomething = true;
                 if (typeof window.closeAppSidebarDrawer === 'function') {
                     window.closeAppSidebarDrawer(false);
-                } else if (!isSidebarHiddenOffCanvas()) {
-                    toggleBtn.click();
+                } else {
+                    sidebar.classList.remove('open');
+                    if (appShell) appShell.classList.remove('drawer-open');
+                    if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'false');
                 }
+            }
+            if (state.sidebarExpandedByTour) {
+                if (state.sidebarExpandedByTour.compact) document.body.classList.add('sidebar-compact');
+                if (state.sidebarExpandedByTour.collapsed) document.body.classList.add('sidebar-collapsed');
+                state.sidebarExpandedByTour = null;
+                closedSomething = true;
+            }
+            if (closedSomething) {
                 setTimeout(resolve, reducedMotion ? 20 : 240);
                 return;
             }
@@ -503,9 +552,10 @@
 
         applyGuideIdentity(state.floatEl);
 
-        state.prevBtn.addEventListener('click', prevStep);
-        state.skipBtn.addEventListener('click', function () { endTour('skip'); });
-        state.nextBtn.addEventListener('click', nextStep);
+        root.addEventListener('click', function (e) { e.stopPropagation(); });
+        state.prevBtn.addEventListener('click', function (e) { e.stopPropagation(); prevStep(); });
+        state.skipBtn.addEventListener('click', function (e) { e.stopPropagation(); endTour('skip'); });
+        state.nextBtn.addEventListener('click', function (e) { e.stopPropagation(); nextStep(); });
 
         return root;
     }
@@ -970,6 +1020,15 @@
                     resetScreenZoom(true);
                     window.scrollTo({ top: 0, behavior: 'auto' });
                     scrolledForFixed = true;
+                }
+
+                // For tall Admin sidebars, scroll target link cleanly into view inside .sidebar-nav
+                if (step.inSidebar) {
+                    var navBox = el.closest('.sidebar-nav');
+                    if (navBox && navBox.scrollHeight > navBox.clientHeight + 4) {
+                        var desiredTop = el.offsetTop - Math.max(24, (navBox.clientHeight - el.offsetHeight) * 0.45);
+                        navBox.scrollTop = Math.max(0, desiredTop);
+                    }
                 }
 
                 var rect = el.getBoundingClientRect();

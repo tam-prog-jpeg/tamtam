@@ -2,23 +2,28 @@
 /**
  * includes/email_templates.php
  * -----------------------------------------------------------------
- * Responsive, inline-CSS HTML + Plain-Text email templates matching
- * ZPPSU-IPO's calm editorial 90/7/3 visual branding:
- *   - Warm paper canvas (#F7F7F5), crisp white card (#FFFFFF)
- *   - ZPPSU Green (#105430) institutional top bar & primary CTA
- *   - Warm Terracotta (#B84718) subtle eyebrow accent
- *   - Rounded neutral gray summary table (#F4F5F3 / #ECEEEB)
+ * Official Philippine Government / State University Correspondence
+ * HTML + Plain-Text Email Templates (GOVPH / USWDS / Official Gazette
+ * restrained letterhead aesthetic — zero AI slop, zero decorative
+ * accent bars, zero bubbly SaaS pill badges, WCAG AAA readability):
+ *   - Archival paper canvas (#F2F3F0) & flat document sheet (#FFFFFF)
+ *   - Official Republic of the Philippines / ZPPSU-IPO Masthead (#105430)
+ *   - Hairline formal document reference strip & ledger table (#C8CFC9)
+ *   - Authoritative serif headings (Georgia) + neutral civic body sans
+ *   - Tabular monospace reference numbers & timestamps
  *
- * Separate templates provided:
- *  1. email_template_verification_otp      (OTP verification code)
- *  2. email_template_registration_welcome  (Successful registration)
- *  3. email_template_submission_applicant  (Submission confirmation)
- *  4. email_template_submission_admin      (New filing alert for admins)
- *  5. email_template_assignment_staff      (Evaluator/staff assignment)
- *  6. email_template_status_accepted       (Application approved/accepted)
- *  7. email_template_status_rejected       (Application rejected/disqualified)
- *  8. email_template_status_update         (General status update)
- *  +  email_template_test                  (Admin SMTP diagnostic test)
+ * Templates provided:
+ *  1. email_template_verification_otp      (6-digit OTP verification code)
+ *  2. email_template_registration_welcome  (Legacy template kept for compatibility; dispatch disabled)
+ *  3. email_template_submission_applicant  (Submission receipt for applicant)
+ *  4. email_template_submission_admin      (New filing notice for administrators)
+ *  5. email_template_assignment_staff      (Docket assignment for Technical Evaluator)
+ *  5B. email_template_assignment_applicant (Evaluator assigned notice for applicant)
+ *  6. email_template_status_accepted       (Application approved notice)
+ *  7. email_template_status_rejected       (Application rejected notice)
+ *  8. email_template_status_update         (General application status notice)
+ *  9. email_template_test                  (Admin SMTP diagnostic notice)
+ * 10. email_template_account_verified      (Account verification approved notice)
  * -----------------------------------------------------------------
  */
 
@@ -49,14 +54,14 @@ function email_status_pill_html(string $status, ?string $labelOverride = null): 
 {
     $label = $labelOverride ?? (function_exists('status_label') ? status_label($status) : ucwords(str_replace('_', ' ', $status)));
     $palette = match ($status) {
-        'approved'     => ['#E6EFE9', '#105430', '#C4DBC9'],
-        'rejected'     => ['#FBF2F1', '#8A261D', '#EBCAC6'],
-        'returned'     => ['#FDF5F1', '#9E3A17', '#F2D3C4'],
-        'evaluated'    => ['#EDF4F0', '#1B5E3A', '#C9DDD1'],
-        'under_review' => ['#ECEEEB', '#252926', '#D4D8D3'],
-        default        => ['#F2F2EF', '#4A4F4B', '#DCDED9'],
+        'approved'     => ['#EDF4EF', '#0E4A2A', '#B8D1C0'],
+        'rejected'     => ['#FAF1F0', '#7D2018', '#DFBEBA'],
+        'returned'     => ['#FBF4EE', '#85320E', '#E3C3B0'],
+        'evaluated'    => ['#EDF4EF', '#145232', '#C0D6C7'],
+        'under_review' => ['#F1F3F1', '#1F2622', '#C8CFC9'],
+        default        => ['#F3F4F2', '#343D38', '#CFD5D0'],
     };
-    return '<span style="display:inline-block;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;'
+    return '<span style="display:inline-block;padding:3px 9px;border-radius:2px;font-family:\'IBM Plex Mono\',Consolas,Menlo,monospace;font-size:11px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;'
          . 'background-color:' . $palette[0] . ';color:' . $palette[1] . ';border:1px solid ' . $palette[2] . ';">'
          . email_esc($label) . '</span>';
 }
@@ -64,19 +69,19 @@ function email_status_pill_html(string $status, ?string $labelOverride = null): 
 function email_details_table_html(array $rows): string
 {
     $html = '<table role="presentation" cellpadding="0" cellspacing="0" width="100%" '
-          . 'style="margin:18px 0;border-collapse:separate;border-spacing:0;background-color:#F4F5F3;border:1px solid #DCDED9;border-radius:10px;overflow:hidden;">';
+          . 'style="margin:18px 0;border-collapse:collapse;border:1px solid #C8CFC9;background-color:#FFFFFF;">';
     $total = count($rows);
     $i = 0;
     foreach ($rows as $row) {
         $i++;
-        $border = ($i < $total) ? 'border-bottom:1px solid #E2E4E0;' : '';
-        $label  = email_esc($row['label'] ?? '');
+        $border  = ($i < $total) ? 'border-bottom:1px solid #D8DDD8;' : '';
+        $label   = email_esc($row['label'] ?? '');
         $valHtml = !empty($row['raw_html']) ? (string) $row['value'] : email_esc($row['value'] ?? '—');
-        $mono   = !empty($row['mono']) ? "font-family:'IBM Plex Mono',Consolas,Menlo,monospace;font-weight:700;letter-spacing:0.02em;" : '';
+        $mono    = !empty($row['mono']) ? "font-family:'IBM Plex Mono',Consolas,Menlo,monospace;font-weight:600;letter-spacing:0.01em;" : '';
         $html .= '<tr>'
-               . '<td class="kv-label" style="width:36%;padding:11px 14px;background-color:#ECEEEB;color:#484E4A;font-size:12px;font-weight:700;vertical-align:top;' . $border . 'border-right:1px solid #E2E4E0;">'
+               . '<td class="kv-label" style="width:36%;padding:10px 14px;background-color:#F5F6F4;color:#2F3833;font-size:12px;font-weight:700;vertical-align:top;' . $border . 'border-right:1px solid #D8DDD8;">'
                . $label . '</td>'
-               . '<td class="kv-val" style="padding:11px 14px;background-color:#FFFFFF;color:#161816;font-size:13px;line-height:1.5;vertical-align:top;' . $border . $mono . '">'
+               . '<td class="kv-val" style="padding:10px 14px;background-color:#FFFFFF;color:#141916;font-size:13.5px;line-height:1.5;vertical-align:top;' . $border . $mono . '">'
                . $valHtml . '</td>'
                . '</tr>';
     }
@@ -87,17 +92,17 @@ function email_details_table_html(array $rows): string
 function email_note_box_html(string $heading, string $body, string $tone = 'neutral'): string
 {
     $styles = match ($tone) {
-        'danger'  => ['bg' => '#FBF2F1', 'bd' => '#EBCAC6', 'hd' => '#8A261D', 'tx' => '#3B1915'],
-        'warning' => ['bg' => '#FDF5F1', 'bd' => '#F0CEBE', 'hd' => '#8F3510', 'tx' => '#3D1E10'],
-        'success' => ['bg' => '#F2F6F3', 'bd' => '#C9DDD0', 'hd' => '#105430', 'tx' => '#183324'],
-        default   => ['bg' => '#F4F5F3', 'bd' => '#DCDED9', 'hd' => '#3F4541', 'tx' => '#252926'],
+        'danger'  => ['bg' => '#FAF2F1', 'bd' => '#DFBEBA', 'hd' => '#7D2018', 'tx' => '#2F1512'],
+        'warning' => ['bg' => '#FBF5F0', 'bd' => '#E3C3B0', 'hd' => '#85320E', 'tx' => '#331A0D'],
+        'success' => ['bg' => '#F2F7F3', 'bd' => '#BFD5C6', 'hd' => '#0E4A2A', 'tx' => '#162B1F'],
+        default   => ['bg' => '#F5F6F4', 'bd' => '#CFD5D0', 'hd' => '#2F3833', 'tx' => '#1F2622'],
     };
     return '<table role="presentation" cellpadding="0" cellspacing="0" width="100%" '
-         . 'style="margin:16px 0;background-color:' . $styles['bg'] . ';border:1px solid ' . $styles['bd'] . ';border-radius:10px;">'
+         . 'style="margin:16px 0;border-collapse:collapse;background-color:' . $styles['bg'] . ';border:1px solid ' . $styles['bd'] . ';">'
          . '<tr><td style="padding:14px 16px;">'
-         . '<div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:' . $styles['hd'] . ';margin-bottom:6px;">'
+         . '<div style="font-family:\'IBM Plex Mono\',Consolas,Menlo,monospace;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:' . $styles['hd'] . ';margin-bottom:6px;">'
          . email_esc($heading) . '</div>'
-         . '<div style="font-size:13px;line-height:1.6;color:' . $styles['tx'] . ';white-space:pre-line;">'
+         . '<div style="font-size:13.5px;line-height:1.6;color:' . $styles['tx'] . ';white-space:pre-line;">'
          . nl2br(email_esc(trim($body)), false) . '</div>'
          . '</td></tr></table>';
 }
@@ -105,28 +110,26 @@ function email_note_box_html(string $heading, string $body, string $tone = 'neut
 function email_wrap_layout(array $opts, array $brand): string
 {
     $preheader  = email_esc($opts['preheader'] ?? '');
-    $eyebrow    = email_esc($opts['eyebrow'] ?? 'OFFICIAL NOTIFICATION');
+    $eyebrow    = email_esc($opts['eyebrow'] ?? 'OFFICIAL NOTICE');
     $heading    = email_esc($opts['heading'] ?? '');
-    $greeting   = email_esc($opts['greeting'] ?? 'Hello,');
+    $greeting   = email_esc($opts['greeting'] ?? 'Sir / Madam,');
     $bodyHtml   = (string) ($opts['body_html'] ?? '');
     $ctaLabel   = trim((string) ($opts['cta_label'] ?? ''));
     $ctaUrl     = trim((string) ($opts['cta_url'] ?? ''));
     $ctaColor   = trim((string) ($opts['cta_color'] ?? '#105430'));
-    $accentBar  = trim((string) ($opts['accent_bar'] ?? '#105430'));
-    $footerNote = trim((string) ($opts['footer_note'] ?? 'This is an automated transactional message from the ZPPSU Intellectual Property Office Portal.'));
+    $footerNote = trim((string) ($opts['footer_note'] ?? 'This is an official system-generated notice from the ZPPSU Intellectual Property Office. Please do not reply directly to this email.'));
     $timestamp  = email_esc($opts['timestamp'] ?? ($brand['timestamp'] ?? date('F j, Y · g:i A')));
 
     $ctaBlock = '';
     if ($ctaLabel !== '' && $ctaUrl !== '') {
         $safeUrl = email_esc($ctaUrl);
-        $ctaBlock = '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0 8px;">'
-                  . '<tr><td align="left" style="border-radius:9px;background-color:' . $ctaColor . ';">'
-                  . '<a href="' . $safeUrl . '" target="_blank" style="display:inline-block;padding:12px 24px;font-family:\'Public Sans\',Arial,Helvetica,sans-serif;font-size:14px;font-weight:700;color:#FFFFFF;text-decoration:none;border-radius:9px;">'
+        $ctaBlock = '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:22px 0 8px;">'
+                  . '<tr><td align="left" style="border-radius:3px;background-color:' . $ctaColor . ';">'
+                  . '<a href="' . $safeUrl . '" target="_blank" style="display:inline-block;padding:11px 22px;font-family:\'Public Sans\',Arial,Helvetica,sans-serif;font-size:13.5px;font-weight:700;color:#FFFFFF;text-decoration:none;border-radius:3px;letter-spacing:0.01em;">'
                   . email_esc($ctaLabel) . '</a>'
                   . '</td></tr></table>'
-                  . '<p style="margin:8px 0 0;font-size:11.5px;line-height:1.5;color:#666C68;word-break:break-all;">'
-                  . 'If the button does not open, copy and paste this link into your browser:<br>'
-                  . '<a href="' . $safeUrl . '" style="color:#105430;text-decoration:underline;">' . $safeUrl . '</a></p>';
+                  . '<p style="margin:8px 0 0;font-size:11.5px;line-height:1.5;color:#4B5550;word-break:break-all;">'
+                  . 'Portal link: <a href="' . $safeUrl . '" style="color:#105430;text-decoration:underline;">' . $safeUrl . '</a></p>';
     }
 
     return '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">'
@@ -134,51 +137,50 @@ function email_wrap_layout(array $opts, array $brand): string
          . '<title>' . $heading . '</title>'
          . '<style>'
          . '@media only screen and (max-width:620px){'
-         . '.email-wrap{padding:14px 10px !important;}'
-         . '.email-card-pad{padding:22px 18px !important;}'
+         . '.email-wrap{padding:12px 8px !important;}'
+         . '.email-pad{padding:20px 18px !important;}'
+         . '.email-meta-td{display:block !important;width:100% !important;text-align:left !important;padding-top:2px !important;}'
          . '.kv-label,.kv-val{display:block !important;width:100% !important;box-sizing:border-box !important;border-right:none !important;}'
-         . '.kv-label{padding-bottom:4px !important;}'
-         . '.kv-val{padding-top:4px !important;}'
+         . '.kv-label{padding-bottom:4px !important;border-bottom:none !important;}'
+         . '.kv-val{padding-top:2px !important;}'
          . '.otp-digits{font-size:28px !important;letter-spacing:8px !important;}'
          . '}'
          . '</style></head>'
-         . '<body style="margin:0;padding:0;background-color:#F7F7F5;font-family:\'Public Sans\',-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,Arial,sans-serif;color:#161816;">'
-         . '<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:#F7F7F5;">' . $preheader . '</div>'
-         . '<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="background-color:#F7F7F5;">'
-         . '<tr><td align="center" class="email-wrap" style="padding:28px 16px;">'
-         . '<table role="presentation" cellpadding="0" cellspacing="0" width="600" style="max-width:600px;width:100%;background-color:#FFFFFF;border:1px solid #E2E4E0;border-radius:14px;overflow:hidden;">'
-         // Top institutional bar
-         . '<tr><td style="height:5px;background-color:' . $accentBar . ';font-size:0;line-height:0;">&nbsp;</td></tr>'
-         // Brand header
-         . '<tr><td style="padding:20px 28px;border-bottom:1px solid #ECEEEB;background-color:#FAFAF8;">'
-         . '<table role="presentation" cellpadding="0" cellspacing="0" width="100%"><tr>'
-         . '<td style="vertical-align:middle;">'
-         . '<span style="display:inline-block;padding:4px 9px;border-radius:7px;background-color:#105430;color:#FFFFFF;font-family:Consolas,Menlo,monospace;font-size:11px;font-weight:700;letter-spacing:0.06em;margin-right:8px;">'
-         . email_esc($brand['site_acronym']) . '</span>'
-         . '<span style="font-size:14px;font-weight:700;color:#161816;vertical-align:middle;">' . email_esc($brand['site_name']) . '</span>'
-         . '<div style="font-size:11px;color:#5A605C;margin-top:4px;">Zamboanga Peninsula Polytechnic State University</div>'
-         . '</td>'
-         . '<td align="right" style="vertical-align:top;font-family:Consolas,Menlo,monospace;font-size:10.5px;color:#666C68;white-space:nowrap;">'
-         . $timestamp
-         . '</td></tr></table>'
+         . '<body style="margin:0;padding:0;background-color:#F2F3F0;font-family:\'Public Sans\',-apple-system,BlinkMacSystemFont,\'Segoe UI\',Arial,sans-serif;color:#141916;">'
+         . '<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:#F2F3F0;">' . $preheader . '</div>'
+         . '<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="background-color:#F2F3F0;">'
+         . '<tr><td align="center" class="email-wrap" style="padding:24px 16px;">'
+         . '<table role="presentation" cellpadding="0" cellspacing="0" width="600" style="max-width:600px;width:100%;background-color:#FFFFFF;border:1px solid #C8CFC9;border-collapse:collapse;">'
+         // Official Philippine State University Letterhead Masthead
+         . '<tr><td class="email-pad" style="padding:20px 28px;background-color:#105430;color:#FFFFFF;">'
+         . '<div style="font-family:\'Public Sans\',Arial,Helvetica,sans-serif;font-size:10px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#DCEAE1;margin-bottom:4px;">Republic of the Philippines</div>'
+         . '<div style="font-family:Georgia,\'Times New Roman\',serif;font-size:16.5px;font-weight:700;line-height:1.25;color:#FFFFFF;">Zamboanga Peninsula Polytechnic State University</div>'
+         . '<div style="font-family:\'Public Sans\',Arial,Helvetica,sans-serif;font-size:12.5px;font-weight:500;color:#E7F1EB;margin-top:3px;">Intellectual Property Office (' . email_esc($brand['site_acronym']) . ')</div>'
          . '</td></tr>'
-         // Main content
-         . '<tr><td class="email-card-pad" style="padding:28px 28px 26px;">'
-         . '<div style="font-family:Consolas,Menlo,monospace;font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#B84718;margin-bottom:8px;">'
-         . $eyebrow . '</div>'
-         . '<h1 style="margin:0 0 16px;font-size:21px;line-height:1.3;font-weight:700;color:#161816;letter-spacing:-0.02em;">'
+         // Formal Notice Classification & Date Bar
+         . '<tr><td style="padding:9px 28px;background-color:#F5F6F4;border-bottom:1px solid #D2D8D3;">'
+         . '<table role="presentation" cellpadding="0" cellspacing="0" width="100%"><tr>'
+         . '<td class="email-meta-td" style="font-family:\'IBM Plex Mono\',Consolas,Menlo,monospace;font-size:10.5px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#2F3833;">'
+         . $eyebrow . '</td>'
+         . '<td class="email-meta-td" align="right" style="font-family:\'IBM Plex Mono\',Consolas,Menlo,monospace;font-size:10.5px;color:#46504A;white-space:nowrap;">'
+         . $timestamp . '</td>'
+         . '</tr></table>'
+         . '</td></tr>'
+         // Main Notice Body
+         . '<tr><td class="email-pad" style="padding:26px 28px 24px;">'
+         . '<h1 style="margin:0 0 18px;padding-bottom:12px;border-bottom:1px solid #E1E5E2;font-family:Georgia,\'Times New Roman\',serif;font-size:20px;line-height:1.32;font-weight:700;color:#141916;">'
          . $heading . '</h1>'
-         . '<p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#252926;">' . $greeting . '</p>'
+         . '<p style="margin:0 0 14px;font-size:14px;line-height:1.62;color:#1F2622;">' . $greeting . '</p>'
          . $bodyHtml
          . $ctaBlock
          . '</td></tr>'
-         // Footer
-         . '<tr><td style="padding:18px 28px;background-color:#F4F5F3;border-top:1px solid #E7E8E5;font-size:11.5px;line-height:1.6;color:#5A605C;">'
-         . '<div style="font-weight:700;color:#252926;">' . email_esc($brand['site_name']) . '</div>'
-         . '<div>' . email_esc($brand['site_address']) . ' &middot; ' . email_esc($brand['site_phone']) . ' &middot; '
-         . '<a href="mailto:' . email_esc($brand['site_email']) . '" style="color:#105430;text-decoration:none;">' . email_esc($brand['site_email']) . '</a></div>'
-         . '<div style="margin-top:6px;color:#6F7571;">' . email_esc($footerNote) . '</div>'
-         . '<div style="margin-top:4px;color:#7B827D;">In compliance with Republic Act No. 8293 (IP Code) &amp; RA 10173 (Data Privacy Act).</div>'
+         // Official Government Footer
+         . '<tr><td class="email-pad" style="padding:16px 28px;background-color:#F5F6F4;border-top:1px solid #C8CFC9;font-size:11.5px;line-height:1.6;color:#46504A;">'
+         . '<div style="font-weight:700;color:#141916;">' . email_esc($brand['site_name']) . '</div>'
+         . '<div>' . email_esc($brand['site_address']) . ' &middot; Tel. ' . email_esc($brand['site_phone']) . ' &middot; '
+         . '<a href="mailto:' . email_esc($brand['site_email']) . '" style="color:#105430;text-decoration:underline;">' . email_esc($brand['site_email']) . '</a></div>'
+         . '<div style="margin-top:6px;color:#4B5550;">' . email_esc($footerNote) . '</div>'
+         . '<div style="margin-top:4px;color:#5A645E;">Issued in compliance with Republic Act No. 8293 (Intellectual Property Code of the Philippines) and Republic Act No. 10173 (Data Privacy Act of 2012).</div>'
          . '</td></tr>'
          . '</table>'
          . '</td></tr></table></body></html>';
@@ -194,48 +196,49 @@ function email_template_verification_otp(array $data, array $brand): array
     $email      = (string) ($data['email'] ?? '');
     $timestamp  = (string) ($data['timestamp'] ?? $brand['timestamp']);
 
-    $subject = "[{$brand['site_acronym']}] Your Email Verification Code: {$code}";
+    $subject = "[{$brand['site_acronym']}] Email Verification Code: {$code}";
 
-    $bodyHtml = '<p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#252926;">'
-              . 'Use the 6-digit verification code below to verify your email address and continue creating your applicant account on the <strong>'
+    $bodyHtml = '<p style="margin:0 0 16px;font-size:14px;line-height:1.62;color:#1F2622;">'
+              . 'Enter the 6-digit verification code below to confirm your email address and proceed with your applicant registration on the <strong>'
               . email_esc($brand['site_name']) . '</strong> portal.</p>'
-              . '<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin:20px 0;background-color:#ECEEEB;border:1px solid #D4D8D3;border-radius:12px;">'
-              . '<tr><td align="center" style="padding:22px 16px;">'
-              . '<div style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.1em;color:#484E4A;margin-bottom:8px;">One-Time Verification Code</div>'
-              . '<div class="otp-digits" style="font-family:\'IBM Plex Mono\',Consolas,Menlo,monospace;font-size:34px;font-weight:700;letter-spacing:10px;color:#105430;background-color:#FFFFFF;display:inline-block;padding:12px 24px 12px 32px;border-radius:10px;border:1px solid #C9DDD0;">'
+              . '<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin:18px 0;border-collapse:collapse;background-color:#F5F6F4;border:1px solid #C8CFC9;">'
+              . '<tr><td align="center" style="padding:20px 16px;">'
+              . '<div style="font-family:\'IBM Plex Mono\',Consolas,Menlo,monospace;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.1em;color:#2F3833;margin-bottom:10px;">One-Time Verification Code</div>'
+              . '<div class="otp-digits" style="font-family:\'IBM Plex Mono\',Consolas,Menlo,monospace;font-size:32px;font-weight:700;letter-spacing:10px;color:#105430;background-color:#FFFFFF;display:inline-block;padding:10px 22px 10px 30px;border:1px solid #105430;">'
               . email_esc($code) . '</div>'
-              . '<div style="font-size:12px;color:#5A605C;margin-top:10px;">This code expires in <strong>' . $expiryMins . ' minutes</strong>.</div>'
+              . '<div style="font-size:12px;color:#46504A;margin-top:10px;">Valid for <strong>' . $expiryMins . ' minutes</strong> from issuance.</div>'
               . '</td></tr></table>'
               . email_note_box_html(
-                  'Security Notice',
-                  "Never share this code with anyone. ZPPSU-IPO staff will never ask for your verification code. If you did not request account registration for {$email}, you may safely ignore this email.",
+                  'Security Advisory',
+                  "Do not share this code with anyone. ZPPSU-IPO personnel will never request your verification code. If you did not initiate registration for {$email}, disregard this notice.",
                   'neutral'
               );
 
     $html = email_wrap_layout([
-        'preheader'   => "Your verification code is {$code}. It expires in {$expiryMins} minutes.",
-        'eyebrow'     => 'Step 1 · Email Verification',
-        'heading'     => 'Verify your email address',
-        'greeting'    => 'Hello,',
-        'body_html'   => $bodyHtml,
-        'timestamp'   => $timestamp,
-        'footer_note' => 'Do not reply directly to this message. If you need assistance, contact the ZPPSU-IPO office using the email above.',
+        'preheader' => "Your ZPPSU-IPO verification code is {$code}. Valid for {$expiryMins} minutes.",
+        'eyebrow'   => 'Official Notice · Email Verification',
+        'heading'   => 'Email Address Verification Code',
+        'greeting'  => 'Dear Applicant,',
+        'body_html' => $bodyHtml,
+        'timestamp' => $timestamp,
     ], $brand);
 
-    $text = "{$brand['site_name']} — Email Verification\n"
-          . "Date: {$timestamp}\n\n"
-          . "Hello,\n\n"
-          . "Use this 6-digit verification code to continue creating your applicant account:\n\n"
+    $text = "REPUBLIC OF THE PHILIPPINES\n"
+          . "Zamboanga Peninsula Polytechnic State University\n"
+          . "{$brand['site_name']} — Email Verification\n"
+          . "Issued: {$timestamp}\n\n"
+          . "Dear Applicant,\n\n"
+          . "Use the 6-digit verification code below to confirm your email address:\n\n"
           . "    {$code}\n\n"
           . "This code expires in {$expiryMins} minutes.\n"
-          . "Never share this code with anyone. If you did not request registration for {$email}, please ignore this message.\n\n"
+          . "Do not share this code with anyone. If you did not request registration for {$email}, disregard this notice.\n\n"
           . "— {$brand['site_name']} ({$brand['site_email']})";
 
     return ['subject' => $subject, 'html' => $html, 'text' => $text];
 }
 
 /* =========================================================================
-   2. SUCCESSFUL REGISTRATION (WELCOME)
+   2. REGISTRATION RECEIVED (LEGACY TEMPLATE — DISPATCH DISABLED BY POLICY)
    ========================================================================= */
 function email_template_registration_welcome(array $data, array $brand): array
 {
@@ -247,55 +250,49 @@ function email_template_registration_welcome(array $data, array $brand): array
     $loginUrl  = (string) ($data['login_url'] ?? app_absolute_url('login.php'));
     $timestamp = (string) ($data['timestamp'] ?? $brand['timestamp']);
 
-    $subject = "[{$brand['site_acronym']}] Welcome — Applicant Account Created";
+    $subject = "[{$brand['site_acronym']}] Applicant Registration Received";
 
     $rows = [
         ['label' => 'Indexed Author Name', 'value' => $name, 'mono' => true],
         ['label' => 'Username',            'value' => $username, 'mono' => true],
         ['label' => 'Verified Email',      'value' => $email],
-        ['label' => 'Affiliation Role',    'value' => $type],
+        ['label' => 'Affiliation',         'value' => $type],
         ['label' => 'College / Office',    'value' => $college],
-        ['label' => 'Registered On',       'value' => $timestamp],
+        ['label' => 'Date Recorded',       'value' => $timestamp],
     ];
 
-    $bodyHtml = '<p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#252926;">'
-              . 'Your email address has been verified and your applicant registration on the <strong>' . email_esc($brand['site_name']) . '</strong> portal has been received.</p>'
+    $bodyHtml = '<p style="margin:0 0 12px;font-size:14px;line-height:1.62;color:#1F2622;">'
+              . 'Your applicant registration has been recorded in the <strong>' . email_esc($brand['site_name']) . '</strong> registry system.</p>'
               . email_details_table_html($rows)
               . email_note_box_html(
-                  'Pending Account Verification',
-                  "Your account is currently awaiting legitimacy verification and approval by an IPO Staff / Administrator. You cannot sign in until your account is approved. Once approved, we will automatically send a confirmation email to {$email}.",
+                  'Pending Administrative Approval',
+                  "Your account requires verification by an IPO Administrator before portal sign-in is enabled. An official notice will be sent to {$email} once approved.",
                   'warning'
               );
 
     $html = email_wrap_layout([
-        'preheader' => "Welcome {$name}! Your registration is pending IPO administrator approval.",
-        'eyebrow'   => 'Registration Received · Pending Approval',
-        'heading'   => 'Registration awaiting verification',
+        'preheader' => "Applicant registration recorded for {$name} — pending IPO administrator approval.",
+        'eyebrow'   => 'Official Notice · Registration Record',
+        'heading'   => 'Applicant Registration Pending Verification',
         'greeting'  => "Dear {$name},",
         'body_html' => $bodyHtml,
-        'cta_label' => 'Go to Sign-In Page',
+        'cta_label' => 'Portal Sign-In Page',
         'cta_url'   => $loginUrl,
         'timestamp' => $timestamp,
     ], $brand);
 
-    $text = "{$brand['site_name']} — Registration Received (Pending Verification)\n"
-          . "Date: {$timestamp}\n\n"
+    $text = "{$brand['site_name']} — Applicant Registration Pending Verification\n"
+          . "Issued: {$timestamp}\n\n"
           . "Dear {$name},\n\n"
-          . "Your email address has been verified and your applicant registration has been submitted.\n\n"
-          . "Indexed Name: {$name}\n"
-          . "Username: {$username}\n"
-          . "Verified Email: {$email}\n"
-          . "Affiliation: {$type}\n"
-          . "College / Office: {$college}\n\n"
-          . "IMPORTANT: Your account requires approval and verification by an IPO Administrator before you can sign in. You will receive another email as soon as your account is approved.\n\n"
-          . "Portal Sign-In URL:\n{$loginUrl}\n\n"
-          . "— {$brand['site_name']}";
+          . "Your applicant registration has been recorded and is awaiting IPO Administrator approval.\n\n"
+          . "Indexed Name: {$name}\nUsername: {$username}\nVerified Email: {$email}\nAffiliation: {$type}\nCollege / Office: {$college}\n\n"
+          . "Portal Sign-In: {$loginUrl}\n\n— {$brand['site_name']}";
 
     return ['subject' => $subject, 'html' => $html, 'text' => $text];
 }
 
 /* =========================================================================
-   3. APPLICATION SUBMISSION CONFIRMATION (APPLICANT)
+   3. APPLICATION SUBMISSION RECEIPT (APPLICANT)
    ========================================================================= */
 function email_template_submission_applicant(array $data, array $brand): array
 {
@@ -309,33 +306,33 @@ function email_template_submission_applicant(array $data, array $brand): array
     $docCount  = (int) ($data['doc_count'] ?? 0);
     $viewUrl   = (string) ($data['view_url'] ?? app_absolute_url('applicant/my_applications.php'));
 
-    $subject = "[{$brand['site_acronym']}] Submission Confirmed — Ref. {$code}";
+    $subject = "[{$brand['site_acronym']}] Filing Receipt — Ref. {$code}";
 
     $rows = [
         ['label' => 'Reference Number',  'value' => $code, 'mono' => true],
         ['label' => 'Application Title', 'value' => $title],
-        ['label' => 'Application Type',  'value' => $category],
+        ['label' => 'IP Classification', 'value' => $category],
         ['label' => 'Current Status',    'value' => email_status_pill_html($status), 'raw_html' => true],
-        ['label' => 'Submitted On',      'value' => $submitted],
-        ['label' => 'PDF Attachments',   'value' => $docCount . ' file(s) attached'],
+        ['label' => 'Date Filed',        'value' => $submitted],
+        ['label' => 'Attached Files',    'value' => $docCount . ' PDF document(s)'],
     ];
 
-    $bodyHtml = '<p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#252926;">'
-              . 'Thank you for submitting your intellectual property disclosure. Your application has been formally recorded under reference number '
-              . '<strong style="font-family:Consolas,Menlo,monospace;">' . email_esc($code) . '</strong>.</p>'
+    $bodyHtml = '<p style="margin:0 0 12px;font-size:14px;line-height:1.62;color:#1F2622;">'
+              . 'Please be informed that your intellectual property disclosure has been formally recorded by the ' . email_esc($brand['site_name'])
+              . ' under reference number <strong style="font-family:\'IBM Plex Mono\',Consolas,Menlo,monospace;">' . email_esc($code) . '</strong>.</p>'
               . email_details_table_html($rows)
               . email_note_box_html(
-                  'What Happens Next',
-                  "1. Formality Screening: IPO Staff / Administrator will verify completeness of your disclosure and PDF attachments.\n"
-                  . "2. Technical Evaluation: An assigned Technical Evaluator will examine the merits of your filing.\n"
-                  . "3. Status Alerts: You will automatically receive email updates whenever your application status changes.",
+                  'Processing Stages',
+                  "1. Formality Screening: IPO personnel verify the completeness of your disclosure and PDF attachments.\n"
+                  . "2. Technical Examination: An assigned Technical Evaluator reviews the substantive merits of the filing.\n"
+                  . "3. Official Updates: Subsequent notices will be sent to your registered email whenever your filing status changes.",
                   'neutral'
               );
 
     $html = email_wrap_layout([
-        'preheader' => "We received your {$category} application ({$code}).",
-        'eyebrow'   => 'Submission Confirmation',
-        'heading'   => 'Application successfully submitted',
+        'preheader' => "Official receipt for your {$category} filing ({$code}).",
+        'eyebrow'   => 'Official Receipt · Application Filed',
+        'heading'   => 'Acknowledgement of IP Application Filing',
         'greeting'  => "Dear {$name},",
         'body_html' => $bodyHtml,
         'cta_label' => 'View Application Dossier',
@@ -343,23 +340,23 @@ function email_template_submission_applicant(array $data, array $brand): array
         'timestamp' => $submitted,
     ], $brand);
 
-    $text = "{$brand['site_name']} — Application Submission Confirmation\n\n"
+    $text = "{$brand['site_name']} — Acknowledgement of IP Application Filing\n\n"
           . "Dear {$name},\n\n"
-          . "Your IP application has been recorded.\n\n"
+          . "Your intellectual property application has been formally recorded.\n\n"
           . "Reference Number: {$code}\n"
-          . "Title: {$title}\n"
-          . "Application Type: {$category}\n"
+          . "Application Title: {$title}\n"
+          . "IP Classification: {$category}\n"
           . "Current Status: {$statusTxt}\n"
-          . "Submitted On: {$submitted}\n"
-          . "PDF Attachments: {$docCount} file(s)\n\n"
-          . "Track your application dossier:\n{$viewUrl}\n\n"
+          . "Date Filed: {$submitted}\n"
+          . "Attached Files: {$docCount} PDF document(s)\n\n"
+          . "View Application Dossier:\n{$viewUrl}\n\n"
           . "— {$brand['site_name']}";
 
     return ['subject' => $subject, 'html' => $html, 'text' => $text];
 }
 
 /* =========================================================================
-   4. NEW APPLICATION NOTIFICATION (ADMINISTRATORS)
+   4. NEW APPLICATION NOTICE (ADMINISTRATORS)
    ========================================================================= */
 function email_template_submission_admin(array $data, array $brand): array
 {
@@ -377,58 +374,57 @@ function email_template_submission_admin(array $data, array $brand): array
     $adminName  = (string) ($data['recipient_name'] ?? 'Administrator');
     $adminUrl   = (string) ($data['admin_url'] ?? app_absolute_url('admin/applications.php'));
 
-    $subject = "[{$brand['site_acronym']}] New {$category} Application — {$code}";
+    $subject = "[{$brand['site_acronym']}] New {$category} Filing — Ref. {$code}";
 
     $rows = [
         ['label' => 'Reference Number',  'value' => $code, 'mono' => true],
         ['label' => 'Application Title', 'value' => $title],
-        ['label' => 'Application Type',  'value' => $category],
+        ['label' => 'IP Classification', 'value' => $category],
         ['label' => 'Current Status',    'value' => email_status_pill_html($status), 'raw_html' => true],
-        ['label' => 'Applicant Name',    'value' => $appName . ($appType !== '' ? " ({$appType})" : '')],
+        ['label' => 'Applicant',         'value' => $appName . ($appType !== '' ? " ({$appType})" : '')],
         ['label' => 'Applicant Email',   'value' => $appEmail],
-        ['label' => 'Office / College',  'value' => $unit],
-        ['label' => 'Submission Date',   'value' => $submitted],
-        ['label' => 'PDF Attachments',   'value' => $docCount . ' file(s) uploaded'],
+        ['label' => 'College / Office',  'value' => $unit],
+        ['label' => 'Date Filed',        'value' => $submitted],
+        ['label' => 'Attached Files',    'value' => $docCount . ' PDF document(s)'],
     ];
 
-    $bodyHtml = '<p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#252926;">'
-              . 'A new intellectual property application has been submitted and is awaiting intake formality verification and Technical Evaluator assignment.</p>'
+    $bodyHtml = '<p style="margin:0 0 12px;font-size:14px;line-height:1.62;color:#1F2622;">'
+              . 'A new intellectual property filing has been submitted and is queued for intake screening and Technical Evaluator assignment.</p>'
               . email_details_table_html($rows)
-              . '<p style="margin:0;font-size:13px;line-height:1.6;color:#484E4A;">'
-              . 'Open the dossier in the Admin Dashboard to inspect attached PDF files, verify applicant details, and assign a Technical Evaluator.</p>';
+              . '<p style="margin:0;font-size:13.5px;line-height:1.6;color:#343D38;">'
+              . 'Access the administrative registry to review attached PDF specifications and assign a Technical Evaluator.</p>';
 
     $html = email_wrap_layout([
-        'preheader'  => "New {$category} filing ({$code}) submitted by {$appName}.",
-        'eyebrow'    => 'New Intake Filing · Action Needed',
-        'heading'    => "New application received ({$code})",
-        'greeting'   => "Hello {$adminName},",
-        'body_html'  => $bodyHtml,
-        'cta_label'  => 'Review in Admin Dashboard',
-        'cta_url'    => $adminUrl,
-        'accent_bar' => '#B84718',
-        'timestamp'  => $submitted,
+        'preheader' => "New {$category} filing ({$code}) submitted by {$appName}.",
+        'eyebrow'   => 'Intake Queue · Action Required',
+        'heading'   => "New IP Filing Received ({$code})",
+        'greeting'  => "Dear {$adminName},",
+        'body_html' => $bodyHtml,
+        'cta_label' => 'Open Administrative Dossier',
+        'cta_url'   => $adminUrl,
+        'timestamp' => $submitted,
     ], $brand);
 
-    $text = "{$brand['site_name']} — New Application Submitted\n\n"
-          . "Hello {$adminName},\n\n"
-          . "A new application has been submitted and awaits verification.\n\n"
+    $text = "{$brand['site_name']} — New IP Filing Received\n\n"
+          . "Dear {$adminName},\n\n"
+          . "A new application has been filed and awaits intake screening.\n\n"
           . "Reference Number: {$code}\n"
-          . "Title: {$title}\n"
-          . "Application Type: {$category}\n"
+          . "Application Title: {$title}\n"
+          . "IP Classification: {$category}\n"
           . "Current Status: {$statusTxt}\n"
           . "Applicant: {$appName} ({$appType})\n"
           . "Applicant Email: {$appEmail}\n"
-          . "Office / College: {$unit}\n"
-          . "Submission Date: {$submitted}\n"
-          . "PDF Attachments: {$docCount}\n\n"
-          . "Open in Admin Dashboard:\n{$adminUrl}\n\n"
+          . "College / Office: {$unit}\n"
+          . "Date Filed: {$submitted}\n"
+          . "Attached Files: {$docCount}\n\n"
+          . "Open Administrative Dossier:\n{$adminUrl}\n\n"
           . "— {$brand['site_name']}";
 
     return ['subject' => $subject, 'html' => $html, 'text' => $text];
 }
 
 /* =========================================================================
-   5. APPLICATION ASSIGNMENT NOTIFICATION (STAFF / TECHNICAL EVALUATOR)
+   5. APPLICATION ASSIGNMENT NOTICE (TECHNICAL EVALUATOR)
    ========================================================================= */
 function email_template_assignment_staff(array $data, array $brand): array
 {
@@ -444,50 +440,50 @@ function email_template_assignment_staff(array $data, array $brand): array
     $docketUrl  = (string) ($data['view_url'] ?? app_absolute_url('evaluator/evaluations.php'));
     $remarks    = trim((string) ($data['remarks'] ?? ''));
 
-    $subject = "[{$brand['site_acronym']}] Evaluation Assigned — Ref. {$code}";
+    $subject = "[{$brand['site_acronym']}] Evaluation Docket Assigned — Ref. {$code}";
 
     $rows = [
         ['label' => 'Reference Number',  'value' => $code, 'mono' => true],
         ['label' => 'Application Title', 'value' => $title],
-        ['label' => 'Application Type',  'value' => $category],
+        ['label' => 'IP Classification', 'value' => $category],
         ['label' => 'Current Status',    'value' => email_status_pill_html($status), 'raw_html' => true],
         ['label' => 'Applicant',         'value' => $appName],
-        ['label' => 'Office / College',  'value' => $unit],
+        ['label' => 'College / Office',  'value' => $unit],
         ['label' => 'Assigned By',       'value' => $assignedBy],
-        ['label' => 'Assigned On',       'value' => $timestamp],
+        ['label' => 'Date Assigned',     'value' => $timestamp],
     ];
 
     $remarksHtml = $remarks !== '' ? email_note_box_html('Screening & Assignment Notes', $remarks, 'neutral') : '';
 
-    $bodyHtml = '<p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#252926;">'
-              . 'You have been assigned to examine the following intellectual property disclosure and record your formal technical recommendation.</p>'
+    $bodyHtml = '<p style="margin:0 0 12px;font-size:14px;line-height:1.62;color:#1F2622;">'
+              . 'You have been designated to conduct the technical examination of the following intellectual property disclosure and record your formal recommendation.</p>'
               . email_details_table_html($rows)
               . $remarksHtml
-              . '<p style="margin:0;font-size:13px;line-height:1.6;color:#484E4A;">'
-              . 'You can preview attached PDF specifications directly inside the portal and issue one of three determinations: Recommending Approval, Return for Revision, or Disqualify / Reject.</p>';
+              . '<p style="margin:0;font-size:13.5px;line-height:1.6;color:#343D38;">'
+              . 'Review the full disclosure and attached PDF files inside the portal to submit your determination: Recommend Approval, Return for Revision, or Disqualify / Reject.</p>';
 
     $html = email_wrap_layout([
-        'preheader' => "Application {$code} ({$category}) has been assigned to you for review.",
-        'eyebrow'   => 'Docket Assignment',
-        'heading'   => "New application assigned ({$code})",
-        'greeting'  => "Hello {$staffName},",
+        'preheader' => "Docket {$code} ({$category}) has been assigned to you for technical review.",
+        'eyebrow'   => 'Official Assignment · Technical Examination',
+        'heading'   => "Evaluation Docket Assigned ({$code})",
+        'greeting'  => "Dear {$staffName},",
         'body_html' => $bodyHtml,
         'cta_label' => 'Open Evaluation Docket',
         'cta_url'   => $docketUrl,
         'timestamp' => $timestamp,
     ], $brand);
 
-    $text = "{$brand['site_name']} — Evaluation Assigned\n\n"
-          . "Hello {$staffName},\n\n"
-          . "You have been assigned to technically evaluate an IP application.\n\n"
+    $text = "{$brand['site_name']} — Evaluation Docket Assigned\n\n"
+          . "Dear {$staffName},\n\n"
+          . "You have been assigned to examine an intellectual property filing.\n\n"
           . "Reference Number: {$code}\n"
-          . "Title: {$title}\n"
-          . "Application Type: {$category}\n"
+          . "Application Title: {$title}\n"
+          . "IP Classification: {$category}\n"
           . "Applicant: {$appName}\n"
-          . "Office / College: {$unit}\n"
+          . "College / Office: {$unit}\n"
           . "Assigned By: {$assignedBy}\n"
-          . "Assigned On: {$timestamp}\n"
-          . ($remarks !== '' ? "\nScreening & Assignment Notes:\n{$remarks}\n" : '')
+          . "Date Assigned: {$timestamp}\n"
+          . ($remarks !== '' ? "\nScreening Notes:\n{$remarks}\n" : '')
           . "\nOpen Evaluation Docket:\n{$docketUrl}\n\n"
           . "— {$brand['site_name']}";
 
@@ -495,7 +491,7 @@ function email_template_assignment_staff(array $data, array $brand): array
 }
 
 /* =========================================================================
-   5B. APPLICATION ASSIGNMENT NOTIFICATION (APPLICANT)
+   5B. APPLICATION ASSIGNMENT NOTICE (APPLICANT)
    ========================================================================= */
 function email_template_assignment_applicant(array $data, array $brand): array
 {
@@ -511,36 +507,36 @@ function email_template_assignment_applicant(array $data, array $brand): array
     $timestamp  = (string) ($data['timestamp'] ?? $brand['timestamp']);
     $viewUrl    = (string) ($data['view_url'] ?? app_absolute_url('applicant/my_applications.php'));
 
-    $subject = "[{$brand['site_acronym']}] Evaluator Assigned ({$code}) — Under Technical Review";
+    $subject = "[{$brand['site_acronym']}] Evaluator Assigned — Ref. {$code}";
 
     $rows = [
         ['label' => 'Reference Number',    'value' => $code, 'mono' => true],
         ['label' => 'Application Title',   'value' => $title],
-        ['label' => 'Application Type',    'value' => $category],
+        ['label' => 'IP Classification',   'value' => $category],
         ['label' => 'Current Status',      'value' => email_status_pill_html($status), 'raw_html' => true],
         ['label' => 'Technical Evaluator', 'value' => $evalName, 'mono' => true],
         ['label' => 'Screened By',         'value' => $assignedBy],
-        ['label' => 'Assigned On',         'value' => $timestamp],
+        ['label' => 'Date Assigned',       'value' => $timestamp],
     ];
 
     $noteText = $remarks !== ''
         ? $remarks
-        : 'Your submitted disclosure and PDF documents passed initial completeness screening and are now under substantive technical review. You will be notified automatically once the examination is concluded.';
+        : 'Your disclosure and attached PDF specifications have passed formality screening and are now undergoing substantive technical review. You will be notified once the evaluation is completed.';
 
-    $bodyHtml = '<p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#252926;">'
-              . 'Good news — your intellectual property application '
-              . '<strong style="font-family:Consolas,Menlo,monospace;">' . email_esc($code) . '</strong> '
-              . 'has been assigned to a certified <strong>Technical Evaluator</strong> for substantive review.</p>'
+    $bodyHtml = '<p style="margin:0 0 12px;font-size:14px;line-height:1.62;color:#1F2622;">'
+              . 'Please be informed that your intellectual property application '
+              . '<strong style="font-family:\'IBM Plex Mono\',Consolas,Menlo,monospace;">' . email_esc($code) . '</strong> '
+              . 'has been assigned to a Technical Evaluator for substantive examination.</p>'
               . email_details_table_html($rows)
-              . email_note_box_html('Screening Note & Next Step', $noteText, 'neutral');
+              . email_note_box_html('Screening Note', $noteText, 'neutral');
 
     $html = email_wrap_layout([
-        'preheader' => "Your application {$code} has been assigned to a Technical Evaluator ({$statusTxt}).",
-        'eyebrow'   => 'Application Update · Evaluator Assigned',
-        'heading'   => "Your application is now under review ({$code})",
+        'preheader' => "Application {$code} has been assigned to a Technical Evaluator ({$statusTxt}).",
+        'eyebrow'   => 'Official Notice · Technical Examination',
+        'heading'   => "Application Under Technical Review ({$code})",
         'greeting'  => "Dear {$appName},",
         'body_html' => $bodyHtml,
-        'cta_label' => 'Track Application Dossier',
+        'cta_label' => 'View Application Dossier',
         'cta_url'   => $viewUrl,
         'timestamp' => $timestamp,
     ], $brand);
@@ -549,21 +545,21 @@ function email_template_assignment_applicant(array $data, array $brand): array
           . "Dear {$appName},\n\n"
           . "Your intellectual property application ({$code}) has been assigned to a Technical Evaluator and is now {$statusTxt}.\n\n"
           . "Reference Number: {$code}\n"
-          . "Title: {$title}\n"
-          . "Application Type: {$category}\n"
+          . "Application Title: {$title}\n"
+          . "IP Classification: {$category}\n"
           . "Current Status: {$statusTxt}\n"
-          . "Assigned Technical Evaluator: {$evalName}\n"
+          . "Technical Evaluator: {$evalName}\n"
           . "Screened By: {$assignedBy}\n"
-          . "Assigned On: {$timestamp}\n\n"
+          . "Date Assigned: {$timestamp}\n\n"
           . "Note:\n{$noteText}\n\n"
-          . "Track your application dossier:\n{$viewUrl}\n\n"
+          . "View Application Dossier:\n{$viewUrl}\n\n"
           . "— {$brand['site_name']}";
 
     return ['subject' => $subject, 'html' => $html, 'text' => $text];
 }
 
 /* =========================================================================
-   6. APPLICATION ACCEPTED / APPROVED NOTIFICATION
+   6. APPLICATION APPROVED NOTICE
    ========================================================================= */
 function email_template_status_accepted(array $data, array $brand): array
 {
@@ -573,22 +569,20 @@ function email_template_status_accepted(array $data, array $brand): array
     $category   = (string) ($data['category'] ?? '');
     $appName    = (string) ($data['applicant_name'] ?? 'Applicant');
     $recName    = (string) ($data['recipient_name'] ?? $appName);
-    $actorName  = (string) ($data['updated_by'] ?? 'IPO Staff / Administrator');
+    $actorName  = (string) ($data['updated_by'] ?? 'IPO Administrator');
     $remarks    = trim((string) ($data['remarks'] ?? ''));
     $timestamp  = (string) ($data['timestamp'] ?? $brand['timestamp']);
     $prevStatus = (string) ($data['previous_status'] ?? '');
     $viewUrl    = (string) ($data['view_url'] ?? app_absolute_url('applicant/my_applications.php'));
     $certUrl    = (string) ($data['certificate_url'] ?? '');
 
-    $subject = $isInternal
-        ? "[{$brand['site_acronym']}] Application Approved — Ref. {$code}"
-        : "[{$brand['site_acronym']}] Congratulations! Application Approved — Ref. {$code}";
+    $subject = "[{$brand['site_acronym']}] Notice of Approval — Ref. {$code}";
 
     $rows = [
         ['label' => 'Reference Number',  'value' => $code, 'mono' => true],
         ['label' => 'Application Title', 'value' => $title],
-        ['label' => 'Application Type',  'value' => $category],
-        ['label' => 'Status',            'value' => email_status_pill_html('approved', 'Approved & Accepted'), 'raw_html' => true],
+        ['label' => 'IP Classification', 'value' => $category],
+        ['label' => 'Final Status',      'value' => email_status_pill_html('approved', 'Approved'), 'raw_html' => true],
     ];
     if ($prevStatus !== '') {
         $prevLbl = function_exists('status_label') ? status_label($prevStatus) : ucfirst($prevStatus);
@@ -598,65 +592,62 @@ function email_template_status_accepted(array $data, array $brand): array
         $rows[] = ['label' => 'Applicant', 'value' => $appName];
     }
     $rows[] = ['label' => 'Approved By', 'value' => $actorName];
-    $rows[] = ['label' => 'Date & Time', 'value' => $timestamp];
+    $rows[] = ['label' => 'Date Issued', 'value' => $timestamp];
 
     if ($isInternal) {
-        $lead = 'The following intellectual property application has been <strong>accepted and granted final approval</strong>. The record is now locked in read-only mode in the Approved Registry.';
-        $nextBox = '';
-        $ctaLabel = 'View Approved Record';
-        $ctaUrl = $viewUrl;
-        $heading = "Application accepted & approved ({$code})";
-        $greeting = "Hello {$recName},";
+        $lead     = 'The intellectual property filing below has been granted final approval and archived in the ZPPSU-IPO Approved Registry.';
+        $nextBox  = '';
+        $ctaLabel = 'View Registry Record';
+        $ctaUrl   = $viewUrl;
+        $heading  = "Notice of Final Approval ({$code})";
     } else {
-        $lead = 'We are pleased to inform you that your intellectual property application has been <strong>accepted and granted final approval</strong> by the ' . email_esc($brand['site_name']) . '.';
+        $lead    = 'Please be informed that your intellectual property application has been granted final approval by the ' . email_esc($brand['site_name']) . '.';
         $nextBox = email_note_box_html(
-            'Next Steps & Certificate',
-            "• Your official record ({$code}) is now finalized and archived in the ZPPSU-IPO Approved Registry.\n"
-            . "• You may view or print your Certificate of Approval directly from your portal dossier.\n"
-            . "• Coordinate with the IPO office ({$brand['site_email']}) for external IPOPHL filing assistance or commercialization guidance.",
+            'Registry Record & Certificate',
+            "• Record {$code} is now finalized in the ZPPSU-IPO Approved Registry.\n"
+            . "• You may download or print your official Certificate of Approval from your portal dossier.\n"
+            . "• Contact the IPO office ({$brand['site_email']}) for external IPOPHL filing assistance.",
             'success'
         );
         $ctaLabel = $certUrl !== '' ? 'View Certificate of Approval' : 'View Approved Dossier';
-        $ctaUrl = $certUrl !== '' ? $certUrl : $viewUrl;
-        $heading = 'Your IP application has been accepted';
-        $greeting = "Dear {$recName},";
+        $ctaUrl   = $certUrl !== '' ? $certUrl : $viewUrl;
+        $heading  = 'Notice of Application Approval';
     }
 
-    $bodyHtml = '<p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#252926;">' . $lead . '</p>'
+    $bodyHtml = '<p style="margin:0 0 12px;font-size:14px;line-height:1.62;color:#1F2622;">' . $lead . '</p>'
               . email_details_table_html($rows)
               . ($remarks !== '' ? email_note_box_html('Official Remarks', $remarks, 'neutral') : '')
               . $nextBox;
 
     $html = email_wrap_layout([
-        'preheader'  => "Application {$code} ({$title}) has been accepted and approved.",
-        'eyebrow'    => 'Application Accepted · Approved',
-        'heading'    => $heading,
-        'greeting'   => $greeting,
-        'body_html'  => $bodyHtml,
-        'cta_label'  => $ctaLabel,
-        'cta_url'    => $ctaUrl,
-        'accent_bar' => '#105430',
-        'timestamp'  => $timestamp,
+        'preheader' => "Official Notice of Approval for application {$code} ({$title}).",
+        'eyebrow'   => 'Official Determination · Approved',
+        'heading'   => $heading,
+        'greeting'  => "Dear {$recName},",
+        'body_html' => $bodyHtml,
+        'cta_label' => $ctaLabel,
+        'cta_url'   => $ctaUrl,
+        'timestamp' => $timestamp,
     ], $brand);
 
-    $text = "{$brand['site_name']} — Application Accepted & Approved\n\n"
-          . ($isInternal ? "Hello {$recName},\n\n" : "Dear {$recName},\n\n")
-          . "Application {$code} (\"{$title}\") has been accepted and granted final approval.\n\n"
+    $text = "{$brand['site_name']} — Notice of Application Approval\n\n"
+          . "Dear {$recName},\n\n"
+          . "Application {$code} (\"{$title}\") has been granted final approval.\n\n"
           . "Reference Number: {$code}\n"
-          . "Application Type: {$category}\n"
-          . "Status: Approved & Accepted\n"
+          . "IP Classification: {$category}\n"
+          . "Final Status: Approved\n"
           . ($isInternal ? "Applicant: {$appName}\n" : '')
           . "Approved By: {$actorName}\n"
-          . "Date & Time: {$timestamp}\n"
-          . ($remarks !== '' ? "\nRemarks:\n{$remarks}\n" : '')
-          . "\nOpen in portal:\n{$ctaUrl}\n\n"
+          . "Date Issued: {$timestamp}\n"
+          . ($remarks !== '' ? "\nOfficial Remarks:\n{$remarks}\n" : '')
+          . "\nPortal Link:\n{$ctaUrl}\n\n"
           . "— {$brand['site_name']}";
 
     return ['subject' => $subject, 'html' => $html, 'text' => $text];
 }
 
 /* =========================================================================
-   7. APPLICATION REJECTED / DISQUALIFIED NOTIFICATION
+   7. APPLICATION REJECTED / DISQUALIFIED NOTICE
    ========================================================================= */
 function email_template_status_rejected(array $data, array $brand): array
 {
@@ -672,13 +663,13 @@ function email_template_status_rejected(array $data, array $brand): array
     $prevStatus = (string) ($data['previous_status'] ?? '');
     $viewUrl    = (string) ($data['view_url'] ?? app_absolute_url('applicant/my_applications.php'));
 
-    $subject = "[{$brand['site_acronym']}] Application Status: Rejected — Ref. {$code}";
+    $subject = "[{$brand['site_acronym']}] Notice of Determination: Rejected — Ref. {$code}";
 
     $rows = [
         ['label' => 'Reference Number',  'value' => $code, 'mono' => true],
         ['label' => 'Application Title', 'value' => $title],
-        ['label' => 'Application Type',  'value' => $category],
-        ['label' => 'Updated Status',    'value' => email_status_pill_html('rejected'), 'raw_html' => true],
+        ['label' => 'IP Classification', 'value' => $category],
+        ['label' => 'Determination',     'value' => email_status_pill_html('rejected'), 'raw_html' => true],
     ];
     if ($prevStatus !== '') {
         $prevLbl = function_exists('status_label') ? status_label($prevStatus) : ucfirst($prevStatus);
@@ -688,49 +679,48 @@ function email_template_status_rejected(array $data, array $brand): array
         $rows[] = ['label' => 'Applicant', 'value' => $appName];
     }
     $rows[] = ['label' => 'Updated By',  'value' => $actorName];
-    $rows[] = ['label' => 'Date & Time', 'value' => $timestamp];
+    $rows[] = ['label' => 'Date Issued', 'value' => $timestamp];
 
     $lead = $isInternal
-        ? 'The following intellectual property application has been marked as <strong>Disqualified / Rejected</strong>.'
-        : 'After formal review by the ' . email_esc($brand['site_name']) . ', we regret to inform you that your intellectual property application has been marked as <strong>Disqualified / Rejected</strong>.';
+        ? 'The intellectual property filing below has been recorded as Disqualified / Rejected.'
+        : 'Following formal review by the ' . email_esc($brand['site_name']) . ', your intellectual property application has been determined as Disqualified / Rejected.';
 
     $reasonBlock = $reason !== ''
-        ? email_note_box_html('Reason / Evaluation Findings', $reason, 'danger')
+        ? email_note_box_html('Evaluation Findings / Grounds', $reason, 'danger')
         : '';
 
     $afterNote = $isInternal
         ? ''
-        : '<p style="margin:12px 0 0;font-size:13px;line-height:1.6;color:#484E4A;">'
-          . 'If you have questions regarding this determination or wish to consult on submitting a substantially revised disclosure, please contact our office at '
-          . '<a href="mailto:' . email_esc($brand['site_email']) . '" style="color:#105430;">' . email_esc($brand['site_email']) . '</a>.</p>';
+        : '<p style="margin:12px 0 0;font-size:13.5px;line-height:1.6;color:#343D38;">'
+          . 'For clarification regarding this determination or guidance on a revised filing, contact our office at '
+          . '<a href="mailto:' . email_esc($brand['site_email']) . '" style="color:#105430;text-decoration:underline;">' . email_esc($brand['site_email']) . '</a>.</p>';
 
-    $bodyHtml = '<p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#252926;">' . $lead . '</p>'
+    $bodyHtml = '<p style="margin:0 0 12px;font-size:14px;line-height:1.62;color:#1F2622;">' . $lead . '</p>'
               . email_details_table_html($rows)
               . $reasonBlock
               . $afterNote;
 
     $html = email_wrap_layout([
-        'preheader'  => "Update on application {$code}: Status changed to Disqualified / Rejected.",
-        'eyebrow'    => 'Application Determination',
-        'heading'    => $isInternal ? "Application rejected ({$code})" : 'Update regarding your application',
-        'greeting'   => $isInternal ? "Hello {$recName}," : "Dear {$recName},",
-        'body_html'  => $bodyHtml,
-        'cta_label'  => 'View Application Dossier',
-        'cta_url'    => $viewUrl,
-        'accent_bar' => '#8A261D',
-        'timestamp'  => $timestamp,
+        'preheader' => "Official determination for application {$code}: Disqualified / Rejected.",
+        'eyebrow'   => 'Official Determination · Closed',
+        'heading'   => $isInternal ? "Application Disqualified / Rejected ({$code})" : 'Notice of Application Determination',
+        'greeting'  => "Dear {$recName},",
+        'body_html' => $bodyHtml,
+        'cta_label' => 'View Application Dossier',
+        'cta_url'   => $viewUrl,
+        'timestamp' => $timestamp,
     ], $brand);
 
-    $text = "{$brand['site_name']} — Application Status: Disqualified / Rejected\n\n"
-          . ($isInternal ? "Hello {$recName},\n\n" : "Dear {$recName},\n\n")
-          . "Application {$code} (\"{$title}\") has been marked as Disqualified / Rejected.\n\n"
+    $text = "{$brand['site_name']} — Notice of Application Determination\n\n"
+          . "Dear {$recName},\n\n"
+          . "Application {$code} (\"{$title}\") has been determined as Disqualified / Rejected.\n\n"
           . "Reference Number: {$code}\n"
-          . "Application Type: {$category}\n"
-          . "Updated Status: Disqualified / Rejected\n"
+          . "IP Classification: {$category}\n"
+          . "Determination: Disqualified / Rejected\n"
           . ($isInternal ? "Applicant: {$appName}\n" : '')
           . "Updated By: {$actorName}\n"
-          . "Date & Time: {$timestamp}\n"
-          . ($reason !== '' ? "\nReason / Findings:\n{$reason}\n" : '')
+          . "Date Issued: {$timestamp}\n"
+          . ($reason !== '' ? "\nEvaluation Findings:\n{$reason}\n" : '')
           . "\nView Dossier:\n{$viewUrl}\n\n"
           . "— {$brand['site_name']}";
 
@@ -738,7 +728,7 @@ function email_template_status_rejected(array $data, array $brand): array
 }
 
 /* =========================================================================
-   8. GENERAL APPLICATION STATUS UPDATE
+   8. GENERAL APPLICATION STATUS UPDATE NOTICE
    ========================================================================= */
 function email_template_status_update(array $data, array $brand): array
 {
@@ -757,67 +747,64 @@ function email_template_status_update(array $data, array $brand): array
     $timestamp  = (string) ($data['timestamp'] ?? $brand['timestamp']);
     $viewUrl    = (string) ($data['view_url'] ?? app_absolute_url('applicant/my_applications.php'));
 
-    $subject = "[{$brand['site_acronym']}] Status Update: {$newLbl} — Ref. {$code}";
+    $subject = "[{$brand['site_acronym']}] Status Notice: {$newLbl} — Ref. {$code}";
 
-    $transitionHtml = '<span style="font-size:12.5px;color:#5A605C;">' . email_esc($prevLbl) . '</span>'
+    $transitionHtml = '<span style="font-size:12.5px;color:#46504A;">' . email_esc($prevLbl) . '</span>'
                     . ' &nbsp;&rarr;&nbsp; ' . email_status_pill_html($newStatus);
 
     $rows = [
         ['label' => 'Reference Number',  'value' => $code, 'mono' => true],
         ['label' => 'Application Title', 'value' => $title],
-        ['label' => 'Application Type',  'value' => $category],
-        ['label' => 'Status Transition', 'value' => $transitionHtml, 'raw_html' => true],
+        ['label' => 'IP Classification', 'value' => $category],
+        ['label' => 'Status Change',     'value' => $transitionHtml, 'raw_html' => true],
     ];
     if ($isInternal) {
         $rows[] = ['label' => 'Applicant', 'value' => $appName];
     }
     $rows[] = ['label' => 'Updated By',  'value' => $actorName];
-    $rows[] = ['label' => 'Date & Time', 'value' => $timestamp];
+    $rows[] = ['label' => 'Date Issued', 'value' => $timestamp];
 
-    $actionHint = '';
     if ($newStatus === 'returned' && !$isInternal) {
-        $actionHint = 'Please sign in to review the feedback below, update your disclosure or PDF attachments, and resubmit your application.';
+        $actionHint = 'Your application has been returned for revision. Review the remarks below, update your disclosure or PDF documents, and resubmit through the portal.';
     } elseif ($newStatus === 'evaluated' && $isInternal) {
-        $actionHint = 'A Technical Evaluator has recommended this filing for approval. It is now ready for final administrative sign-off.';
+        $actionHint = 'A Technical Evaluator has recommended this application for approval. The dossier is ready for final administrative sign-off.';
     } elseif ($newStatus === 'pending' && $prevStatus === 'returned' && $isInternal) {
-        $actionHint = 'The applicant has submitted revisions. Please inspect the updated disclosure and PDF files for re-verification.';
+        $actionHint = 'The applicant has submitted a revised filing. Review the updated disclosure and attached PDF files for verification.';
     } elseif ($newStatus === 'under_review' && !$isInternal) {
-        $actionHint = 'Your application passed initial screening and is currently under substantive technical review.';
+        $actionHint = 'Your application passed formality screening and is currently undergoing substantive technical review.';
     } else {
-        $actionHint = 'The status of this intellectual property application has been updated in the ZPPSU-IPO portal.';
+        $actionHint = 'The status of this intellectual property filing has been updated in the ZPPSU-IPO registry.';
     }
 
     $noteTone = $newStatus === 'returned' ? 'warning' : ($newStatus === 'evaluated' ? 'success' : 'neutral');
-    $accentBar = $newStatus === 'returned' ? '#B84718' : '#105430';
 
-    $bodyHtml = '<p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#252926;">' . email_esc($actionHint) . '</p>'
+    $bodyHtml = '<p style="margin:0 0 12px;font-size:14px;line-height:1.62;color:#1F2622;">' . email_esc($actionHint) . '</p>'
               . email_details_table_html($rows)
-              . ($remarks !== '' ? email_note_box_html('Remarks / Instructions', $remarks, $noteTone) : '');
+              . ($remarks !== '' ? email_note_box_html('Official Remarks / Directives', $remarks, $noteTone) : '');
 
     $html = email_wrap_layout([
-        'preheader'  => "Application {$code} moved from {$prevLbl} to {$newLbl}.",
-        'eyebrow'    => 'Application Status Update',
-        'heading'    => "Status updated to {$newLbl}",
-        'greeting'   => $isInternal ? "Hello {$recName}," : "Dear {$recName},",
-        'body_html'  => $bodyHtml,
-        'cta_label'  => $newStatus === 'returned' && !$isInternal ? 'Revise & Resubmit' : 'Open Application Dossier',
-        'cta_url'    => $viewUrl,
-        'accent_bar' => $accentBar,
-        'timestamp'  => $timestamp,
+        'preheader' => "Status update for application {$code}: {$prevLbl} to {$newLbl}.",
+        'eyebrow'   => 'Official Notice · Status Update',
+        'heading'   => "Application Status Updated to {$newLbl}",
+        'greeting'  => "Dear {$recName},",
+        'body_html' => $bodyHtml,
+        'cta_label' => $newStatus === 'returned' && !$isInternal ? 'Revise & Resubmit Filing' : 'Open Application Dossier',
+        'cta_url'   => $viewUrl,
+        'timestamp' => $timestamp,
     ], $brand);
 
-    $text = "{$brand['site_name']} — Application Status Update\n\n"
-          . ($isInternal ? "Hello {$recName},\n\n" : "Dear {$recName},\n\n")
+    $text = "{$brand['site_name']} — Application Status Notice\n\n"
+          . "Dear {$recName},\n\n"
           . "{$actionHint}\n\n"
           . "Reference Number: {$code}\n"
-          . "Title: {$title}\n"
-          . "Application Type: {$category}\n"
+          . "Application Title: {$title}\n"
+          . "IP Classification: {$category}\n"
           . "Status Change: {$prevLbl} -> {$newLbl}\n"
           . ($isInternal ? "Applicant: {$appName}\n" : '')
           . "Updated By: {$actorName}\n"
-          . "Date & Time: {$timestamp}\n"
-          . ($remarks !== '' ? "\nRemarks / Instructions:\n{$remarks}\n" : '')
-          . "\nOpen in portal:\n{$viewUrl}\n\n"
+          . "Date Issued: {$timestamp}\n"
+          . ($remarks !== '' ? "\nOfficial Remarks:\n{$remarks}\n" : '')
+          . "\nPortal Link:\n{$viewUrl}\n\n"
           . "— {$brand['site_name']}";
 
     return ['subject' => $subject, 'html' => $html, 'text' => $text];
@@ -834,40 +821,40 @@ function email_template_test(array $data, array $brand): array
     $enc       = (string) ($data['smtp_encryption'] ?? '');
     $timestamp = (string) ($data['timestamp'] ?? $brand['timestamp']);
 
-    $subject = "[{$brand['site_acronym']}] SMTP Configuration Test Successful";
+    $subject = "[{$brand['site_acronym']}] SMTP Configuration Test";
 
     $rows = [
-        ['label' => 'SMTP Host',   'value' => $host . ':' . $port, 'mono' => true],
+        ['label' => 'SMTP Server', 'value' => $host . ':' . $port, 'mono' => true],
         ['label' => 'Encryption',  'value' => $enc, 'mono' => true],
-        ['label' => 'From Header', 'value' => $brand['site_email']],
-        ['label' => 'Sent At',     'value' => $timestamp],
+        ['label' => 'Sender',      'value' => $brand['site_email']],
+        ['label' => 'Date Issued', 'value' => $timestamp],
     ];
 
-    $bodyHtml = '<p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#252926;">'
-              . 'This diagnostic message confirms that outbound SMTP email delivery for the <strong>' . email_esc($brand['site_name']) . '</strong> portal is working properly.</p>'
+    $bodyHtml = '<p style="margin:0 0 12px;font-size:14px;line-height:1.62;color:#1F2622;">'
+              . 'This diagnostic notice confirms that outbound SMTP mail delivery for the <strong>' . email_esc($brand['site_name']) . '</strong> portal is operational.</p>'
               . email_details_table_html($rows);
 
     $html = email_wrap_layout([
-        'preheader' => 'Your ZPPSU-IPO SMTP email configuration is working.',
-        'eyebrow'   => 'System Diagnostics',
-        'heading'   => 'SMTP test email delivered',
-        'greeting'  => "Hello {$adminName},",
+        'preheader' => 'ZPPSU-IPO SMTP outbound mail diagnostic confirmation.',
+        'eyebrow'   => 'System Administration · Mail Diagnostic',
+        'heading'   => 'SMTP Delivery Test Confirmed',
+        'greeting'  => "Dear {$adminName},",
         'body_html' => $bodyHtml,
         'cta_label' => 'Open System Settings',
         'cta_url'   => app_absolute_url('admin/settings.php'),
         'timestamp' => $timestamp,
     ], $brand);
 
-    $text = "{$brand['site_name']} — SMTP Test\n\n"
-          . "Hello {$adminName},\n\n"
-          . "Outbound SMTP email delivery is working properly.\n"
-          . "Host: {$host}:{$port} ({$enc})\nSent At: {$timestamp}\n";
+    $text = "{$brand['site_name']} — SMTP Delivery Test\n\n"
+          . "Dear {$adminName},\n\n"
+          . "Outbound SMTP mail delivery is operational.\n"
+          . "Server: {$host}:{$port} ({$enc})\nIssued: {$timestamp}\n";
 
     return ['subject' => $subject, 'html' => $html, 'text' => $text];
 }
 
 /* =========================================================================
-   10. ACCOUNT VERIFICATION APPROVED NOTIFICATION
+   10. ACCOUNT VERIFICATION APPROVED NOTICE
    ========================================================================= */
 function email_template_account_verified(array $data, array $brand): array
 {
@@ -879,33 +866,31 @@ function email_template_account_verified(array $data, array $brand): array
     $timestamp  = (string) ($data['timestamp'] ?? $brand['timestamp']);
     $loginUrl   = (string) ($data['login_url'] ?? app_absolute_url('login.php'));
 
-    $subject = "[{$brand['site_acronym']}] Account Verified & Approved — You May Now Sign In";
-
-    $statusPill = '<span style="display:inline-block;padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:700;background:#E6EFE9;color:#105430;border:1px solid #CBE0D2;">Verified &amp; Approved</span>';
+    $subject = "[{$brand['site_acronym']}] Notice of Account Approval — Portal Access Granted";
 
     $rows = [
         ['label' => 'Indexed Name',   'value' => $name, 'mono' => true],
         ['label' => 'Username',       'value' => $username, 'mono' => true],
         ['label' => 'Email Address',  'value' => $email],
-        ['label' => 'Account Role',   'value' => $role],
-        ['label' => 'Account Status', 'value' => $statusPill, 'raw_html' => true],
+        ['label' => 'Portal Role',    'value' => $role],
+        ['label' => 'Account Status', 'value' => email_status_pill_html('approved', 'Verified & Approved'), 'raw_html' => true],
         ['label' => 'Approved By',    'value' => $approvedBy],
-        ['label' => 'Approved On',    'value' => $timestamp],
+        ['label' => 'Date Approved',  'value' => $timestamp],
     ];
 
-    $bodyHtml = '<p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#252926;">'
-              . 'Congratulations! Your account on the <strong>' . email_esc($brand['site_name']) . '</strong> portal has been verified and approved by our office.</p>'
+    $bodyHtml = '<p style="margin:0 0 12px;font-size:14px;line-height:1.62;color:#1F2622;">'
+              . 'Please be informed that your account on the <strong>' . email_esc($brand['site_name']) . '</strong> portal has been verified and approved by the IPO Administrator.</p>'
               . email_details_table_html($rows)
               . email_note_box_html(
-                  'Ready to Sign In',
-                  'You may now log in using your registered username or email address and password to access your portal dashboard.',
+                  'Portal Access',
+                  'You may now sign in using your registered username or email address and password to access your ZPPSU-IPO portal dashboard.',
                   'success'
               );
 
     $html = email_wrap_layout([
-        'preheader' => "Your ZPPSU-IPO account ({$username}) has been verified and approved. You can now sign in.",
-        'eyebrow'   => 'Account Approved · Ready to Access',
-        'heading'   => 'Your account verification is approved',
+        'preheader' => "Your ZPPSU-IPO account ({$username}) has been approved for portal sign-in.",
+        'eyebrow'   => 'Official Notice · Account Approval',
+        'heading'   => 'Account Verification Approved',
         'greeting'  => "Dear {$name},",
         'body_html' => $bodyHtml,
         'cta_label' => 'Sign In to Portal',
@@ -913,16 +898,16 @@ function email_template_account_verified(array $data, array $brand): array
         'timestamp' => $timestamp,
     ], $brand);
 
-    $text = "{$brand['site_name']} — Account Verified & Approved\n\n"
+    $text = "{$brand['site_name']} — Account Verification Approved\n\n"
           . "Dear {$name},\n\n"
           . "Your account on the {$brand['site_name']} portal has been verified and approved.\n\n"
           . "Indexed Name: {$name}\n"
           . "Username: {$username}\n"
-          . "Email: {$email}\n"
-          . "Role: {$role}\n"
+          . "Email Address: {$email}\n"
+          . "Portal Role: {$role}\n"
           . "Approved By: {$approvedBy}\n"
-          . "Approved On: {$timestamp}\n\n"
-          . "You may now sign in to your account:\n{$loginUrl}\n\n"
+          . "Date Approved: {$timestamp}\n\n"
+          . "Sign In to Portal:\n{$loginUrl}\n\n"
           . "— {$brand['site_name']}";
 
     return ['subject' => $subject, 'html' => $html, 'text' => $text];

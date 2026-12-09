@@ -9,14 +9,13 @@
  *  - Validates strong password rules (>= 8 chars, upper, lower, digit)
  *  - Atomically creates `users` (with email_verified_at = NOW()) +
  *    `applicants` + consumes the OTP verification record
- *  - Sends branded Welcome Email after DB commit (non-blocking)
+ *  - Redirects to login with pending IPO Administrator approval notice
  * -----------------------------------------------------------------
  */
 require_once __DIR__ . '/database.php';
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/otp_service.php';
-require_once __DIR__ . '/includes/email_notifications.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     redirect('register.php');
@@ -213,19 +212,8 @@ try {
     otp_clear_registration_session();
     unset($_SESSION['old_input'], $_SESSION['reg_return_step']);
 
-    set_flash('success', "Account created for {$formattedName}! Your email is verified, and your account is now awaiting approved verification from the ZPPSU-IPO Administrator. You will receive an email once approved so you can log in.");
-
-    // Instant redirect; dispatch branded Welcome Email right after flushing the response
-    $welcomeMeta = [
-        'applicant_name' => $formattedName,
-        'username'       => $username,
-        'email'          => $email,
-        'applicant_type' => $applicant_type,
-        'college_name'   => $collegeName,
-    ];
-    redirect_and_run('login.php', static function () use ($conn, $userId, $welcomeMeta): void {
-        dispatch_welcome_email($conn, $userId, $welcomeMeta);
-    });
+    set_flash('success', "Registration submitted for {$formattedName}. Your account is pending ZPPSU-IPO Administrator approval; you will be notified by email once approved to sign in.");
+    redirect('login.php');
 } catch (Throwable $e) {
     mysqli_rollback($conn);
     error_log('Registration failed: ' . $e->getMessage());

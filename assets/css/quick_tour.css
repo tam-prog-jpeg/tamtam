@@ -352,6 +352,12 @@ body.qt-zoom-lock {
     transition: transform 480ms cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
 
+/* Keep fixed sidebar pinned to viewport height while #appShell is zoomed */
+.qt-screen-zoom-stage .sidebar {
+    height: 100vh !important;
+    max-height: 100dvh !important;
+}
+
 .qt-blur-pane {
     position: fixed;
     z-index: 1392;
