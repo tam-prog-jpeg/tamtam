@@ -2,14 +2,24 @@
 /**
  * logout.php
  * -----------------------------------------------------------------
- * Logs the current user out: records an audit entry, destroys the
- * session completely (including the session cookie), and redirects
- * to the login page.
+ * CSRF-protected POST logout endpoint (v8.5): records an audit
+ * entry, destroys the session completely (including cookie), and
+ * redirects to login. Unauthenticated or GET requests cannot force
+ * a signed-in user to log out (prevents Logout CSRF / CWE-352).
  * -----------------------------------------------------------------
  */
 require_once __DIR__ . '/database.php';
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/auth.php';
+
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    if (is_logged_in()) {
+        redirect(role_home($_SESSION['role_name'] ?? ''));
+    }
+    redirect('login.php');
+}
+
+verify_csrf($_POST['csrf_token'] ?? '');
 
 if (is_logged_in()) {
     log_audit($conn, $_SESSION['user_id'], 'logout', 'User logged out');

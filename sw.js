@@ -80,6 +80,7 @@ function isStaticAssetPath(pathname) {
     return (
         p.indexOf('/assets/css/') !== -1 ||
         p.indexOf('/assets/js/') !== -1 ||
+        p.indexOf('/assets/vendor/') !== -1 ||
         p.indexOf('/assets/images/') !== -1
     );
 }

@@ -12,6 +12,7 @@
 require_once __DIR__ . '/../database.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/rate_limiter.php';
 require_role(['Staff / Administrator']);
 
 $pageTitle   = 'My Profile';
@@ -78,33 +79,49 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['form'] ?? '') === 'passwor
     verify_csrf($_POST['csrf_token'] ?? '');
     $activeTab = 'security';
 
-    $current = $_POST['current_password'] ?? '';
-    $new     = $_POST['new_password'] ?? '';
-    $confirm = $_POST['confirm_password'] ?? '';
+    $pwBucket = 'uid:' . (int) $_SESSION['user_id'];
+    $pwCheck  = rl_check($conn, 'change_password', $pwBucket, 5, 900);
+    if (!$pwCheck['allowed']) {
+        $errors[] = 'Too many password change attempts. Please wait ' . rl_format_wait($pwCheck['retry_after']) . ' before trying again.';
+    } else {
+        $current = (string) ($_POST['current_password'] ?? '');
+        $new     = (string) ($_POST['new_password'] ?? '');
+        $confirm = (string) ($_POST['confirm_password'] ?? '');
 
-    $stmt = mysqli_prepare($conn, "SELECT password_hash FROM users WHERE user_id = ?");
-    mysqli_stmt_bind_param($stmt, 'i', $_SESSION['user_id']);
-    mysqli_stmt_execute($stmt);
-    $hash = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt))['password_hash'] ?? '';
-    mysqli_stmt_close($stmt);
+        $stmt = mysqli_prepare($conn, "SELECT password_hash FROM users WHERE user_id = ?");
+        mysqli_stmt_bind_param($stmt, 'i', $_SESSION['user_id']);
+        mysqli_stmt_execute($stmt);
+        $hash = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt))['password_hash'] ?? '';
+        mysqli_stmt_close($stmt);
 
-    if (!password_verify($current, $hash)) {
-        $errors[] = 'Your current password is incorrect.';
-    } elseif (strlen($new) < 8) {
-        $errors[] = 'New password must be at least 8 characters.';
-    } elseif ($new !== $confirm) {
-        $errors[] = 'New password and confirmation do not match.';
+        if (!password_verify($current, $hash)) {
+            rl_record($conn, 'change_password', $pwBucket);
+            $errors[] = 'Your current password is incorrect.';
+        } else {
+            $pwErrs = validate_strong_password($new);
+            if (!empty($pwErrs)) {
+                $errors = array_merge($errors, $pwErrs);
+            } elseif ($new !== $confirm) {
+                $errors[] = 'New password and confirmation do not match.';
+            }
+        }
     }
 
     if (empty($errors)) {
+        rl_clear($conn, 'change_password', $pwBucket);
         $newHash = password_hash($new, PASSWORD_DEFAULT);
         $stmt = mysqli_prepare($conn, "UPDATE users SET password_hash = ? WHERE user_id = ?");
         mysqli_stmt_bind_param($stmt, 'si', $newHash, $_SESSION['user_id']);
         mysqli_stmt_execute($stmt);
         mysqli_stmt_close($stmt);
 
+        $newVer = bump_user_session_version($conn, (int) $_SESSION['user_id']);
+        session_regenerate_id(true);
+        $_SESSION['session_version'] = $newVer;
+        $_SESSION['last_regen'] = time();
+
         log_audit($conn, $_SESSION['user_id'], 'change_password', 'Administrator changed their password');
-        set_flash('success', 'Password changed successfully.');
+        set_flash('success', 'Password changed successfully. Other active sessions have been signed out.');
         redirect('admin/profile.php?tab=security');
     }
 }

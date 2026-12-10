@@ -115,7 +115,11 @@ if (isset($_SESSION['user_id']) && isset($conn)) {
                         <?php endif; ?>
                     </div>
                     <?php if ($unread > 0): ?>
-                        <a href="<?= BASE_URL . $notifLink ?>?mark_all=1" class="notif-head-action">Mark all as read</a>
+                        <form method="POST" action="<?= BASE_URL . $notifLink ?>" style="margin:0;display:inline;">
+                            <?php csrf_field(); ?>
+                            <input type="hidden" name="action" value="mark_all">
+                            <button type="submit" class="notif-head-action" style="background:none;border:none;padding:0;font-family:inherit;cursor:pointer;">Mark all as read</button>
+                        </form>
                     <?php endif; ?>
                 </div>
 
@@ -128,19 +132,24 @@ if (isset($_SESSION['user_id']) && isset($conn)) {
                         </div>
                     <?php else: ?>
                         <?php foreach ($recentNotifs as $n): ?>
-                            <a href="<?= BASE_URL . $notifLink ?>?mark=<?= (int) $n['notification_id'] ?>" class="notif-drop-item <?= $n['is_read'] ? 'read' : 'unread' ?>">
-                                <div class="notif-drop-icon">
-                                    <i data-lucide="<?= $n['is_read'] ? 'bell' : 'bell-ring' ?>" style="width:15px;height:15px;"></i>
-                                </div>
-                                <div class="notif-drop-content">
-                                    <div class="notif-drop-title"><?= clean($n['title']) ?></div>
-                                    <div class="notif-drop-msg"><?= clean($n['message']) ?></div>
-                                    <div class="notif-drop-time"><?= date('M j, Y · g:i A', strtotime($n['created_at'])) ?></div>
-                                </div>
-                                <?php if (!$n['is_read']): ?>
-                                    <span class="notif-drop-dot"></span>
-                                <?php endif; ?>
-                            </a>
+                            <form method="POST" action="<?= BASE_URL . $notifLink ?>" style="margin:0;">
+                                <?php csrf_field(); ?>
+                                <input type="hidden" name="action" value="mark">
+                                <input type="hidden" name="notification_id" value="<?= (int) $n['notification_id'] ?>">
+                                <button type="submit" class="notif-drop-item <?= $n['is_read'] ? 'read' : 'unread' ?>" style="width:100%;text-align:left;background:transparent;border:none;border-bottom:1px solid var(--color-border-soft,var(--color-border));font-family:inherit;cursor:pointer;">
+                                    <div class="notif-drop-icon">
+                                        <i data-lucide="<?= $n['is_read'] ? 'bell' : 'bell-ring' ?>" style="width:15px;height:15px;"></i>
+                                    </div>
+                                    <div class="notif-drop-content">
+                                        <div class="notif-drop-title"><?= clean($n['title']) ?></div>
+                                        <div class="notif-drop-msg"><?= clean($n['message']) ?></div>
+                                        <div class="notif-drop-time"><?= date('M j, Y · g:i A', strtotime($n['created_at'])) ?></div>
+                                    </div>
+                                    <?php if (!$n['is_read']): ?>
+                                        <span class="notif-drop-dot"></span>
+                                    <?php endif; ?>
+                                </button>
+                            </form>
                         <?php endforeach; ?>
                     <?php endif; ?>
                 </div>
@@ -234,12 +243,15 @@ if (isset($_SESSION['user_id']) && isset($conn)) {
                 <div class="account-menu-divider" role="separator"></div>
 
                 <div class="account-menu-list" role="none">
-                    <a href="<?= BASE_URL ?>logout.php" class="account-menu-item danger" role="menuitem">
-                        <span class="left">
-                            <i data-lucide="log-out" aria-hidden="true" style="width:16px;height:16px;"></i>
-                            Sign Out
-                        </span>
-                    </a>
+                    <form method="POST" action="<?= BASE_URL ?>logout.php" style="margin:0;">
+                        <?php csrf_field(); ?>
+                        <button type="submit" class="account-menu-item danger" role="menuitem">
+                            <span class="left">
+                                <i data-lucide="log-out" aria-hidden="true" style="width:16px;height:16px;"></i>
+                                Sign Out
+                            </span>
+                        </button>
+                    </form>
                 </div>
             </div>
         </div>

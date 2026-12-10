@@ -28,8 +28,9 @@ $hasSoftDel = ensure_user_soft_delete_columns($conn);
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf($_POST['csrf_token'] ?? '');
     $action = $_POST['action'] ?? '';
-    $adminRoleId = get_role_id($conn, ROLE_ADMIN);
-    $evalRoleId  = get_role_id($conn, ROLE_EVALUATOR);
+    $adminRoleId     = get_role_id($conn, ROLE_ADMIN);
+    $evalRoleId      = get_role_id($conn, ROLE_EVALUATOR);
+    $applicantRoleId = get_role_id($conn, ROLE_APPLICANT);
 
     if ($action === 'create') {
         $parts           = normalize_person_name_parts($_POST['last_name'] ?? '', $_POST['first_name'] ?? '', $_POST['middle_initial'] ?? '');
@@ -46,10 +47,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!preg_match('/^[A-Za-z0-9._-]{4,50}$/', $username)) $errors[] = 'Username must be 4–50 characters using letters, numbers, dots, hyphens, or underscores (no spaces).';
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) $errors[] = 'Please enter a valid institutional email address.';
         if (!in_array($roleId, [$adminRoleId, $evalRoleId], true)) $errors[] = 'Please select Staff / Administrator or Technical Evaluator (Applicants self-register).';
-        if (strlen($password) < 8) {
-            $errors[] = 'Password must be at least 8 characters.';
-        } elseif (strlen($password) > 128) {
-            $errors[] = 'Password must be 128 characters or fewer.';
+        $pwErrs = validate_strong_password($password);
+        if (!empty($pwErrs)) {
+            $errors = array_merge($errors, $pwErrs);
         } elseif ($password !== $confirmPassword) {
             $errors[] = 'Password and password confirmation do not match.';
         }
@@ -94,22 +94,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $email          = strtolower(sanitize_input($_POST['email'] ?? ''));
         $roleId         = (int) ($_POST['role_id'] ?? 0);
 
+        $allowedEditRoles = array_values(array_filter([$adminRoleId, $evalRoleId, $applicantRoleId], static fn($r) => $r > 0));
+        if (!in_array($roleId, $allowedEditRoles, true)) {
+            set_flash('error', 'Invalid role selected.');
+            redirect('admin/users.php');
+        }
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            set_flash('error', 'Please enter a valid email address.');
+            redirect('admin/users.php');
+        }
+
         if ($userId === (int) $_SESSION['user_id'] && $roleId !== $adminRoleId) {
             set_flash('error', 'You cannot change your own role away from Staff / Administrator.');
             redirect('admin/users.php');
         }
 
-        if ($hasSoftDel) {
-            $chkArc = mysqli_prepare($conn, "SELECT deleted_at FROM users WHERE user_id = ? LIMIT 1");
-            mysqli_stmt_bind_param($chkArc, 'i', $userId);
-            mysqli_stmt_execute($chkArc);
-            $arcRow = mysqli_fetch_assoc(mysqli_stmt_get_result($chkArc));
-            mysqli_stmt_close($chkArc);
-            if (!$arcRow || !empty($arcRow['deleted_at'])) {
-                set_flash('error', 'Archived accounts cannot be edited until restored.');
-                redirect('admin/users.php?archived=1');
-            }
+        $prevRoleId = 0;
+        $chkArc = mysqli_prepare($conn, "SELECT role_id" . ($hasSoftDel ? ", deleted_at" : ", NULL AS deleted_at") . " FROM users WHERE user_id = ? LIMIT 1");
+        mysqli_stmt_bind_param($chkArc, 'i', $userId);
+        mysqli_stmt_execute($chkArc);
+        $arcRow = mysqli_fetch_assoc(mysqli_stmt_get_result($chkArc));
+        mysqli_stmt_close($chkArc);
+        if (!$arcRow || ($hasSoftDel && !empty($arcRow['deleted_at']))) {
+            set_flash('error', 'Archived accounts cannot be edited until restored.');
+            redirect('admin/users.php?archived=1');
         }
+        $prevRoleId = (int) ($arcRow['role_id'] ?? 0);
 
         $delWhere = $hasSoftDel ? ' AND deleted_at IS NULL' : '';
         $emChk = mysqli_prepare($conn, "SELECT user_id FROM users WHERE email = ? AND user_id <> ?{$delWhere} LIMIT 1");
@@ -126,6 +136,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         mysqli_stmt_bind_param($stmt, 'ssssii', $first_name, $middle_initial, $last_name, $email, $roleId, $userId);
         mysqli_stmt_execute($stmt);
         mysqli_stmt_close($stmt);
+
+        if ($prevRoleId !== $roleId && $userId !== (int) $_SESSION['user_id']) {
+            bump_user_session_version($conn, $userId);
+        }
 
         if ($userId === (int) $_SESSION['user_id']) {
             $_SESSION['first_name']     = $first_name;
@@ -267,13 +281,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($action === 'reset_password') {
         $userId      = (int) ($_POST['user_id'] ?? 0);
-        $newPassword = $_POST['new_password'] ?? '';
-        $confirm     = $_POST['confirm_password'] ?? '';
+        $newPassword = (string) ($_POST['new_password'] ?? '');
+        $confirm     = (string) ($_POST['confirm_password'] ?? '');
 
-        if (strlen($newPassword) < 8) {
-            set_flash('error', 'New password must be at least 8 characters.');
-        } elseif (strlen($newPassword) > 128) {
-            set_flash('error', 'New password must be 128 characters or fewer.');
+        $pwErrs = validate_strong_password($newPassword);
+        if (!empty($pwErrs)) {
+            set_flash('error', implode(' ', $pwErrs));
         } elseif ($newPassword !== $confirm) {
             set_flash('error', 'New password and confirmation do not match.');
         } else {
@@ -288,8 +301,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($changed !== 1 && $hasSoftDel) {
                 set_flash('error', 'Password could not be updated because the account is archived or missing.');
             } else {
-                log_audit($conn, $_SESSION['user_id'], 'reset_password', "Reset password for user #$userId");
-                set_flash('success', 'Password updated successfully. Share it securely with the user.');
+                $newVer = bump_user_session_version($conn, $userId);
+                if ($userId === (int) $_SESSION['user_id']) {
+                    session_regenerate_id(true);
+                    $_SESSION['session_version'] = $newVer;
+                }
+                log_audit($conn, $_SESSION['user_id'], 'reset_password', "Reset password and revoked sessions for user #$userId");
+                set_flash('success', 'Password updated and active sessions revoked. Share the new password securely with the user.');
             }
         }
         redirect('admin/users.php');

@@ -92,6 +92,7 @@ function rl_check(mysqli $conn, string $action, string $bucketKey, int $maxAttem
     $windowSeconds = max(1, $windowSeconds);
 
     if (!rl_ensure_schema($conn)) {
+        error_log('[ZPPSU-IPO SECURITY] Rate limiter schema unavailable for action=' . $action);
         return ['allowed' => true, 'count' => 0, 'remaining' => $maxAttempts, 'retry_after' => 0];
     }
 
@@ -106,6 +107,7 @@ function rl_check(mysqli $conn, string $action, string $bucketKey, int $maxAttem
            AND created_at >= DATE_SUB(NOW(), INTERVAL ? SECOND)"
     );
     if (!$stmt) {
+        error_log('[ZPPSU-IPO SECURITY] Rate limiter query prepare failed for action=' . $action);
         return ['allowed' => true, 'count' => 0, 'remaining' => $maxAttempts, 'retry_after' => 0];
     }
 

@@ -15,8 +15,20 @@
 require_once __DIR__ . '/../database.php';
 require_once __DIR__ . '/functions.php';
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/rate_limiter.php';
 
 require_login();
+
+// Generous anti-scraping sliding-window rate limit (120 document views per 5 minutes per user)
+$vdBucket = 'uid:' . (int) ($_SESSION['user_id'] ?? 0);
+$vdCheck  = rl_check($conn, 'view_document', $vdBucket, env_int('DOC_VIEW_MAX_PER_5M', 120, 20, 600), 300);
+if (!$vdCheck['allowed']) {
+    http_response_code(429);
+    header('Retry-After: ' . $vdCheck['retry_after']);
+    header('Content-Type: text/plain; charset=UTF-8');
+    die('Too many document requests. Please wait ' . rl_format_wait($vdCheck['retry_after']) . '.');
+}
+rl_record($conn, 'view_document', $vdBucket);
 
 $docId = isset($_GET['id']) ? (int) $_GET['id'] : 0;
 $forceDownload = !empty($_GET['download']);
@@ -55,6 +67,7 @@ $authorized = match ($role) {
 };
 
 if (!$authorized) {
+    log_audit($conn, $uid ?: null, 'access_denied', "403 Forbidden: role \"{$role}\" attempted to access document #{$docId} (application #{$doc['application_id']})");
     http_response_code(403);
     die('You are not authorized to access this document.');
 }
@@ -68,6 +81,21 @@ if (!$uploadRoot || !$candidate || !str_starts_with(strtolower($candidate), strt
 }
 
 $ext = strtolower(pathinfo($candidate, PATHINFO_EXTENSION));
+$streamPath = $candidate;
+$tempConvertedPdf = null;
+
+// On-the-fly PDF conversion fallback for any legacy .docx files viewed by Admin or Evaluator
+if ($ext === 'docx' && in_array($role, [ROLE_ADMIN, ROLE_EVALUATOR], true)) {
+    require_once __DIR__ . '/docx_to_pdf.php';
+    $tmpPdf = rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'zppsu_doc_' . $docId . '_' . bin2hex(random_bytes(6)) . '.pdf';
+    $conv = convert_docx_to_pdf($candidate, $tmpPdf, (string) $doc['file_name']);
+    if (!empty($conv['ok']) && is_file($tmpPdf)) {
+        $streamPath       = $tmpPdf;
+        $tempConvertedPdf = $tmpPdf;
+        $ext              = 'pdf';
+    }
+}
+
 $mimeMap = [
     'pdf'  => 'application/pdf',
     'jpg'  => 'image/jpeg',
@@ -81,7 +109,11 @@ $mimeMap = [
 $mime = $mimeMap[$ext] ?? 'application/octet-stream';
 
 // Sanitize filename for Content-Disposition header
-$safeName = preg_replace('/[^\w\s\.\-\(\)]/u', '_', basename((string) $doc['file_name']));
+$rawDisplayName = basename((string) $doc['file_name']);
+if ($tempConvertedPdf !== null) {
+    $rawDisplayName = preg_replace('/\.docx$/i', '', $rawDisplayName) . '.pdf';
+}
+$safeName = preg_replace('/[^\w\s\.\-\(\)]/u', '_', $rawDisplayName);
 if ($safeName === '' || $safeName === '.') {
     $safeName = 'document_' . $docId . '.' . $ext;
 }
@@ -89,7 +121,7 @@ if ($safeName === '' || $safeName === '.') {
 $canInline = in_array($ext, ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'gif'], true);
 $disposition = ($forceDownload || !$canInline) ? 'attachment' : 'inline';
 
-$size = filesize($candidate);
+$size = filesize($streamPath);
 
 // Clear any accidental output buffers before streaming binary bytes
 while (ob_get_level() > 0) {
@@ -99,6 +131,7 @@ while (ob_get_level() > 0) {
 header('Content-Type: ' . $mime);
 header('Content-Disposition: ' . $disposition . '; filename="' . addslashes($safeName) . '"; filename*=UTF-8\'\'' . rawurlencode($safeName));
 header('Content-Length: ' . $size);
+header("Content-Security-Policy: default-src 'none'; object-src 'self'; frame-ancestors 'self';");
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: SAMEORIGIN');
 header('Referrer-Policy: no-referrer');
@@ -107,5 +140,11 @@ header('Pragma: no-cache');
 header('Expires: 0');
 header('Accept-Ranges: bytes');
 
-readfile($candidate);
+try {
+    readfile($streamPath);
+} finally {
+    if ($tempConvertedPdf !== null && is_file($tempConvertedPdf)) {
+        @unlink($tempConvertedPdf);
+    }
+}
 exit;

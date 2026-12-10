@@ -455,7 +455,7 @@ document.addEventListener('DOMContentLoaded', function () {
         };
     }
     const tc0 = evalTheme();
-    const catVals = <?= json_encode(array_values($evalCategories)) ?>;
+    const catVals = <?= json_encode(array_values($evalCategories), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     const monoCols = function (vals, tc) {
         const m = Math.max(0, ...vals);
         return vals.map(function (v) { return (m > 0 && v === m) ? tc.green : tc.sage; });
@@ -467,8 +467,8 @@ document.addEventListener('DOMContentLoaded', function () {
         decChart = new Chart(decEl, {
             type: 'doughnut',
             data: {
-                labels: <?= json_encode(array_keys($evalDecisions)) ?>,
-                datasets: [{ data: <?= json_encode(array_values($evalDecisions)) ?>, backgroundColor: tc0.doughnut, borderWidth: 2, borderColor: tc0.ring, hoverOffset: 5 }]
+                labels: <?= json_encode(array_keys($evalDecisions), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>,
+                datasets: [{ data: <?= json_encode(array_values($evalDecisions), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>, backgroundColor: tc0.doughnut, borderWidth: 2, borderColor: tc0.ring, hoverOffset: 5 }]
             },
             options: {
                 responsive: true, maintainAspectRatio: false, cutout: '70%',
@@ -484,7 +484,7 @@ document.addEventListener('DOMContentLoaded', function () {
         catChart = new Chart(catEl, {
             type: 'bar',
             data: {
-                labels: <?= json_encode(array_keys($evalCategories)) ?>,
+                labels: <?= json_encode(array_keys($evalCategories), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>,
                 datasets: [{ label: 'Assigned Filings', data: catVals, backgroundColor: monoCols(catVals, tc0), hoverBackgroundColor: tc0.hover, borderRadius: 6, maxBarThickness: 32 }]
             },
             options: {

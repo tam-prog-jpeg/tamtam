@@ -35,12 +35,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($action === 'clear_all') {
+        $confirmPhrase = trim((string) ($_POST['confirm_phrase'] ?? ''));
+        $adminPassword = (string) ($_POST['admin_password'] ?? '');
+        if ($confirmPhrase !== 'DELETE' || !verify_actor_password($conn, (int) $_SESSION['user_id'], $adminPassword)) {
+            log_audit($conn, $_SESSION['user_id'], 'clear_all_applications_denied', 'Blocked bulk application purge due to failed confirmation or password re-authentication');
+            set_flash('error', 'Purge aborted: you must type DELETE and confirm your administrator password.');
+            redirect('admin/applications.php');
+        }
         $ids = mysqli_query($conn, "SELECT application_id FROM applications");
         while ($row = mysqli_fetch_assoc($ids)) {
             delete_application_files($conn, $row['application_id']);
         }
         mysqli_query($conn, "DELETE FROM applications");
-        log_audit($conn, $_SESSION['user_id'], 'clear_all_applications', 'Cleared every application in the system');
+        log_audit($conn, $_SESSION['user_id'], 'clear_all_applications', 'Cleared every application in the system (password re-authenticated)');
         set_flash('success', 'All applications have been cleared.');
     }
     redirect('admin/applications.php');
@@ -602,14 +609,23 @@ require_once __DIR__ . '/../includes/header.php';
                 </div>
                 <?php csrf_field(); ?>
                 <input type="hidden" name="action" value="clear_all">
-                <div class="form-group" style="margin-bottom:0;">
+                <div class="form-group">
                     <label class="form-label" for="clearAllAppsConfirmInput">
                         Type <strong style="color:var(--color-danger);font-family:var(--font-mono);">DELETE</strong> to authorize purge <span class="required-mark" aria-hidden="true">*</span>
                     </label>
                     <div class="input-icon-wrap has-left-icon">
                         <i data-lucide="shield-alert" aria-hidden="true" class="input-icon-left" style="color:var(--color-danger);"></i>
-                        <input type="text" id="clearAllAppsConfirmInput" class="form-control" autocomplete="off" spellcheck="false" autocapitalize="characters" data-reset-on-close
+                        <input type="text" name="confirm_phrase" id="clearAllAppsConfirmInput" class="form-control" autocomplete="off" spellcheck="false" autocapitalize="characters" data-reset-on-close required
                                placeholder="Type DELETE in uppercase" aria-describedby="clearAllAppsDesc" style="font-family:var(--font-mono);font-weight:700;letter-spacing:0.05em;">
+                    </div>
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                    <label class="form-label" for="clearAllAppsPasswordInput">
+                        Confirm Administrator Password <span class="required-mark" aria-hidden="true">*</span>
+                    </label>
+                    <div class="input-icon-wrap has-left-icon">
+                        <i data-lucide="lock" aria-hidden="true" class="input-icon-left"></i>
+                        <input type="password" name="admin_password" id="clearAllAppsPasswordInput" class="form-control" autocomplete="current-password" data-reset-on-close required placeholder="Enter your current password">
                     </div>
                 </div>
             </div>
@@ -628,10 +644,15 @@ require_once __DIR__ . '/../includes/header.php';
 </div>
 
 <script>
-    // Purge confirmation gate
-    document.getElementById('clearAllAppsConfirmInput')?.addEventListener('input', function () {
-        document.getElementById('clearAllAppsSubmitBtn').disabled = this.value.trim() !== 'DELETE';
-    });
+    // Purge confirmation + password re-auth gate
+    function syncAppsPurgeBtn() {
+        const phraseOk = (document.getElementById('clearAllAppsConfirmInput')?.value.trim() || '') === 'DELETE';
+        const pwOk     = (document.getElementById('clearAllAppsPasswordInput')?.value || '').length > 0;
+        const btn      = document.getElementById('clearAllAppsSubmitBtn');
+        if (btn) btn.disabled = !(phraseOk && pwOk);
+    }
+    document.getElementById('clearAllAppsConfirmInput')?.addEventListener('input', syncAppsPurgeBtn);
+    document.getElementById('clearAllAppsPasswordInput')?.addEventListener('input', syncAppsPurgeBtn);
 
     // Real-time Live Debounce Search (300ms) without needing a Filter button
     const searchInput = document.getElementById('portfolioSearchInput');

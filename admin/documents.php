@@ -28,8 +28,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'delet
     mysqli_stmt_close($stmt);
 
     if ($doc) {
-        $fullPath = __DIR__ . '/../' . $doc['file_path'];
-        if (is_file($fullPath)) { @unlink($fullPath); }
+        safe_unlink_in_uploads($doc['file_path'] ?? '', 'documents');
 
         $del = mysqli_prepare($conn, "DELETE FROM documents WHERE document_id = ?");
         mysqli_stmt_bind_param($del, 'i', $docId);
@@ -44,39 +43,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'delet
     redirect('admin/documents.php');
 }
 
-// ---- Filters ----
+// ---- Filters (PDF-only institutional document standard) ----
 $search   = sanitize_input($_GET['q'] ?? '');
-$fileType = sanitize_input($_GET['file_type'] ?? '');
 $page     = max(1, (int) ($_GET['page'] ?? 1));
 $perPage  = 12;
 
-// ---- Overall Stats for KPI cards ----
+// ---- Overall PDF Stats for KPI cards ----
 $kpiRes = mysqli_query($conn, "
-    SELECT 
-        COUNT(*) AS total_all,
-        COALESCE(SUM(file_type = 'pdf'), 0) AS total_pdf,
-        COALESCE(SUM(file_type IN ('docx', 'doc')), 0) AS total_docx,
-        COALESCE(SUM(file_type IN ('jpg', 'jpeg', 'png')), 0) AS total_images
+    SELECT
+        COUNT(*) AS total_pdf,
+        COALESCE(SUM(YEAR(uploaded_at) = YEAR(CURDATE()) AND MONTH(uploaded_at) = MONTH(CURDATE())), 0) AS total_month,
+        COUNT(DISTINCT application_id) AS total_apps
     FROM documents
+    WHERE LOWER(file_type) = 'pdf'
 ");
 $kpiStats = mysqli_fetch_assoc($kpiRes) ?: [
-    'total_all' => 0,
-    'total_pdf' => 0,
-    'total_docx' => 0,
-    'total_images' => 0
+    'total_pdf'   => 0,
+    'total_month' => 0,
+    'total_apps'  => 0,
 ];
 
-$where = []; $types = ''; $params = [];
+$where = ["LOWER(doc.file_type) = 'pdf'"]; $types = ''; $params = [];
 if ($search !== '') {
     $where[] = "(doc.file_name LIKE ? OR a.tracking_code LIKE ? OR a.title LIKE ? OR u.last_name LIKE ? OR u.first_name LIKE ? OR CONCAT(u.last_name, ', ', u.first_name) LIKE ?)";
     $like = "%$search%";
     $types .= 'ssssss'; array_push($params, $like, $like, $like, $like, $like, $like);
 }
-if ($fileType !== '') {
-    $where[] = "doc.file_type = ?";
-    $types .= 's'; $params[] = $fileType;
-}
-$whereSql = $where ? ('WHERE ' . implode(' AND ', $where)) : '';
+$whereSql = 'WHERE ' . implode(' AND ', $where);
 
 $countStmt = mysqli_prepare($conn, "
     SELECT COUNT(*) AS total
@@ -117,8 +110,8 @@ require_once __DIR__ . '/../includes/header.php';
 <!-- 1. Sub-Header Bar -->
 <div class="sub-header-bar">
     <div class="sub-header-left">
-        <h1>Document Repository &amp; Files</h1>
-        <p>Central archive of all specifications, claims, technical drawings, and supporting attachments.</p>
+        <h1>PDF Document Repository</h1>
+        <p>Central archive of verified PDF specifications, claims, disclosures, and supporting filings.</p>
     </div>
     <div class="sub-header-actions">
         <a href="<?= BASE_URL ?>admin/applications.php" class="btn btn-outline btn-sm">
@@ -128,123 +121,82 @@ require_once __DIR__ . '/../includes/header.php';
     </div>
 </div>
 
-<!-- 2. KPI Summary Grid with Sparklines -->
-<div class="kpi-grid" style="margin-bottom:20px;">
-    <!-- Total Documents -->
-    <div class="kpi-card">
-        <div class="kpi-top">
-            <span class="kpi-label">Total Documents</span>
-            <span class="kpi-info-tip" title="All uploaded technical descriptions, drafts, and attachments">i</span>
-        </div>
-        <div class="kpi-middle">
-            <div class="kpi-value"><?= number_format((int)$kpiStats['total_all']) ?></div>
-            <div class="kpi-spark">
-                <?= render_kpi_sparkline((int)$kpiStats['total_all'], 'primary', null, 'sparkline-svg') ?>
-            </div>
-        </div>
-        <div class="kpi-bottom">
-            <span class="kpi-trend trend-neutral">Master file registry</span>
-        </div>
-    </div>
-
+<!-- 2. KPI Summary Grid (PDF-Only Registry) -->
+<div class="kpi-grid" style="grid-template-columns: repeat(3, 1fr); margin-bottom:20px;">
     <!-- PDF Documents -->
     <div class="kpi-card">
         <div class="kpi-top">
             <span class="kpi-label">PDF Specifications</span>
-            <span class="kpi-info-tip" title="Patent claims, descriptions, and formal documentation in PDF format">i</span>
+            <span class="kpi-info-tip" title="Verified PDF claims, disclosures, and formal filing attachments">i</span>
         </div>
         <div class="kpi-middle">
             <div class="kpi-value"><?= number_format((int)$kpiStats['total_pdf']) ?></div>
             <div class="kpi-spark">
-                <?= render_kpi_sparkline((int)$kpiStats['total_pdf'], 'accent', null, 'sparkline-svg') ?>
+                <?= render_kpi_sparkline((int)$kpiStats['total_pdf'], 'primary', null, 'sparkline-svg') ?>
             </div>
         </div>
         <div class="kpi-bottom">
-            <span class="kpi-trend trend-neutral">Formal documents</span>
+            <span class="kpi-trend trend-neutral">Official PDF archive</span>
         </div>
     </div>
 
-    <!-- Images & Drawings -->
+    <!-- Uploaded This Month -->
     <div class="kpi-card">
         <div class="kpi-top">
-            <span class="kpi-label">Drawings & Images</span>
-            <span class="kpi-info-tip" title="Technical diagrams, schematics, and prototype photos">i</span>
+            <span class="kpi-label">Uploaded This Month</span>
+            <span class="kpi-info-tip" title="PDF documents filed during the current calendar month">i</span>
         </div>
         <div class="kpi-middle">
-            <div class="kpi-value"><?= number_format((int)$kpiStats['total_images']) ?></div>
+            <div class="kpi-value"><?= number_format((int)$kpiStats['total_month']) ?></div>
             <div class="kpi-spark">
-                <?= render_kpi_sparkline((int)$kpiStats['total_images'], 'green', null, 'sparkline-svg') ?>
+                <?= render_kpi_sparkline((int)$kpiStats['total_month'], 'accent', null, 'sparkline-svg') ?>
             </div>
         </div>
         <div class="kpi-bottom">
-            <span class="kpi-trend trend-neutral">Visual assets</span>
+            <span class="kpi-trend trend-neutral">Recent PDF filings</span>
         </div>
     </div>
 
-    <!-- Word Documents -->
+    <!-- Linked Applications -->
     <div class="kpi-card">
         <div class="kpi-top">
-            <span class="kpi-label">Word Drafts (DOCX)</span>
-            <span class="kpi-info-tip" title="Editable drafts and descriptions">i</span>
+            <span class="kpi-label">Applications Covered</span>
+            <span class="kpi-info-tip" title="Distinct IP applications with attached PDF documentation">i</span>
         </div>
         <div class="kpi-middle">
-            <div class="kpi-value"><?= number_format((int)$kpiStats['total_docx']) ?></div>
+            <div class="kpi-value"><?= number_format((int)$kpiStats['total_apps']) ?></div>
             <div class="kpi-spark">
-                <?= render_kpi_sparkline((int)$kpiStats['total_docx'], 'teal', null, 'sparkline-svg') ?>
+                <?= render_kpi_sparkline((int)$kpiStats['total_apps'], 'teal', null, 'sparkline-svg') ?>
             </div>
         </div>
         <div class="kpi-bottom">
-            <span class="kpi-trend trend-neutral">Editable drafts</span>
+            <span class="kpi-trend trend-neutral">Documented dossiers</span>
         </div>
     </div>
 </div>
 
-<!-- 3. Category Filter Tabs -->
+<!-- 3. Format Filter Tab (PDF Only) -->
 <div class="category-tabs" style="margin-bottom:16px;">
-    <a href="<?= qs3(['file_type' => '', 'page' => 1]) ?>" class="tab-pill <?= empty($fileType) ? 'active' : '' ?>">
-        All Formats
-        <span class="tab-count"><?= (int)$kpiStats['total_all'] ?></span>
-    </a>
-    <a href="<?= qs3(['file_type' => 'pdf', 'page' => 1]) ?>" class="tab-pill <?= $fileType === 'pdf' ? 'active' : '' ?>">
-        PDF
+    <a href="<?= BASE_URL ?>admin/documents.php" class="tab-pill active" aria-current="page">
+        PDF Documents
         <span class="tab-count"><?= (int)$kpiStats['total_pdf'] ?></span>
-    </a>
-    <a href="<?= qs3(['file_type' => 'docx', 'page' => 1]) ?>" class="tab-pill <?= $fileType === 'docx' ? 'active' : '' ?>">
-        DOCX
-    </a>
-    <a href="<?= qs3(['file_type' => 'png', 'page' => 1]) ?>" class="tab-pill <?= $fileType === 'png' ? 'active' : '' ?>">
-        PNG
-    </a>
-    <a href="<?= qs3(['file_type' => 'jpg', 'page' => 1]) ?>" class="tab-pill <?= $fileType === 'jpg' ? 'active' : '' ?>">
-        JPG / JPEG
     </a>
 </div>
 
 <!-- 4. Search Filter Bar Card -->
 <div class="card" style="margin-bottom:20px;border-radius:var(--radius-lg);">
     <div class="card-body" style="padding:16px 20px;">
-        <form method="GET" id="docsFilterForm" data-no-loading style="display:grid;grid-template-columns:2fr 1fr auto;gap:12px;align-items:end;">
+        <form method="GET" id="docsFilterForm" data-no-loading style="display:grid;grid-template-columns:1fr auto;gap:12px;align-items:end;">
             <div class="form-group" style="margin-bottom:0;">
-                <label class="form-label-eyebrow" for="docsSearchInput">Search Documents</label>
+                <label class="form-label-eyebrow" for="docsSearchInput">Search PDF Documents</label>
                 <div class="input-icon-wrap has-left-icon">
                     <i data-lucide="search" class="input-icon-left"></i>
                     <input type="text" name="q" id="docsSearchInput" class="form-control" placeholder="File name, 2026-001, invention title, family name…" value="<?= clean($search) ?>" autocomplete="off">
                 </div>
             </div>
 
-            <div class="form-group" style="margin-bottom:0;">
-                <label class="form-label-eyebrow" for="docsTypeSelect">File Format</label>
-                <select name="file_type" id="docsTypeSelect" class="form-control form-select">
-                    <option value="">All Formats (PDF + Legacy)</option>
-                    <option value="pdf" <?= $fileType === 'pdf' ? 'selected' : '' ?>>PDF (Standard)</option>
-                    <option value="docx" <?= $fileType === 'docx' ? 'selected' : '' ?>>DOCX (Legacy)</option>
-                    <option value="jpg" <?= $fileType === 'jpg' ? 'selected' : '' ?>>JPG (Legacy)</option>
-                    <option value="png" <?= $fileType === 'png' ? 'selected' : '' ?>>PNG (Legacy)</option>
-                </select>
-            </div>
-
             <div>
-                <?php if ($search !== '' || $fileType !== ''): ?>
+                <?php if ($search !== ''): ?>
                     <a href="<?= BASE_URL ?>admin/documents.php" class="btn btn-outline btn-sm" style="height:42px;display:inline-flex;align-items:center;padding:0 14px;">Reset</a>
                 <?php endif; ?>
             </div>
@@ -259,7 +211,6 @@ document.addEventListener('DOMContentLoaded', function() {
         var t;
         inp.addEventListener('input', function() { clearTimeout(t); t = setTimeout(function() { frm.submit(); }, 300); });
     }
-    document.getElementById('docsTypeSelect')?.addEventListener('change', function() { frm?.submit(); });
 });
 </script>
 

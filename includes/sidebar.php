@@ -108,7 +108,6 @@ $isDrawerSidebar = in_array($role, [ROLE_APPLICANT, ROLE_EVALUATOR], true);
             <?php nav_link('admin/users.php', 'user-cog', 'User Management', 'users', $currentPage); ?>
             <?php nav_link('admin/announcements.php', 'megaphone', 'Announcements', 'announcements', $currentPage); ?>
             <?php nav_link('admin/audit_logs.php', 'history', 'Audit Logs', 'audit_logs', $currentPage); ?>
-            <?php nav_link('admin/settings.php', 'settings', 'Settings', 'settings', $currentPage); ?>
 
         <?php elseif ($role === ROLE_EVALUATOR): ?>
             <li class="nav-label">Examination</li>

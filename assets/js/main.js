@@ -886,19 +886,24 @@ document.addEventListener('DOMContentLoaded', function () {
         updateCounter();
     });
 
-    // ---- 16. Strict PDF-Only Client Check ([data-pdf-only]) -------
+    // ---- 16. Strict Document Client Check ([data-pdf-only]: PDF or Word .docx -> PDF) -------
     document.querySelectorAll('input[type="file"][data-pdf-only]').forEach((input) => {
         input.addEventListener('change', function () {
             const invalid = [];
+            let docxCount = 0;
             Array.from(this.files || []).forEach((f) => {
                 const nameLower = (f.name || '').toLowerCase();
-                if (!nameLower.endsWith('.pdf')) {
+                if (nameLower.endsWith('.docx')) {
+                    docxCount++;
+                } else if (!nameLower.endsWith('.pdf')) {
                     invalid.push(f.name);
                 }
             });
             if (invalid.length > 0) {
-                showToast('error', `Only PDF documents (.pdf) are accepted. Blocked: ${invalid.join(', ')}`, 6000);
+                showToast('error', `Only PDF (.pdf) and Word (.docx) documents are accepted. Blocked: ${invalid.join(', ')}`, 6000);
                 this.value = '';
+            } else if (docxCount > 0) {
+                showToast('info', `${docxCount} Word (.docx) file${docxCount === 1 ? '' : 's'} selected — will be automatically converted to PDF on upload.`, 5000);
             }
         });
     });
@@ -1407,12 +1412,12 @@ document.addEventListener('DOMContentLoaded', function () {
     const STEP_NAMES = {
         1: 'Category & Title',
         2: 'Technical Disclosure',
-        3: 'PDF Attachments',
+        3: 'Documents',
         4: 'Review & Submit'
     };
     const STEP_NEXT_HINTS = {
         1: 'Next: Filing Form',
-        2: 'Next: PDF Files',
+        2: 'Next: Documents',
         3: 'Next: Review & Submit',
         4: 'Ready to submit'
     };
@@ -1813,13 +1818,17 @@ document.addEventListener('DOMContentLoaded', function () {
         fileListEl.hidden = false;
         if (fileSummaryEl && fileSummaryTextEl) {
             const totalSize = queuedFiles.reduce(function (acc, f) { return acc + (f.size || 0); }, 0);
-            fileSummaryTextEl.textContent = queuedFiles.length + (queuedFiles.length === 1 ? ' PDF ready' : ' PDFs ready') + ' · ' + formatBytes(totalSize) + ' total';
+            const docxCnt = queuedFiles.filter(function (f) { return (f.name || '').toLowerCase().endsWith('.docx'); }).length;
+            const fileLabel = queuedFiles.length === 1 ? '1 file ready' : queuedFiles.length + ' files ready';
+            const convHint = docxCnt > 0 ? ' (' + docxCnt + ' DOCX → PDF)' : '';
+            fileSummaryTextEl.textContent = fileLabel + convHint + ' · ' + formatBytes(totalSize) + ' total';
             fileSummaryEl.hidden = false;
         }
         if (window.IPOPHLWizard && typeof window.IPOPHLWizard.onFilesChanged === 'function') {
             window.IPOPHLWizard.onFilesChanged(queuedFiles.length);
         }
         queuedFiles.forEach(function (file, idx) {
+            const isDocx = (file.name || '').toLowerCase().endsWith('.docx');
             const item = document.createElement('div');
             item.className = 'wiz-file-item';
 
@@ -1828,7 +1837,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
             const badge = document.createElement('span');
             badge.className = 'wiz-file-badge';
-            badge.textContent = 'PDF';
+            badge.textContent = isDocx ? 'DOCX → PDF' : 'PDF';
+            if (isDocx) {
+                badge.title = 'Automatically converted to PDF upon submission';
+            }
 
             const nameEl = document.createElement('span');
             nameEl.className = 'wiz-file-name';
@@ -1862,15 +1874,28 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
+    function isAllowedApplicantDoc(file) {
+        const nameLower = (file.name || '').toLowerCase();
+        const t = (file.type || '').toLowerCase();
+        if (nameLower.endsWith('.pdf')) {
+            return !t || t === 'application/pdf' || t === 'application/x-pdf';
+        }
+        if (nameLower.endsWith('.docx')) {
+            return !t
+                || t === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+                || t === 'application/zip'
+                || t === 'application/x-zip-compressed'
+                || t === 'application/octet-stream';
+        }
+        return false;
+    }
+
     function addFiles(incoming) {
         if (!incoming || !incoming.length) return;
         const rejected = [];
         Array.from(incoming).forEach(function (file) {
-            const nameLower = (file.name || '').toLowerCase();
-            const isPdfExt = nameLower.endsWith('.pdf');
-            const isPdfMime = !file.type || file.type === 'application/pdf' || file.type === 'application/x-pdf';
-            if (!isPdfExt || !isPdfMime) {
-                rejected.push(file.name + ' (only .pdf files are accepted)');
+            if (!isAllowedApplicantDoc(file)) {
+                rejected.push(file.name + ' (only .pdf or .docx files are accepted)');
                 return;
             }
             if (file.size > maxBytes) {
@@ -1969,14 +1994,15 @@ document.addEventListener('DOMContentLoaded', function () {
             reviewFilesEl.innerHTML = '';
             if (queuedFiles.length) {
                 const lines = queuedFiles.map(function (f, i) {
-                    return (i + 1) + '. ' + f.name + ' (' + formatBytes(f.size) + ')';
+                    const isDocx = (f.name || '').toLowerCase().endsWith('.docx');
+                    return (i + 1) + '. ' + f.name + ' (' + formatBytes(f.size) + ')' + (isDocx ? ' — auto-converted to PDF' : '');
                 }).join('\n');
-                appendSummaryRow(reviewFilesEl, queuedFiles.length + ' PDF File(s)', lines, false);
+                appendSummaryRow(reviewFilesEl, queuedFiles.length + ' Document(s)', lines, false);
             } else {
                 appendSummaryRow(
                     reviewFilesEl,
                     'Attachments',
-                    'No PDF file attached yet — return to Step 3 to upload at least one required PDF.',
+                    'No document attached yet — return to Step 3 to upload at least one PDF or Word (.docx) file.',
                     true
                 );
             }
@@ -2075,13 +2101,11 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         } else if (stepNum === 3) {
             if (!queuedFiles.length) {
-                markErr('wiz_documents', 'Please attach at least one valid PDF (.pdf) supporting document before continuing.', dropzone);
+                markErr('wiz_documents', 'Please attach at least one valid PDF (.pdf) or Word (.docx) supporting document before continuing.', dropzone);
             } else {
                 const invalidNames = [];
                 queuedFiles.forEach(function (f) {
-                    const nm = (f.name || '').toLowerCase();
-                    const isPdf = nm.endsWith('.pdf') && (!f.type || f.type === 'application/pdf' || f.type === 'application/x-pdf');
-                    if (!isPdf) invalidNames.push(f.name + ' (not a PDF)');
+                    if (!isAllowedApplicantDoc(f)) invalidNames.push(f.name + ' (only .pdf or .docx allowed)');
                     else if (f.size <= 0) invalidNames.push(f.name + ' (empty file)');
                     else if (f.size > maxBytes) invalidNames.push(f.name + ' (exceeds ' + maxMb + ' MB)');
                 });

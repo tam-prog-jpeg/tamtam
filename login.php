@@ -15,7 +15,11 @@ require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/auth.php';
 
 if (is_logged_in()) {
-    redirect(role_home($_SESSION['role_name']));
+    $homeDest = role_home($_SESSION['role_name'] ?? '');
+    if ($homeDest !== 'login.php') {
+        redirect($homeDest);
+    }
+    force_session_reset();
 }
 
 $flash = get_flash();
@@ -62,14 +66,14 @@ $pwaVer   = @filemtime(__DIR__ . '/assets/css/pwa.css') ?: time();
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Merriweather:wght@700&family=Public+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
-    <link rel="preload" as="image" href="<?= BASE_URL ?>assets/images/zppsu_campus_ict.jpg" fetchpriority="high">
+    <link rel="preload" as="image" href="<?= BASE_URL ?>assets/images/landing_page.jpg" fetchpriority="high">
 
     <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= $styleVer ?>">
     <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/theme.css?v=<?= $themeVer ?>">
     <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/auth.css?v=<?= $authVer ?>">
     <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/dark_theme.css?v=<?= $darkVer ?>">
     <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/pwa.css?v=<?= $pwaVer ?>">
-    <script src="https://unpkg.com/lucide@latest" defer></script>
+    <script src="<?= BASE_URL ?>assets/vendor/lucide.min.js?v=<?= @filemtime(__DIR__ . '/assets/vendor/lucide.min.js') ?: '1' ?>" defer></script>
 </head>
 <body class="auth-split-body">
     <a class="auth-skip-link" href="#loginMain">Skip to sign in form</a>
@@ -192,13 +196,6 @@ $pwaVer   = @filemtime(__DIR__ . '/assets/css/pwa.css') ?: time();
                         <div class="auth-field-err" id="passwordErr" role="alert" aria-live="polite"></div>
                     </div>
 
-                    <div class="auth-remember-row">
-                        <label class="auth-check-label" for="rememberMe">
-                            <input type="checkbox" name="remember" id="rememberMe" value="1">
-                            <span>Remember this device</span>
-                        </label>
-                    </div>
-
                     <button type="submit" class="auth-split-submit" id="loginSubmitBtn">
                         <span id="loginSubmitLabel">Sign in</span>
                         <i data-lucide="arrow-right" aria-hidden="true"></i>
@@ -227,25 +224,36 @@ $pwaVer   = @filemtime(__DIR__ . '/assets/css/pwa.css') ?: time();
         </div>
 
         <!-- ============================================================
-             RIGHT PANE — FULL-HEIGHT ZPPSU ICT BUILDING PHOTOGRAPH
+             RIGHT PANE — FULL-HEIGHT ZPPSU-IPO INSTITUTIONAL PHOTOGRAPH
              ============================================================ -->
-        <aside class="auth-split-right" aria-label="ZPPSU campus architecture">
+        <aside class="auth-split-right" aria-label="ZPPSU Intellectual Property Office">
             <img
-                src="<?= BASE_URL ?>assets/images/zppsu_campus_ict.jpg"
-                alt="Information and Communication Technology Building at Zamboanga Peninsula Polytechnic State University, Baliwasan, Zamboanga City"
-                width="1024"
-                height="1024"
+                src="<?= BASE_URL ?>assets/images/landing_page.jpg"
+                alt=""
+                aria-hidden="true"
+                width="2048"
+                height="1536"
+                style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(24px) brightness(0.42) saturate(0.9);transform:scale(1.12);pointer-events:none;z-index:0;"
+                loading="eager"
+                decoding="async"
+            >
+            <img
+                src="<?= BASE_URL ?>assets/images/landing_page.jpg"
+                alt="ZPPSU Intellectual Property Office Seminar-Writeshop on the Application and Protection of Intellectual Property Rights"
+                width="2048"
+                height="1536"
                 class="auth-split-photo"
+                style="position:relative;z-index:1;object-fit:contain;object-position:center 46%;"
                 fetchpriority="high"
                 loading="eager"
                 decoding="async"
             >
-            <div class="auth-split-photo-scrim" aria-hidden="true"></div>
-            <div class="auth-split-caption">
+            <div class="auth-split-photo-scrim" aria-hidden="true" style="z-index:2;"></div>
+            <div class="auth-split-caption" style="z-index:3;">
                 <div>
                     <div class="auth-cap-rep">Republic of the Philippines</div>
                     <div class="auth-cap-title">Zamboanga Peninsula Polytechnic State University</div>
-                    <div class="auth-cap-sub">Information &amp; Communication Technology Building &middot; R.T. Lim Blvd., Baliwasan, Zamboanga City</div>
+                    <div class="auth-cap-sub">Intellectual Property Office &middot; R.T. Lim Blvd., Baliwasan, Zamboanga City</div>
                 </div>
                 <span class="auth-cap-code">RA 8293</span>
             </div>
@@ -430,7 +438,7 @@ $pwaVer   = @filemtime(__DIR__ . '/assets/css/pwa.css') ?: time();
             'swUrl'           => BASE_URL . 'sw.js',
             'iconUrl'         => BASE_URL . 'assets/images/icons/icon-192.png',
             'isAuthenticated' => false,
-        ], JSON_UNESCAPED_SLASHES) ?>;
+        ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     </script>
     <script src="<?= BASE_URL ?>assets/js/pwa.js?v=<?= @filemtime(__DIR__ . '/assets/js/pwa.js') ?: time() ?>" defer></script>
 </body>

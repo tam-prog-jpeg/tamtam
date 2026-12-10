@@ -51,7 +51,7 @@ $pwaCssVer = @filemtime(__DIR__ . '/../assets/css/pwa.css') ?: time();
     <?php endif; ?>
     <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/public.css?v=<?= $pubCssVer ?>">
     <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/pwa.css?v=<?= $pwaCssVer ?>">
-    <script src="https://unpkg.com/lucide@latest" defer></script>
+    <script src="<?= BASE_URL ?>assets/vendor/lucide.min.js?v=<?= @filemtime(__DIR__ . '/../assets/vendor/lucide.min.js') ?: '1' ?>" defer></script>
 </head>
 <body class="pub-body">
     <a class="pub-skip-link" href="#main-content">Skip to main content</a>

@@ -15,23 +15,11 @@ require_role(['Staff / Administrator']);
 $pageTitle   = 'Audit Logs';
 $currentPage = 'audit_logs';
 
+// Audit logs are strictly append-only (immutable from the web UI — OWASP A09:2025 / ASVS 5.0 §16.4.2)
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf($_POST['csrf_token'] ?? '');
-    $action = $_POST['action'] ?? '';
-
-    if ($action === 'delete') {
-        $logId = (int) ($_POST['log_id'] ?? 0);
-        $stmt = mysqli_prepare($conn, "DELETE FROM audit_logs WHERE log_id = ?");
-        mysqli_stmt_bind_param($stmt, 'i', $logId);
-        mysqli_stmt_execute($stmt);
-        mysqli_stmt_close($stmt);
-        set_flash('success', 'Log entry deleted.');
-    }
-
-    if ($action === 'clear_all') {
-        mysqli_query($conn, "DELETE FROM audit_logs");
-        set_flash('success', 'All audit logs have been cleared.');
-    }
+    log_audit($conn, $_SESSION['user_id'], 'audit_tamper_blocked', 'Blocked web attempt to delete or purge immutable audit logs');
+    set_flash('error', 'Audit logs are strictly immutable and cannot be deleted from the web portal.');
     redirect('admin/audit_logs.php');
 }
 
@@ -96,12 +84,10 @@ require_once __DIR__ . '/../includes/header.php';
         <p>Immutable security and activity logs tracking administrative events, status updates, and user authentication.</p>
     </div>
     <div class="sub-header-actions">
-        <?php if ($totalRows > 0): ?>
-        <button type="button" class="btn btn-danger btn-sm" data-modal-target="#clearAllModal" aria-haspopup="dialog">
-            <svg class="lucide-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
-            Clear All Logs
-        </button>
-        <?php endif; ?>
+        <span class="badge badge-secondary" style="font-size:11.5px;padding:6px 10px;display:inline-flex;align-items:center;gap:6px;">
+            <svg class="lucide-icon" aria-hidden="true" viewBox="0 0 24 24" style="width:14px;height:14px;"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/></svg>
+            Append-Only Audit Ledger
+        </span>
     </div>
 </div>
 
@@ -249,7 +235,6 @@ require_once __DIR__ . '/../includes/header.php';
                     <th scope="col">Event Details</th>
                     <th scope="col">IP Address</th>
                     <th scope="col">Timestamp</th>
-                    <th scope="col" style="text-align:right;">Actions</th>
                 </tr>
             </thead>
             <tbody>
@@ -288,17 +273,6 @@ require_once __DIR__ . '/../includes/header.php';
                     <td style="font-family:var(--font-mono);font-size:12px;color:var(--color-text-muted);white-space:nowrap;">
                         <?= format_date($l['created_at'], 'M d, Y · h:i A') ?>
                     </td>
-                    <td style="text-align:right;">
-                        <form method="POST" data-confirm="Permanently delete this individual audit log entry? This cannot be undone." data-confirm-title="Delete Audit Entry" data-confirm-ok="Delete" data-confirm-loading="Deleting…" data-confirm-tone="danger" style="margin:0;display:inline-flex;">
-                            <?php csrf_field(); ?>
-                            <input type="hidden" name="action" value="delete">
-                            <input type="hidden" name="log_id" value="<?= $l['log_id'] ?>">
-                            <button type="submit" class="btn btn-outline-danger btn-sm" title="Delete Log Entry">
-                                <svg class="lucide-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
-                                Delete
-                            </button>
-                        </form>
-                    </td>
                 </tr>
                 <?php endwhile; ?>
             </tbody>
@@ -321,61 +295,5 @@ require_once __DIR__ . '/../includes/header.php';
     <?php endif; ?>
 </nav>
 <?php endif; ?>
-
-<!-- 6. Clear All confirmation modal -->
-<div class="modal-overlay" id="clearAllModal" role="alertdialog" aria-modal="true" aria-hidden="true" aria-labelledby="clearAllLogsTitle" aria-describedby="clearAllLogsDesc">
-    <div class="modal-box modal-sm" role="document">
-        <form method="POST">
-            <div class="modal-head">
-                <div class="modal-head-brand">
-                    <div class="modal-icon-tile is-danger" aria-hidden="true">
-                        <i data-lucide="alert-triangle" aria-hidden="true" style="width:18px;height:18px;"></i>
-                    </div>
-                    <div>
-                        <div class="modal-eyebrow">Destructive Action</div>
-                        <h3 id="clearAllLogsTitle">Purge Audit Log Trail</h3>
-                        <p class="modal-subtitle">Irreversible security log trail destruction.</p>
-                    </div>
-                </div>
-                <button type="button" class="modal-close" data-modal-close aria-label="Close modal">
-                    <i data-lucide="x" aria-hidden="true" style="width:16px;height:16px;"></i>
-                </button>
-            </div>
-            <div class="modal-body">
-                <div class="modal-callout is-danger" id="clearAllLogsDesc">
-                    This permanently purges <strong>every audit log record</strong> in the system (<?= (int) $totalRows ?> total, ignoring current filters). This action <strong>cannot</strong> be undone.
-                </div>
-                <?php csrf_field(); ?>
-                <input type="hidden" name="action" value="clear_all">
-                <div class="form-group" style="margin-bottom:0;">
-                    <label class="form-label" for="clearAllLogsConfirmInput">
-                        Type <strong style="color:var(--color-danger);font-family:var(--font-mono);">DELETE</strong> to authorize purge <span class="required-mark" aria-hidden="true">*</span>
-                    </label>
-                    <div class="input-icon-wrap has-left-icon">
-                        <i data-lucide="shield-alert" aria-hidden="true" class="input-icon-left" style="color:var(--color-danger);"></i>
-                        <input type="text" id="clearAllLogsConfirmInput" class="form-control" autocomplete="off" spellcheck="false" autocapitalize="characters" data-reset-on-close
-                               placeholder="Type DELETE in uppercase" aria-describedby="clearAllLogsDesc" style="font-family:var(--font-mono);font-weight:700;letter-spacing:0.05em;">
-                    </div>
-                </div>
-            </div>
-            <div class="modal-foot">
-                <span class="modal-kbd-hint" aria-hidden="true"><kbd>Esc</kbd> cancel</span>
-                <div class="modal-foot-actions">
-                    <button type="button" class="btn btn-outline btn-sm" data-modal-close>Cancel</button>
-                    <button type="submit" class="btn btn-danger btn-sm" id="clearAllLogsSubmitBtn" disabled data-loading-text="Purging…">
-                        <i data-lucide="trash-2" aria-hidden="true" style="width:14px;height:14px;"></i>
-                        Confirm Purge
-                    </button>
-                </div>
-            </div>
-        </form>
-    </div>
-</div>
-
-<script>
-    document.getElementById('clearAllLogsConfirmInput')?.addEventListener('input', function () {
-        document.getElementById('clearAllLogsSubmitBtn').disabled = this.value.trim() !== 'DELETE';
-    });
-</script>
 
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>

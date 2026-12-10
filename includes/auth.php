@@ -27,8 +27,11 @@ function is_https_request(): bool
     if ((int) ($_SERVER['SERVER_PORT'] ?? 0) === 443) {
         return true;
     }
-    $proto = strtolower(trim((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')));
-    return $proto === 'https';
+    if (function_exists('is_trusted_proxy_request') && is_trusted_proxy_request()) {
+        $proto = strtolower(trim((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')));
+        return $proto === 'https';
+    }
+    return false;
 }
 
 /**
@@ -42,19 +45,22 @@ function send_security_headers(): void
         return;
     }
     $sent = true;
+    @header_remove('X-Powered-By');
     header('X-Content-Type-Options: nosniff');
     header('X-Frame-Options: SAMEORIGIN');
     header('Referrer-Policy: strict-origin-when-cross-origin');
     header('Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()');
     header(
         "Content-Security-Policy: default-src 'self'; "
-        . "script-src 'self' 'unsafe-inline' https://unpkg.com https://cdn.jsdelivr.net; "
+        . "script-src 'self' 'unsafe-inline'; "
         . "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
         . "font-src 'self' https://fonts.gstatic.com data:; "
         . "img-src 'self' data: blob:; "
         . "frame-src 'self' blob:; "
         . "object-src 'self' blob:; "
         . "connect-src 'self'; "
+        . "worker-src 'self'; "
+        . "manifest-src 'self'; "
         . "base-uri 'self'; "
         . "form-action 'self'; "
         . "frame-ancestors 'self';"
@@ -68,6 +74,9 @@ send_security_headers();
 
 // ---- Secure session bootstrap -------------------------------------------
 if (session_status() === PHP_SESSION_NONE) {
+    // Use an app-specific cookie name so other localhost XAMPP apps sharing
+    // PHPSESSID cannot inject foreign $_SESSION['user_id'] keys into ZPPSU-IPO.
+    session_name('ZPPSU_IPO_SESSID');
     @ini_set('session.use_strict_mode', '1');
     @ini_set('session.use_only_cookies', '1');
     session_set_cookie_params([
@@ -120,10 +129,14 @@ function is_admin_role($roleName = null)
     return normalize_role_name($name) === ROLE_ADMIN;
 }
 
-/** True if a user is currently logged in. */
+/** True if a user is currently logged in with a valid canonical ZPPSU-IPO role. */
 function is_logged_in()
 {
-    return !empty($_SESSION['user_id']);
+    if (empty($_SESSION['user_id']) || empty($_SESSION['role_name'])) {
+        return false;
+    }
+    $role = normalize_role_name($_SESSION['role_name']);
+    return in_array($role, [ROLE_ADMIN, ROLE_EVALUATOR, ROLE_APPLICANT], true);
 }
 
 /** Redirect to login if not authenticated. Call at the top of every protected page. */
@@ -151,13 +164,22 @@ function require_login()
     }
     $_SESSION['last_activity'] = time();
 
-    // Live session guard: if an account is deleted, revoked (is_verified=0), or deactivated mid-session, force logout
+    // Live session guard: enforce active, verified, non-deleted, live role & session_version (v8.5)
     global $conn;
     if (isset($conn) && $conn instanceof mysqli) {
         $uid = (int) ($_SESSION['user_id'] ?? 0);
         $hasSoftDel = function_exists('ensure_user_soft_delete_columns') && ensure_user_soft_delete_columns($conn);
-        $delSelect  = $hasSoftDel ? ', deleted_at' : ', NULL AS deleted_at';
-        $chk = @mysqli_prepare($conn, "SELECT status, is_verified{$delSelect} FROM users WHERE user_id = ? LIMIT 1");
+        $hasSessVer = function_exists('ensure_session_version_column') && ensure_session_version_column($conn);
+        $delSelect  = $hasSoftDel ? ', u.deleted_at' : ', NULL AS deleted_at';
+        $verSelect  = $hasSessVer ? ', u.session_version' : ', 1 AS session_version';
+        $chk = @mysqli_prepare(
+            $conn,
+            "SELECT u.status, u.is_verified{$delSelect}{$verSelect}, r.role_name
+             FROM users u
+             JOIN roles r ON r.role_id = u.role_id
+             WHERE u.user_id = ?
+             LIMIT 1"
+        );
         if ($chk) {
             mysqli_stmt_bind_param($chk, 'i', $uid);
             mysqli_stmt_execute($chk);
@@ -184,6 +206,20 @@ function require_login()
                 set_flash('warning', 'Your account requires approved verification from the ZPPSU-IPO Administrator before you can log in. Please wait for your verification approval email.');
                 redirect('login.php');
             }
+            if ($hasSessVer) {
+                $dbVer = (int) ($uState['session_version'] ?? 1);
+                $sessVer = isset($_SESSION['session_version']) ? (int) $_SESSION['session_version'] : null;
+                if (($sessVer !== null && $sessVer !== $dbVer) || ($sessVer === null && $dbVer > 1)) {
+                    force_session_reset();
+                    set_flash('warning', 'Your session expired because your password or account permissions were updated. Please sign in again.');
+                    redirect('login.php');
+                }
+                $_SESSION['session_version'] = $dbVer;
+            }
+            // Keep session role synced with live DB role (blocks stale privilege retention after demotion)
+            if (!empty($uState['role_name'])) {
+                $_SESSION['role_name'] = normalize_role_name($uState['role_name']);
+            }
             $_SESSION['is_verified'] = 1;
         }
     }
@@ -198,6 +234,11 @@ function require_role(array $allowedRoles)
     $current = normalize_role_name($_SESSION['role_name'] ?? '');
     $normalizedAllowed = array_map('normalize_role_name', $allowedRoles);
     if (!in_array($current, $normalizedAllowed, true)) {
+        global $conn;
+        if (isset($conn) && $conn instanceof mysqli && function_exists('log_audit')) {
+            $reqUri = substr((string) ($_SERVER['REQUEST_URI'] ?? ($_SERVER['SCRIPT_NAME'] ?? 'unknown')), 0, 180);
+            log_audit($conn, (int) ($_SESSION['user_id'] ?? 0) ?: null, 'access_denied', "403 Forbidden: role \"{$current}\" attempted to access {$reqUri}");
+        }
         http_response_code(403);
         die('<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>403 Forbidden</title>'
           . '<style>body{font-family:"Public Sans",system-ui,-apple-system,"Segoe UI",Arial,sans-serif;background:#F4F7F5;color:#142019;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;}'

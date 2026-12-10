@@ -118,21 +118,72 @@ if (!function_exists('env_int')) {
     }
 }
 
+if (!function_exists('is_trusted_proxy_request')) {
+    /**
+     * True only when REMOTE_ADDR explicitly matches an IP listed in TRUSTED_PROXIES.
+     * Prevents unauthenticated clients from spoofing X-Forwarded-* headers.
+     */
+    function is_trusted_proxy_request(): bool
+    {
+        $remote = trim((string) ($_SERVER['REMOTE_ADDR'] ?? ''));
+        if ($remote === '' || !filter_var($remote, FILTER_VALIDATE_IP)) {
+            return false;
+        }
+        $trustedRaw = trim((string) env_get('TRUSTED_PROXIES', ''));
+        if ($trustedRaw === '') {
+            return false;
+        }
+        $trusted = array_filter(array_map('trim', explode(',', $trustedRaw)));
+        return in_array($remote, $trusted, true);
+    }
+}
+
 if (!function_exists('app_absolute_url')) {
     /**
      * Build a full clickable http(s):// URL for email buttons & links.
+     * Hardened against Host Header Injection (CWE-644):
+     *  1. Prefers explicit APP_URL configured in .env.
+     *  2. Never trusts raw HTTP_HOST unless matched against ALLOWED_HOSTS or local loopback.
+     *  3. Honors X-Forwarded-Proto only behind configured TRUSTED_PROXIES.
      */
     function app_absolute_url(string $relativePath = ''): string
     {
         $configured = rtrim((string) env_get('APP_URL', ''), '/');
-        if ($configured === '') {
-            $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        if ($configured === '' || !preg_match('#^https?://[A-Za-z0-9.\-:\[\]]+(/[^\s<>"\']*)?$#', $configured)) {
+            $isHttps = (!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off')
                 || ((int) ($_SERVER['SERVER_PORT'] ?? 0) === 443)
-                || (strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https');
+                || (is_trusted_proxy_request() && strtolower(trim((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''))) === 'https');
             $scheme = $isHttps ? 'https' : 'http';
-            $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
-            $base = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '/ZPPSU_IPO';
-            $configured = $scheme . '://' . $host . $base;
+
+            // Validate host strictly against SERVER_NAME or ALLOWED_HOSTS (never blind HTTP_HOST)
+            $serverHost = strtolower(trim((string) ($_SERVER['SERVER_NAME'] ?? 'localhost')));
+            $port       = (int) ($_SERVER['SERVER_PORT'] ?? ($isHttps ? 443 : 80));
+            $allowedRaw = trim((string) env_get('ALLOWED_HOSTS', ''));
+            $allowed    = array_values(array_filter(array_map(
+                static fn($h) => strtolower(trim($h)),
+                explode(',', $allowedRaw)
+            )));
+
+            $candidateHost = strtolower(trim((string) ($_SERVER['HTTP_HOST'] ?? '')));
+            $candidateBare = preg_replace('/:\d+$/', '', $candidateHost);
+            $safeHost = 'localhost';
+
+            if ($candidateHost !== '' && preg_match('/^[a-z0-9.\-]+(:\d{1,5})?$/', $candidateHost)) {
+                if (!empty($allowed) && (in_array($candidateHost, $allowed, true) || in_array($candidateBare, $allowed, true))) {
+                    $safeHost = $candidateHost;
+                } elseif (in_array($candidateBare, ['localhost', '127.0.0.1'], true)) {
+                    $safeHost = $candidateHost;
+                } elseif ($serverHost !== '' && preg_match('/^[a-z0-9.\-]+$/', $serverHost) && $candidateBare === $serverHost) {
+                    $safeHost = $candidateHost;
+                }
+            }
+            if ($safeHost === 'localhost' && $serverHost !== '' && preg_match('/^[a-z0-9.\-]+$/', $serverHost)) {
+                $defaultPort = $isHttps ? 443 : 80;
+                $safeHost = ($port > 0 && $port !== $defaultPort) ? ($serverHost . ':' . $port) : $serverHost;
+            }
+
+            $base = defined('BASE_URL') ? rtrim(BASE_URL, '/') : '/zppsu_ipo';
+            $configured = $scheme . '://' . $safeHost . $base;
         }
         $cleanRel = ltrim($relativePath, '/');
         return $cleanRel === '' ? $configured . '/' : $configured . '/' . $cleanRel;

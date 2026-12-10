@@ -48,8 +48,8 @@
     <link rel="stylesheet" href="<?= BASE_URL . $style ?>?v=<?= @filemtime(__DIR__ . '/../' . $style) ?: time() ?>">
     <?php endforeach; endif; ?>
 
-    <!-- Lucide Outline Icons -->
-    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Lucide Outline Icons (self-hosted pinned build — zero external CDN risk) -->
+    <script src="<?= BASE_URL ?>assets/vendor/lucide.min.js?v=<?= @filemtime(__DIR__ . '/../assets/vendor/lucide.min.js') ?: '1' ?>"></script>
 </head>
 <body>
 <a href="#main-content" class="skip-link">Skip to main content</a>

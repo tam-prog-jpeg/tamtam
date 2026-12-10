@@ -525,14 +525,14 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     const dataMonthly = {
-        labels: <?= json_encode($monthlyLabels) ?>,
-        submitted: <?= json_encode($monthlySubmitted) ?>,
-        approved: <?= json_encode($monthlyApproved) ?>
+        labels: <?= json_encode($monthlyLabels, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>,
+        submitted: <?= json_encode($monthlySubmitted, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>,
+        approved: <?= json_encode($monthlyApproved, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>
     };
     const dataQuarterly = {
-        labels: <?= json_encode($quarterlyLabels) ?>,
-        submitted: <?= json_encode($quarterlySubmitted) ?>,
-        approved: <?= json_encode($quarterlyApproved) ?>
+        labels: <?= json_encode($quarterlyLabels, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>,
+        submitted: <?= json_encode($quarterlySubmitted, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>,
+        approved: <?= json_encode($quarterlyApproved, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>
     };
 
     function repTheme() {
@@ -658,7 +658,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 type: 'bar',
                 data: {
                     labels: ['Pending', 'Under Review', 'Recommended', 'Needs Revision', 'Approved', 'Rejected'],
-                    datasets: [{ label: 'Applications', data: <?= json_encode(array_values($statusDist)) ?>, backgroundColor: tc0.status, borderRadius: 6, maxBarThickness: 34 }]
+                    datasets: [{ label: 'Applications', data: <?= json_encode(array_values($statusDist), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>, backgroundColor: tc0.status, borderRadius: 6, maxBarThickness: 34 }]
                 },
                 options: {
                     responsive: true, maintainAspectRatio: false,
@@ -675,13 +675,13 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // 3. Applications by College Horizontal Bar Graph
     const colEl = document.getElementById('repCollegeChart');
-    const colVals = <?= json_encode(array_values($collegeChartMap) ?: [0]) ?>;
+    const colVals = <?= json_encode(array_values($collegeChartMap) ?: [0], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     if (colEl) {
         repCharts.push({
             inst: new Chart(colEl, {
                 type: 'bar',
                 data: {
-                    labels: <?= json_encode(array_keys($collegeChartMap) ?: ['None']) ?>,
+                    labels: <?= json_encode(array_keys($collegeChartMap) ?: ['None'], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>,
                     datasets: [{ label: 'Filings', data: colVals, backgroundColor: monoCols(colVals, tc0), hoverBackgroundColor: tc0.hover, borderRadius: 6, maxBarThickness: 20 }]
                 },
                 options: {
@@ -701,13 +701,13 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // 4. Applications by IP Type Bar Graph
     const typeEl = document.getElementById('repTypeChart');
-    const typeVals = <?= json_encode(array_values($typeDist) ?: [0]) ?>;
+    const typeVals = <?= json_encode(array_values($typeDist) ?: [0], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     if (typeEl) {
         repCharts.push({
             inst: new Chart(typeEl, {
                 type: 'bar',
                 data: {
-                    labels: <?= json_encode(array_keys($typeDist) ?: ['None']) ?>,
+                    labels: <?= json_encode(array_keys($typeDist) ?: ['None'], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>,
                     datasets: [{ label: 'Filings', data: typeVals, backgroundColor: monoCols(typeVals, tc0), hoverBackgroundColor: tc0.hover, borderRadius: 6, maxBarThickness: 34 }]
                 },
                 options: {

@@ -55,8 +55,23 @@ if ($token === '' || empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['c
 $action = sanitize_input($input['action'] ?? '');
 
 if ($action === 'send_otp') {
+    // Per-IP sliding-window guard blocks unauthenticated email enumeration & SMTP abuse
+    $ip        = rl_client_ip();
+    $sBucket   = rl_hash_key('ip', $ip);
+    $sMax      = env_int('OTP_SEND_IP_MAX_PER_HOUR', 15, 5, 60);
+    $sCheck    = rl_check($conn, 'otp_send_ip', $sBucket, $sMax, 3600);
+    if (!$sCheck['allowed']) {
+        header('Retry-After: ' . $sCheck['retry_after']);
+        json_reply([
+            'ok'          => false,
+            'code'        => 'ip_rate_limited',
+            'retry_after' => $sCheck['retry_after'],
+            'message'     => 'Too many verification requests from your network. Please wait ' . rl_format_wait($sCheck['retry_after']) . '.',
+        ], 429);
+    }
+    rl_record($conn, 'otp_send_ip', $sBucket, $ip);
+
     $email = (string) ($input['email'] ?? '');
-    $ip    = rl_client_ip();
     $res   = otp_send_registration_code($conn, $email, $ip);
 
     $http = 200;
@@ -74,6 +89,22 @@ if ($action === 'send_otp') {
 }
 
 if ($action === 'verify_otp') {
+    // Per-IP sliding-window guard against distributed OTP brute-force
+    $vIp     = rl_client_ip();
+    $vBucket = rl_hash_key('ip', $vIp);
+    $vMax    = env_int('OTP_VERIFY_IP_MAX_PER_15M', 20, 5, 100);
+    $vCheck  = rl_check($conn, 'otp_verify_ip', $vBucket, $vMax, 900);
+    if (!$vCheck['allowed']) {
+        header('Retry-After: ' . $vCheck['retry_after']);
+        json_reply([
+            'ok'          => false,
+            'code'        => 'ip_rate_limited',
+            'retry_after' => $vCheck['retry_after'],
+            'message'     => 'Too many verification attempts from your network. Please wait ' . rl_format_wait($vCheck['retry_after']) . '.',
+        ], 429);
+    }
+    rl_record($conn, 'otp_verify_ip', $vBucket, $vIp);
+
     $email = (string) ($input['email'] ?? '');
     $code  = (string) ($input['code'] ?? '');
     $res   = otp_verify_registration_code($conn, $email, $code);

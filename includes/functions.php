@@ -325,11 +325,199 @@ function count_unread_notifications($conn, $user_id)
 
 function log_audit($conn, $user_id, $action, $details = '')
 {
-    $ip = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
+    if (function_exists('rl_client_ip')) {
+        $ip = rl_client_ip();
+    } else {
+        $rawIp = trim((string) ($_SERVER['REMOTE_ADDR'] ?? ''));
+        $ip = filter_var($rawIp, FILTER_VALIDATE_IP) ? substr($rawIp, 0, 45) : 'unknown';
+    }
+    // Strip CR/LF/NUL control characters to prevent log injection (CWE-117)
+    $safeAction  = substr(trim((string) preg_replace('/[\r\n\0\x01-\x1F\x7F]+/', ' ', (string) $action)), 0, 80);
+    $safeDetails = substr(trim((string) preg_replace('/[\r\n\0]+/', ' ', (string) $details)), 0, 1000);
     $stmt = mysqli_prepare($conn, "INSERT INTO audit_logs (user_id, action, details, ip_address) VALUES (?, ?, ?, ?)");
-    mysqli_stmt_bind_param($stmt, 'isss', $user_id, $action, $details, $ip);
+    if ($stmt) {
+        mysqli_stmt_bind_param($stmt, 'isss', $user_id, $safeAction, $safeDetails, $ip);
+        @mysqli_stmt_execute($stmt);
+        mysqli_stmt_close($stmt);
+    }
+}
+
+// ===========================================================
+// PASSWORD POLICY, SESSION VERSIONING & RE-AUTH (v8.5)
+// ===========================================================
+
+/**
+ * Centralized password policy validator enforced uniformly across
+ * registration, profile password updates, and admin resets.
+ * Enforces 8–72 bytes (bcrypt safe limit), mixed case + digit,
+ * and rejects common/weak passwords (ASVS 5.0 §6.2.4).
+ *
+ * @return string[] List of validation error messages (empty when valid)
+ */
+function validate_strong_password(string $password): array
+{
+    $errors = [];
+    if (strlen($password) < 8) {
+        $errors[] = 'Password must be at least 8 characters.';
+    }
+    if (strlen($password) > 72) {
+        $errors[] = 'Password must be 72 characters or fewer.';
+    }
+    if (!preg_match('/[A-Z]/', $password) || !preg_match('/[a-z]/', $password) || !preg_match('/\d/', $password)) {
+        $errors[] = 'Password must include at least one uppercase letter, one lowercase letter, and one number.';
+    }
+    static $commonWeak = [
+        'password', 'password1', 'password123', 'password1234', 'passw0rd',
+        '12345678', '123456789', '1234567890', 'qwerty123', 'qwerty1234',
+        'admin123', 'admin1234', 'admin@123', 'welcome1', 'welcome123',
+        'letmein1', 'changeme1', 'iloveyou1', 'abcd1234', 'abc12345',
+        'zppsu123', 'zppsu1234', 'zppsu2025', 'zppsu2026', 'zppsuipo1',
+        'test1234', 'user1234', 'p@ssw0rd', 'p@ssword1',
+    ];
+    if (in_array(strtolower(trim($password)), $commonWeak, true)) {
+        $errors[] = 'This password is too common. Please choose a more unique password.';
+    }
+    return $errors;
+}
+
+/**
+ * Idempotently ensure `users.session_version` exists (v8.5).
+ */
+function ensure_session_version_column($conn): bool
+{
+    static $ready = null;
+    if ($ready !== null) {
+        return $ready;
+    }
+    if (!$conn) {
+        return false;
+    }
+    $res = @mysqli_query(
+        $conn,
+        "SELECT COUNT(*) AS c FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'session_version'"
+    );
+    $has = $res && ((int) (mysqli_fetch_assoc($res)['c'] ?? 0) > 0);
+    if (!$has) {
+        $has = (bool) @mysqli_query($conn, "ALTER TABLE users ADD COLUMN session_version INT UNSIGNED NOT NULL DEFAULT 1 AFTER quick_tour_seen");
+    }
+    $ready = $has;
+    return $ready;
+}
+
+/**
+ * Increment a user's `session_version` so all other active sessions
+ * are immediately revoked on their next request (ASVS 5.0 §7.4.1).
+ * Returns the new session version number.
+ */
+function bump_user_session_version($conn, int $userId): int
+{
+    if (!ensure_session_version_column($conn) || $userId <= 0) {
+        return 1;
+    }
+    $upd = @mysqli_prepare($conn, "UPDATE users SET session_version = session_version + 1 WHERE user_id = ? LIMIT 1");
+    if ($upd) {
+        mysqli_stmt_bind_param($upd, 'i', $userId);
+        @mysqli_stmt_execute($upd);
+        mysqli_stmt_close($upd);
+    }
+    $sel = @mysqli_prepare($conn, "SELECT session_version FROM users WHERE user_id = ? LIMIT 1");
+    if ($sel) {
+        mysqli_stmt_bind_param($sel, 'i', $userId);
+        mysqli_stmt_execute($sel);
+        $ver = (int) (mysqli_fetch_assoc(mysqli_stmt_get_result($sel))['session_version'] ?? 1);
+        mysqli_stmt_close($sel);
+        return max(1, $ver);
+    }
+    return 1;
+}
+
+/**
+ * Re-verify the currently authenticated user's password before
+ * authorizing high-impact destructive operations.
+ */
+function verify_actor_password($conn, int $userId, string $plainPassword): bool
+{
+    if ($userId <= 0 || $plainPassword === '') {
+        return false;
+    }
+    $stmt = mysqli_prepare($conn, "SELECT password_hash FROM users WHERE user_id = ? LIMIT 1");
+    if (!$stmt) {
+        return false;
+    }
+    mysqli_stmt_bind_param($stmt, 'i', $userId);
     mysqli_stmt_execute($stmt);
+    $hash = (string) (mysqli_fetch_assoc(mysqli_stmt_get_result($stmt))['password_hash'] ?? '');
     mysqli_stmt_close($stmt);
+    return $hash !== '' && password_verify($plainPassword, $hash);
+}
+
+/**
+ * Safely delete a file ONLY if its resolved realpath resides strictly
+ * inside UPLOAD_DIR (and optional expected subfolder such as 'documents',
+ * 'avatars', or 'announcements'). Prevents path traversal deletion (CWE-22).
+ */
+function safe_unlink_in_uploads(?string $relPath, string $expectedSubdir = ''): bool
+{
+    $rel = trim((string) ($relPath ?? ''));
+    if ($rel === '' || str_contains($rel, "\0")) {
+        return false;
+    }
+    $baseDir = UPLOAD_DIR . ($expectedSubdir !== '' ? (trim($expectedSubdir, '/\\') . '/') : '');
+    $baseReal = realpath($baseDir);
+    if (!$baseReal) {
+        return false;
+    }
+    $candidate = realpath(__DIR__ . '/../' . ltrim($rel, '/\\'));
+    if (!$candidate || !is_file($candidate)) {
+        return false;
+    }
+    $prefix = rtrim($baseReal, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+    if (!str_starts_with(strtolower($candidate), strtolower($prefix))) {
+        return false;
+    }
+    return @unlink($candidate);
+}
+
+/**
+ * Re-encode a validated raster image (JPG, PNG, WebP) through PHP GD to
+ * strip EXIF/GPS metadata and neutralize any embedded polyglot payloads.
+ * Returns true if cleanly saved to `$destPath`.
+ */
+function reencode_safe_image(string $srcPath, string $destPath, string $canonicalExt): bool
+{
+    if (!extension_loaded('gd')) {
+        return @move_uploaded_file($srcPath, $destPath);
+    }
+
+    $img = match ($canonicalExt) {
+        'jpg', 'jpeg' => function_exists('imagecreatefromjpeg') ? @imagecreatefromjpeg($srcPath) : false,
+        'png'         => function_exists('imagecreatefrompng')  ? @imagecreatefrompng($srcPath)  : false,
+        'webp'        => function_exists('imagecreatefromwebp') ? @imagecreatefromwebp($srcPath) : false,
+        default       => false,
+    };
+    if (!$img) {
+        return false;
+    }
+
+    $ok = false;
+    if ($canonicalExt === 'png') {
+        @imagealphablending($img, false);
+        @imagesavealpha($img, true);
+        $ok = @imagepng($img, $destPath, 6);
+    } elseif ($canonicalExt === 'webp' && function_exists('imagewebp')) {
+        @imagepalettetotruecolor($img);
+        @imagealphablending($img, true);
+        @imagesavealpha($img, true);
+        $ok = @imagewebp($img, $destPath, 88);
+    } else {
+        $ok = @imagejpeg($img, $destPath, 88);
+    }
+    @imagedestroy($img);
+    if ($ok) {
+        @chmod($destPath, 0644);
+    }
+    return $ok;
 }
 
 // ===========================================================
@@ -355,7 +543,7 @@ function get_upload_config($conn)
         }
     }
 
-    $config = ['max_mb' => $maxMb, 'allowed_types' => ['pdf']];
+    $config = ['max_mb' => $maxMb, 'allowed_types' => ['pdf', 'docx']];
     return $config;
 }
 
@@ -549,6 +737,14 @@ function validate_upload(array $file, array $allowed_ext = ['pdf'], $max_mb = 10
     if (empty($file['tmp_name']) || !is_file($file['tmp_name'])) {
         return ['ok' => false, 'error' => 'Uploaded temporary file could not be read.', 'ext' => ''];
     }
+    if (PHP_SAPI !== 'cli' && !is_uploaded_file($file['tmp_name'])) {
+        return ['ok' => false, 'error' => 'Invalid uploaded file submission.', 'ext' => ''];
+    }
+
+    $rawName = (string) ($file['name'] ?? '');
+    if ($rawName === '' || str_contains($rawName, "\0") || strlen($rawName) > 255) {
+        return ['ok' => false, 'error' => 'Invalid file name.', 'ext' => ''];
+    }
 
     if (($file['size'] ?? 0) <= 0) {
         return ['ok' => false, 'error' => 'Uploaded file is empty.', 'ext' => ''];
@@ -559,45 +755,79 @@ function validate_upload(array $file, array $allowed_ext = ['pdf'], $max_mb = 10
     }
 
     $allowed_ext = array_map('strtolower', $allowed_ext);
-    $ext = strtolower(pathinfo($file['name'] ?? '', PATHINFO_EXTENSION));
+    $ext = strtolower(pathinfo($rawName, PATHINFO_EXTENSION));
     if (!in_array($ext, $allowed_ext, true)) {
         if ($allowed_ext === ['pdf']) {
             return ['ok' => false, 'error' => 'Only PDF documents (.pdf) are accepted. Non-PDF files are blocked.', 'ext' => $ext];
         }
+        if (count($allowed_ext) === 2 && in_array('pdf', $allowed_ext, true) && in_array('docx', $allowed_ext, true)) {
+            return ['ok' => false, 'error' => 'Only PDF (.pdf) and Word (.docx) documents are accepted. Other file types are blocked.', 'ext' => $ext];
+        }
         return ['ok' => false, 'error' => 'File type not allowed. Allowed: ' . strtoupper(implode(', ', $allowed_ext)), 'ext' => $ext];
     }
 
-    // Strict PDF binary verification: finfo MIME + `%PDF-` magic header bytes
+    // Strict PDF binary verification: %PDF- magic header + %%EOF marker + finfo MIME + polyglot/script scan
     if ($ext === 'pdf') {
         $fh = @fopen($file['tmp_name'], 'rb');
         $header = $fh ? fread($fh, 1024) : '';
+        $tail   = '';
         if ($fh) {
+            $fSize = (int) $file['size'];
+            @fseek($fh, max(0, $fSize - 2048));
+            $tail = (string) fread($fh, 2048);
             fclose($fh);
         }
         if ($header === false || !str_starts_with(ltrim($header, "\xEF\xBB\xBF\r\n\t "), '%PDF-')) {
             return ['ok' => false, 'error' => 'Invalid PDF file. The file header does not match a genuine PDF document.', 'ext' => $ext];
+        }
+        if (strpos($tail, '%%EOF') === false) {
+            return ['ok' => false, 'error' => 'Invalid or truncated PDF document (missing EOF trailer).', 'ext' => $ext];
+        }
+        // Reject obvious HTML/PHP polyglots masquerading as PDFs
+        if (preg_match('/(<\?php|<script\b|<!DOCTYPE\s+html|<html\b)/i', $header)) {
+            return ['ok' => false, 'error' => 'Uploaded PDF failed security content inspection.', 'ext' => $ext];
         }
         if (function_exists('finfo_open')) {
             $finfo = @finfo_open(FILEINFO_MIME_TYPE);
             if ($finfo) {
                 $mime = @finfo_file($finfo, $file['tmp_name']);
                 @finfo_close($finfo);
-                $validPdfMimes = ['application/pdf', 'application/x-pdf', 'application/acrobat', 'application/octet-stream'];
-                if ($mime && !in_array(strtolower($mime), $validPdfMimes, true)) {
-                    return ['ok' => false, 'error' => 'Only authentic PDF documents (.pdf) are allowed (detected: ' . $mime . ').', 'ext' => $ext];
+                $validPdfMimes = ['application/pdf', 'application/x-pdf', 'application/acrobat'];
+                if (!$mime || !in_array(strtolower((string) $mime), $validPdfMimes, true)) {
+                    return ['ok' => false, 'error' => 'Only authentic PDF documents (.pdf) are allowed (detected: ' . ($mime ?: 'unknown') . ').', 'ext' => $ext];
                 }
             }
         }
     }
 
-    // Basic image MIME verification when image extensions are allowed (e.g. announcement banners)
-    if (in_array($ext, ['jpg', 'jpeg', 'png', 'webp', 'gif'], true) && function_exists('finfo_open')) {
-        $finfo = @finfo_open(FILEINFO_MIME_TYPE);
-        if ($finfo) {
-            $mime = @finfo_file($finfo, $file['tmp_name']);
-            @finfo_close($finfo);
-            if ($mime && !str_starts_with(strtolower($mime), 'image/')) {
-                return ['ok' => false, 'error' => 'Uploaded file is not a valid image.', 'ext' => $ext];
+    // Strict Word (.docx) OOXML binary/archive verification (PKZIP + Zip-bomb + macro + XXE checks)
+    if ($ext === 'docx') {
+        require_once __DIR__ . '/docx_to_pdf.php';
+        $docxCheck = validate_docx_archive($file['tmp_name'], (int) ($max_mb * 1024 * 1024));
+        if (!$docxCheck['ok']) {
+            return ['ok' => false, 'error' => $docxCheck['error'], 'ext' => $ext];
+        }
+    }
+
+    // Strict raster image verification when image extensions are allowed (no SVG/HTML polyglots)
+    if (in_array($ext, ['jpg', 'jpeg', 'png', 'webp', 'gif'], true)) {
+        $imgInfo = @getimagesize($file['tmp_name']);
+        if (!is_array($imgInfo) || empty($imgInfo[0]) || empty($imgInfo[1])) {
+            return ['ok' => false, 'error' => 'Uploaded file is not a valid raster image.', 'ext' => $ext];
+        }
+        $allowedImgMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+        $infoMime = strtolower((string) ($imgInfo['mime'] ?? ''));
+        if (!in_array($infoMime, $allowedImgMimes, true)) {
+            return ['ok' => false, 'error' => 'Unsupported image format.', 'ext' => $ext];
+        }
+        if (function_exists('finfo_open')) {
+            $finfo = @finfo_open(FILEINFO_MIME_TYPE);
+            if ($finfo) {
+                $mime = strtolower((string) @finfo_file($finfo, $file['tmp_name']));
+                @finfo_close($finfo);
+                if (!in_array($mime, $allowedImgMimes, true)) {
+                    return ['ok' => false, 'error' => 'Uploaded file is not a valid image.', 'ext' => $ext];
+                }
             }
         }
     }
@@ -621,6 +851,89 @@ function store_upload(array $file, $ext, $subfolder = 'documents')
         ];
     }
     return false;
+}
+
+/**
+ * Store a validated applicant document as a verified PDF in UPLOAD_DIR.
+ *  - .pdf  -> stored directly as PDF via store_upload().
+ *  - .docx -> automatically converted to a genuine PDF via convert_docx_to_pdf()
+ *             so Admin and Evaluators always inspect/download a standard PDF.
+ *             The raw .docx is never persisted in uploads/.
+ *
+ * @return array{ok:bool,error:?string,file_name:string,stored_name:string,file_path:string,file_type:string,file_size:int,converted_from_docx:bool,engine:string}
+ */
+function store_document_as_pdf(array $file, string $ext, string $subfolder = 'documents'): array
+{
+    $ext = strtolower($ext);
+    $origName = basename((string) ($file['name'] ?? 'document.pdf'));
+
+    if ($ext === 'pdf') {
+        $stored = store_upload($file, 'pdf', $subfolder);
+        if (!$stored) {
+            return [
+                'ok' => false, 'error' => 'Failed to save uploaded PDF: ' . $origName,
+                'file_name' => $origName, 'stored_name' => '', 'file_path' => '',
+                'file_type' => 'pdf', 'file_size' => 0, 'converted_from_docx' => false, 'engine' => 'native',
+            ];
+        }
+        return [
+            'ok'                  => true,
+            'error'               => null,
+            'file_name'           => $origName,
+            'stored_name'         => $stored['stored_name'],
+            'file_path'           => $stored['file_path'],
+            'file_type'           => 'pdf',
+            'file_size'           => (int) ($file['size'] ?? 0),
+            'converted_from_docx' => false,
+            'engine'              => 'native',
+        ];
+    }
+
+    if ($ext === 'docx') {
+        require_once __DIR__ . '/docx_to_pdf.php';
+        $targetDir = UPLOAD_DIR . trim($subfolder, '/') . '/';
+        if (!is_dir($targetDir)) {
+            mkdir($targetDir, 0755, true);
+        }
+        $storedName  = bin2hex(random_bytes(16)) . '.pdf';
+        $destination = $targetDir . $storedName;
+
+        $conv = convert_docx_to_pdf($file['tmp_name'], $destination, $origName);
+        if (!$conv['ok'] || !is_file($destination)) {
+            if (is_file($destination)) {
+                @unlink($destination);
+            }
+            return [
+                'ok' => false, 'error' => $conv['error'] ?: ('Failed to convert Word document to PDF: ' . $origName),
+                'file_name' => $origName, 'stored_name' => '', 'file_path' => '',
+                'file_type' => 'pdf', 'file_size' => 0, 'converted_from_docx' => false, 'engine' => (string) ($conv['engine'] ?? 'none'),
+            ];
+        }
+
+        $baseName = trim((string) preg_replace('/\.docx$/i', '', $origName));
+        if ($baseName === '' || $baseName === '.') {
+            $baseName = 'document';
+        }
+        $pdfDisplayName = $baseName . '.pdf';
+
+        return [
+            'ok'                  => true,
+            'error'               => null,
+            'file_name'           => $pdfDisplayName,
+            'stored_name'         => $storedName,
+            'file_path'           => 'uploads/' . trim($subfolder, '/') . '/' . $storedName,
+            'file_type'           => 'pdf',
+            'file_size'           => (int) filesize($destination),
+            'converted_from_docx' => true,
+            'engine'              => (string) ($conv['engine'] ?? 'php'),
+        ];
+    }
+
+    return [
+        'ok' => false, 'error' => 'Unsupported document type for PDF storage.',
+        'file_name' => $origName, 'stored_name' => '', 'file_path' => '',
+        'file_type' => '', 'file_size' => 0, 'converted_from_docx' => false, 'engine' => 'none',
+    ];
 }
 
 /** Return the RBAC-protected inline document streaming URL. */
@@ -740,10 +1053,7 @@ function delete_application_files($conn, $applicationId)
     mysqli_stmt_execute($stmt);
     $result = mysqli_stmt_get_result($stmt);
     while ($row = mysqli_fetch_assoc($result)) {
-        $fullPath = __DIR__ . '/../' . $row['file_path'];
-        if (is_file($fullPath)) {
-            @unlink($fullPath);
-        }
+        safe_unlink_in_uploads($row['file_path'] ?? '', 'documents');
     }
     mysqli_stmt_close($stmt);
 }
@@ -1477,8 +1787,9 @@ function process_avatar_file_upload(mysqli $conn, int $userId, ?array $file, str
     $destPath   = $targetDir . $storedName;
     $relPath    = 'uploads/avatars/' . $storedName;
 
-    if (!@move_uploaded_file($tmpPath, $destPath)) {
-        return ['ok' => false, 'error' => 'Could not save profile picture. Check write permissions on uploads/avatars/.'];
+    // Re-encode through GD to strip EXIF metadata & neutralize polyglot payloads
+    if (!reencode_safe_image($tmpPath, $destPath, $canonicalExt)) {
+        return ['ok' => false, 'error' => 'Could not safely process profile picture. Please upload a valid JPG, PNG, or WebP photo.'];
     }
 
     $hasSeenCol = ensure_avatar_onboarding_column($conn);
@@ -1546,6 +1857,16 @@ function handle_profile_avatar_post(mysqli $conn, int $userId, string $roleLabel
         log_audit($conn, $userId, 'remove_avatar', "{$roleLabel} removed their profile picture");
         set_flash('success', 'Profile picture removed.');
         redirect($redirectPath);
+    }
+
+    // Per-user sliding-window rate limit on profile picture uploads
+    if (function_exists('rl_check')) {
+        $avBucket = 'uid:' . $userId;
+        $avCheck  = rl_check($conn, 'avatar_upload', $avBucket, 10, 600);
+        if (!$avCheck['allowed']) {
+            return ['Too many profile photo updates. Please wait ' . rl_format_wait($avCheck['retry_after']) . ' before trying again.'];
+        }
+        rl_record($conn, 'avatar_upload', $avBucket);
     }
 
     $res = process_avatar_file_upload($conn, $userId, $_FILES['avatar'] ?? null, $roleLabel);

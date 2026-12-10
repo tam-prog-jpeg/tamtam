@@ -12,6 +12,7 @@
 require_once __DIR__ . '/../database.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/rate_limiter.php';
 require_once __DIR__ . '/../includes/email_notifications.php';
 require_role(['Staff / Administrator']);
 ensure_email_schema($conn);
@@ -22,8 +23,16 @@ $currentPage = 'settings';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf($_POST['csrf_token'] ?? '');
 
-    // Separate diagnostic test email action (Admin-only, CSRF-protected)
+    // Separate diagnostic test email action (Admin-only, CSRF-protected, rate-limited)
     if (($_POST['action'] ?? '') === 'send_test_email') {
+        $smtpBucket = 'uid:' . (int) $_SESSION['user_id'];
+        $smtpCheck  = rl_check($conn, 'smtp_test', $smtpBucket, 5, 600);
+        if (!$smtpCheck['allowed']) {
+            set_flash('error', 'Too many SMTP test emails. Please wait ' . rl_format_wait($smtpCheck['retry_after']) . ' before testing again.');
+            redirect('admin/settings.php#email-settings');
+        }
+        rl_record($conn, 'smtp_test', $smtpBucket);
+
         $testTo = strtolower(sanitize_input($_POST['test_email_to'] ?? ''));
         if (!filter_var($testTo, FILTER_VALIDATE_EMAIL)) {
             set_flash('error', 'Please enter a valid recipient email address for the SMTP test.');

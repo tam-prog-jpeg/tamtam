@@ -25,7 +25,11 @@ require_once __DIR__ . '/includes/public_helpers.php';
 
 // Preserve existing route rule: signed-in users go to their portal unless viewing public home explicitly
 if (is_logged_in() && !isset($_GET['view'])) {
-    redirect(role_home($_SESSION['role_name']));
+    $homeDest = role_home($_SESSION['role_name'] ?? '');
+    if ($homeDest !== 'login.php') {
+        redirect($homeDest);
+    }
+    force_session_reset();
 }
 
 $publicSiteCfg       = get_public_site_config($conn);
@@ -34,7 +38,7 @@ $heroAnnouncements   = get_published_announcements($conn, null); // ALL active p
 $recentAnnouncements = array_slice($heroAnnouncements, 0, 5);
 $totalHeroSlides     = count($heroAnnouncements);
 
-$campusFallbackUrl = BASE_URL . 'assets/images/zppsu_campus_ict.jpg';
+$campusFallbackUrl = BASE_URL . 'assets/images/landing_page.jpg';
 $publicPreloadImage = ($totalHeroSlides > 0 && !empty($heroAnnouncements[0]['image_url']))
     ? $heroAnnouncements[0]['image_url']
     : $campusFallbackUrl;
@@ -43,8 +47,8 @@ $publicNavActive = 'home';
 $publicPageTitle = '';
 $publicPageDesc  = 'Official Intellectual Property Office portal of Zamboanga Peninsula Polytechnic State University (ZPPSU). Submit and track patent, utility model, industrial design, trademark, and copyright filings under RA 8293.';
 
-$portalFileUrl  = is_logged_in() ? (BASE_URL . role_home($_SESSION['role_name'])) : (BASE_URL . 'register.php');
-$portalTrackUrl = is_logged_in() ? (BASE_URL . role_home($_SESSION['role_name'])) : (BASE_URL . 'login.php');
+$portalFileUrl  = is_logged_in() ? (BASE_URL . role_home($_SESSION['role_name'] ?? '')) : (BASE_URL . 'register.php');
+$portalTrackUrl = is_logged_in() ? (BASE_URL . role_home($_SESSION['role_name'] ?? '')) : (BASE_URL . 'login.php');
 
 require_once __DIR__ . '/includes/public_head.php';
 require_once __DIR__ . '/includes/navbar.php';
@@ -80,14 +84,14 @@ require_once __DIR__ . '/includes/navbar.php';
                                     $annId       = (int) $ann['announcement_id'];
                                     $hasCustom   = !empty($ann['image_url']);
                                     $slideImgUrl = $hasCustom ? $ann['image_url'] : $campusFallbackUrl;
-                                    $slideRel    = $hasCustom ? (string) $ann['image_path'] : 'assets/images/zppsu_campus_ict.jpg';
-                                    [$imgW, $imgH] = public_image_dimensions($slideRel, 1024, 1024);
+                                    $slideRel    = $hasCustom ? (string) $ann['image_path'] : 'assets/images/landing_page.jpg';
+                                    [$imgW, $imgH] = public_image_dimensions($slideRel, 2048, 1536);
                                     $imgRatio    = $imgW / max(1, $imgH);
                                     $isWideBleed = $hasCustom && ($imgRatio >= 1.35);
                                     $isPortrait  = $hasCustom && ($imgRatio < 0.85);
                                     $slideAlt    = $hasCustom
                                         ? ('Announcement image: ' . $ann['title'])
-                                        : 'Information and Communication Technology Building at Zamboanga Peninsula Polytechnic State University';
+                                        : 'ZPPSU Intellectual Property Office Seminar-Writeshop participants and officials';
                                     $excerpt     = announcement_excerpt((string) $ann['content'], 185);
                                     $isFirst     = ($idx === 0);
                                     $headingTag  = $isFirst ? 'h1' : 'h2';
@@ -144,18 +148,31 @@ require_once __DIR__ . '/includes/navbar.php';
                                         <?php else: ?>
                                             <!-- Square/portrait upload or 1:1 campus photo: flush two-pane newsroom card -->
                                             <div class="pub-slide-split">
-                                                <div class="pub-slide-media-pane <?= $isPortrait ? 'is-contain' : '' ?>">
+                                                <div class="pub-slide-media-pane <?= $isPortrait ? 'is-contain' : '' ?>"<?= !$hasCustom ? ' style="background:#141E18;"' : '' ?>>
+                                                    <?php if (!$hasCustom): ?>
+                                                        <img
+                                                            src="<?= clean($slideImgUrl) ?>"
+                                                            alt=""
+                                                            aria-hidden="true"
+                                                            width="<?= $imgW ?>"
+                                                            height="<?= $imgH ?>"
+                                                            style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(20px) brightness(0.45) saturate(0.9);transform:scale(1.12);pointer-events:none;z-index:0;"
+                                                            loading="lazy"
+                                                            decoding="async"
+                                                        >
+                                                    <?php endif; ?>
                                                     <img
                                                         src="<?= clean($slideImgUrl) ?>"
                                                         alt="<?= clean($slideAlt) ?>"
                                                         width="<?= $imgW ?>"
                                                         height="<?= $imgH ?>"
                                                         class="pub-slide-split-img"
+                                                        <?= !$hasCustom ? 'style="position:relative;z-index:1;object-fit:contain;object-position:center;"' : '' ?>
                                                         <?= $isFirst ? 'fetchpriority="high" loading="eager"' : 'loading="lazy"' ?>
                                                         decoding="async"
                                                     >
                                                     <?php if (!$hasCustom): ?>
-                                                        <span class="pub-media-credit">ZPPSU ICT Building &middot; Main Campus</span>
+                                                        <span class="pub-media-credit" style="z-index:2;">ZPPSU-IPO &middot; Intellectual Property Rights Seminar-Writeshop</span>
                                                     <?php endif; ?>
                                                 </div>
 
@@ -205,18 +222,29 @@ require_once __DIR__ . '/includes/navbar.php';
                                     data-slide-index="0"
                                 >
                                     <div class="pub-slide-split">
-                                        <div class="pub-slide-media-pane">
+                                        <div class="pub-slide-media-pane" style="background:#141E18;">
                                             <img
                                                 src="<?= clean($campusFallbackUrl) ?>"
-                                                alt="Information and Communication Technology Building at Zamboanga Peninsula Polytechnic State University"
-                                                width="1024"
-                                                height="1024"
+                                                alt=""
+                                                aria-hidden="true"
+                                                width="2048"
+                                                height="1536"
+                                                style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(20px) brightness(0.45) saturate(0.9);transform:scale(1.12);pointer-events:none;z-index:0;"
+                                                loading="eager"
+                                                decoding="async"
+                                            >
+                                            <img
+                                                src="<?= clean($campusFallbackUrl) ?>"
+                                                alt="ZPPSU Intellectual Property Office Seminar-Writeshop participants and officials"
+                                                width="2048"
+                                                height="1536"
                                                 class="pub-slide-split-img"
+                                                style="position:relative;z-index:1;object-fit:contain;object-position:center;"
                                                 fetchpriority="high"
                                                 loading="eager"
                                                 decoding="async"
                                             >
-                                            <span class="pub-media-credit">ZPPSU ICT Building &middot; Main Campus</span>
+                                            <span class="pub-media-credit" style="z-index:2;">ZPPSU-IPO &middot; Intellectual Property Rights Seminar-Writeshop</span>
                                         </div>
                                         <div class="pub-slide-text-pane">
                                             <div class="pub-slide-office-tag"><span>Republic Act No. 8293 &middot; Official Portal</span></div>
@@ -441,19 +469,20 @@ require_once __DIR__ . '/includes/navbar.php';
                 </article>
             </div>
 
-            <!-- Static Institutional Campus Overview (1:1 true proportion — zero cropping) -->
+            <!-- Static Institutional Overview (4:3 true proportion — zero cropping) -->
             <div class="pub-campus-banner">
                 <figure class="pub-campus-media">
                     <img
-                        src="<?= BASE_URL ?>assets/images/zppsu_campus_ict.jpg"
-                        alt="Information and Communication Technology Building facade at Zamboanga Peninsula Polytechnic State University, Baliwasan, Zamboanga City"
-                        width="1024"
-                        height="1024"
+                        src="<?= BASE_URL ?>assets/images/landing_page.jpg"
+                        alt="ZPPSU Intellectual Property Office Seminar-Writeshop on the Application and Protection of Intellectual Property Rights"
+                        width="2048"
+                        height="1536"
+                        style="aspect-ratio: 4 / 3; object-fit: contain; background: #141E18;"
                         loading="lazy"
                         decoding="async"
                     >
                     <figcaption>
-                        <span>ZPPSU Main Campus &middot; Information &amp; Communication Technology Building, R.T. Lim Blvd., Zamboanga City</span>
+                        <span>ZPPSU Intellectual Property Office &middot; Seminar-Writeshop on the Application and Protection of Intellectual Property Rights</span>
                     </figcaption>
                 </figure>
 

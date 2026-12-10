@@ -24,7 +24,7 @@ if (!empty($_SESSION['show_avatar_onboarding']) && is_logged_in() && user_avatar
 
 <?php if ($flash): ?>
 <script>
-    window.FLASH = <?= json_encode($flash) ?>;
+    window.FLASH = <?= json_encode($flash, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?>;
 </script>
 <?php endif; ?>
 <?php
@@ -49,11 +49,11 @@ if (is_logged_in() && isset($conn)) {
     ];
 ?>
 <script>
-    window.ZPPSU_QUICK_TOUR = <?= json_encode($__qtPayload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+    window.ZPPSU_QUICK_TOUR = <?= json_encode($__qtPayload, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?>;
 </script>
 <?php } ?>
-<!-- Chart.js 4 (Global for KPI & Analytics Dashboards) -->
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<!-- Chart.js 4.4.1 (Self-hosted pinned bundle — zero external CDN risk) -->
+<script src="<?= BASE_URL ?>assets/vendor/chart.umd.min.js?v=<?= @filemtime(__DIR__ . '/../assets/vendor/chart.umd.min.js') ?: '1' ?>"></script>
 <script src="<?= BASE_URL ?>assets/js/main.js?v=<?= @filemtime(__DIR__ . '/../assets/js/main.js') ?: time() ?>"></script>
 <?php if (is_logged_in()): ?>
 <script src="<?= BASE_URL ?>assets/js/quick_tour.js?v=<?= @filemtime(__DIR__ . '/../assets/js/quick_tour.js') ?: time() ?>"></script>
@@ -64,7 +64,7 @@ if (is_logged_in() && isset($conn)) {
         'swUrl'           => BASE_URL . 'sw.js',
         'iconUrl'         => BASE_URL . 'assets/images/icons/icon-192.png',
         'isAuthenticated' => is_logged_in(),
-    ], JSON_UNESCAPED_SLASHES) ?>;
+    ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 </script>
 <script src="<?= BASE_URL ?>assets/js/pwa.js?v=<?= @filemtime(__DIR__ . '/../assets/js/pwa.js') ?: time() ?>" defer></script>
 <?php if (!empty($extraScripts)): foreach ($extraScripts as $script): ?>

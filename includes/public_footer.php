@@ -131,7 +131,7 @@ $pubJsVer = @filemtime(__DIR__ . '/../assets/js/public.js') ?: time();
         'swUrl'           => BASE_URL . 'sw.js',
         'iconUrl'         => BASE_URL . 'assets/images/icons/icon-192.png',
         'isAuthenticated' => is_logged_in(),
-    ], JSON_UNESCAPED_SLASHES) ?>;
+    ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 </script>
 <script src="<?= BASE_URL ?>assets/js/public.js?v=<?= $pubJsVer ?>" defer></script>
 <script src="<?= BASE_URL ?>assets/js/pwa.js?v=<?= @filemtime(__DIR__ . '/../assets/js/pwa.js') ?: time() ?>" defer></script>

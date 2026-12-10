@@ -97,6 +97,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($action === 'clear_all') {
+        $confirmPhrase = trim((string) ($_POST['confirm_phrase'] ?? ''));
+        $adminPassword = (string) ($_POST['admin_password'] ?? '');
+        if ($confirmPhrase !== 'DELETE' || !verify_actor_password($conn, (int) $_SESSION['user_id'], $adminPassword)) {
+            log_audit($conn, $_SESSION['user_id'], 'soft_delete_all_applicants_denied', 'Blocked bulk applicant archive due to failed confirmation or password re-authentication');
+            set_flash('error', 'Archive aborted: you must type DELETE and confirm your administrator password.');
+            redirect('admin/applicants.php');
+        }
         $appRoleId = get_role_id($conn, ROLE_APPLICANT);
         $actorId   = (int) $_SESSION['user_id'];
         if ($hasSoftDel && $appRoleId > 0) {
@@ -105,7 +112,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             mysqli_stmt_execute($arc);
             $arcCount = mysqli_stmt_affected_rows($arc);
             mysqli_stmt_close($arc);
-            log_audit($conn, $actorId, 'soft_delete_all_applicants', "Archived {$arcCount} active applicant account(s) via soft deletion; IP filings preserved");
+            log_audit($conn, $actorId, 'soft_delete_all_applicants', "Archived {$arcCount} active applicant account(s) via soft deletion (password re-authenticated); IP filings preserved");
             set_flash('success', "Archived {$arcCount} applicant account(s) via soft deletion. All filed IP applications and PDF disclosures remain preserved; restore individual accounts under User Accounts → Deleted / Archived.");
         }
     }
@@ -478,14 +485,23 @@ require_once __DIR__ . '/../includes/header.php';
                 </div>
                 <?php csrf_field(); ?>
                 <input type="hidden" name="action" value="clear_all">
-                <div class="form-group" style="margin-bottom:0;">
+                <div class="form-group">
                     <label class="form-label" for="clearAllApplicantsConfirmInput">
                         Type <strong style="color:var(--color-danger);font-family:var(--font-mono);">DELETE</strong> to authorize archive <span class="required-mark" aria-hidden="true">*</span>
                     </label>
                     <div class="input-icon-wrap has-left-icon">
                         <i data-lucide="shield-alert" aria-hidden="true" class="input-icon-left" style="color:var(--color-danger);"></i>
-                        <input type="text" id="clearAllApplicantsConfirmInput" class="form-control" autocomplete="off" spellcheck="false" autocapitalize="characters" data-reset-on-close
+                        <input type="text" name="confirm_phrase" id="clearAllApplicantsConfirmInput" class="form-control" autocomplete="off" spellcheck="false" autocapitalize="characters" data-reset-on-close required
                                placeholder="Type DELETE in uppercase" aria-describedby="clearAllApplicantsDesc" style="font-family:var(--font-mono);font-weight:700;letter-spacing:0.05em;">
+                    </div>
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                    <label class="form-label" for="clearAllApplicantsPasswordInput">
+                        Confirm Administrator Password <span class="required-mark" aria-hidden="true">*</span>
+                    </label>
+                    <div class="input-icon-wrap has-left-icon">
+                        <i data-lucide="lock" aria-hidden="true" class="input-icon-left"></i>
+                        <input type="password" name="admin_password" id="clearAllApplicantsPasswordInput" class="form-control" autocomplete="current-password" data-reset-on-close required placeholder="Enter your current password">
                     </div>
                 </div>
             </div>
@@ -504,9 +520,14 @@ require_once __DIR__ . '/../includes/header.php';
 </div>
 
 <script>
-    document.getElementById('clearAllApplicantsConfirmInput')?.addEventListener('input', function () {
-        document.getElementById('clearAllApplicantsSubmitBtn').disabled = this.value.trim() !== 'DELETE';
-    });
+    function syncApplicantsPurgeBtn() {
+        const phraseOk = (document.getElementById('clearAllApplicantsConfirmInput')?.value.trim() || '') === 'DELETE';
+        const pwOk     = (document.getElementById('clearAllApplicantsPasswordInput')?.value || '').length > 0;
+        const btn      = document.getElementById('clearAllApplicantsSubmitBtn');
+        if (btn) btn.disabled = !(phraseOk && pwOk);
+    }
+    document.getElementById('clearAllApplicantsConfirmInput')?.addEventListener('input', syncApplicantsPurgeBtn);
+    document.getElementById('clearAllApplicantsPasswordInput')?.addEventListener('input', syncApplicantsPurgeBtn);
 
     // Real-time live debounce search
     const appSearchInput = document.getElementById('applicantSearchInput');

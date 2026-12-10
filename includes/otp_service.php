@@ -367,14 +367,30 @@ function otp_verify_registration_code(mysqli $conn, string $rawEmail, string $ra
         ];
     }
 
+    // Atomically reserve 1 verification attempt BEFORE running bcrypt (prevents parallel TOCTOU brute-force / CWE-362)
+    $resv = mysqli_prepare(
+        $conn,
+        "UPDATE email_verifications
+         SET attempts = attempts + 1
+         WHERE verification_id = ? AND attempts < max_attempts AND expires_at > NOW() AND consumed_at IS NULL"
+    );
+    mysqli_stmt_bind_param($resv, 'i', $verId);
+    mysqli_stmt_execute($resv);
+    $reserved = mysqli_stmt_affected_rows($resv);
+    mysqli_stmt_close($resv);
+
+    if ($reserved !== 1) {
+        return [
+            'ok'                 => false,
+            'code'               => 'max_attempts',
+            'attempts_remaining' => 0,
+            'message'            => 'Maximum verification attempts reached or code expired. Please request a new verification code.',
+        ];
+    }
+
     $expectedHmac = otp_hmac($email, $purpose, $digits);
     if (!password_verify($expectedHmac, (string) $row['code_hash'])) {
         $newAttempts = $attempts + 1;
-        $upd = mysqli_prepare($conn, "UPDATE email_verifications SET attempts = ? WHERE verification_id = ?");
-        mysqli_stmt_bind_param($upd, 'ii', $newAttempts, $verId);
-        mysqli_stmt_execute($upd);
-        mysqli_stmt_close($upd);
-
         $remaining = max(0, $maxAttempts - $newAttempts);
         if ($remaining === 0) {
             return [

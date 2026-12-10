@@ -259,7 +259,7 @@ require_once __DIR__ . '/../includes/header.php';
             };
         }
         const tc0 = appTheme();
-        const catVals = <?= json_encode(array_values($myCategories)) ?>;
+        const catVals = <?= json_encode(array_values($myCategories), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
         const monoCols = function (vals, tc) {
             const m = Math.max(0, ...vals);
             return vals.map(function (v) { return (m > 0 && v === m) ? tc.green : tc.sage; });
@@ -271,7 +271,7 @@ require_once __DIR__ . '/../includes/header.php';
         if (sEl) {
             statusChart = new Chart(sEl, {
                 type: 'doughnut',
-                data: { labels: <?= json_encode(array_keys($myStatusBreakdown)) ?>, datasets: [{ data: <?= json_encode(array_values($myStatusBreakdown)) ?>, backgroundColor: tc0.doughnut, borderWidth: 2, borderColor: tc0.ring, hoverOffset: 5 }] },
+                data: { labels: <?= json_encode(array_keys($myStatusBreakdown), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>, datasets: [{ data: <?= json_encode(array_values($myStatusBreakdown), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>, backgroundColor: tc0.doughnut, borderWidth: 2, borderColor: tc0.ring, hoverOffset: 5 }] },
                 options: { responsive: true, maintainAspectRatio: false, cutout: '70%', plugins: { legend: { display: false }, tooltip: { backgroundColor: tc0.tipBg, titleColor: tc0.tipTitle, bodyColor: tc0.tipBody, borderColor: tc0.tipBorder, borderWidth: 1, padding: 10, cornerRadius: 8 } } }
             });
         }
@@ -279,7 +279,7 @@ require_once __DIR__ . '/../includes/header.php';
         if (cEl) {
             catChart = new Chart(cEl, {
                 type: 'bar',
-                data: { labels: <?= json_encode(array_keys($myCategories)) ?>, datasets: [{ label: 'Applications', data: catVals, backgroundColor: monoCols(catVals, tc0), hoverBackgroundColor: tc0.hover, borderRadius: 6, maxBarThickness: 30 }] },
+                data: { labels: <?= json_encode(array_keys($myCategories), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>, datasets: [{ label: 'Applications', data: catVals, backgroundColor: monoCols(catVals, tc0), hoverBackgroundColor: tc0.hover, borderRadius: 6, maxBarThickness: 30 }] },
                 options: {
                     responsive: true, maintainAspectRatio: false,
                     plugins: { legend: { display: false }, tooltip: { backgroundColor: tc0.tipBg, titleColor: tc0.tipTitle, bodyColor: tc0.tipBody, borderColor: tc0.tipBorder, borderWidth: 1, padding: 10, cornerRadius: 8 } },

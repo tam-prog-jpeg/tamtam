@@ -151,7 +151,7 @@ $wizCategoryMeta = [
                                     <span class="wiz-step-num">3</span>
                                     <i data-lucide="check" class="wiz-step-check" style="width:11px;height:11px;"></i>
                                 </span>
-                                <span class="wiz-step-label">PDF Files</span>
+                                <span class="wiz-step-label">Documents</span>
                             </button>
                         </li>
                         <li class="wiz-step-item" data-step-indicator="4">
@@ -481,38 +481,38 @@ $wizCategoryMeta = [
                 </section>
 
                 <!-- =========================================================
-                     STEP 3: STRICT PDF ATTACHMENTS & CHECKLIST
+                     STEP 3: SUPPORTING DOCUMENTS (PDF / WORD DOCX -> PDF)
                      ========================================================= -->
-                <section class="wiz-pane" data-wiz-step="3" aria-label="Step 3: Supporting PDF Documents" hidden>
+                <section class="wiz-pane" data-wiz-step="3" aria-label="Step 3: Supporting Documents" hidden>
                     <div class="wiz-section-bar">
                         <span class="wiz-section-tag">03</span>
                         <div>
-                            <div class="wiz-section-heading">Supporting PDF Documents <span class="required-mark">*</span></div>
-                            <div class="wiz-section-sub">Attach at least one authentic <code>.pdf</code> document (max <?= $wizMaxMb ?> MB each). Non-PDF files are blocked.</div>
+                            <div class="wiz-section-heading">Supporting Documents <span class="required-mark">*</span></div>
+                            <div class="wiz-section-sub">Attach at least one authentic <code>.pdf</code> or Word <code>.docx</code> file (max <?= $wizMaxMb ?> MB each). Word <code>.docx</code> files are automatically converted to PDF for Admin &amp; Evaluator review.</div>
                         </div>
                     </div>
 
-                    <div class="wiz-dropzone" id="wizDropzone" tabindex="0" role="button" aria-label="Upload PDF documents. Press Enter or click to browse.">
+                    <div class="wiz-dropzone" id="wizDropzone" tabindex="0" role="button" aria-label="Upload PDF or Word (.docx) documents. Press Enter or click to browse.">
                         <input
                             type="file"
                             name="documents[]"
                             id="wiz_documents"
                             class="sr-only"
                             multiple
-                            accept=".pdf,application/pdf"
+                            accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                         >
                         <div class="wiz-dropzone-icon">
                             <i data-lucide="file-up" style="width:22px;height:22px;"></i>
                         </div>
-                        <div class="wiz-dropzone-title">Drop PDF files here, or <span class="wiz-dropzone-link">browse files</span></div>
-                        <div class="wiz-dropzone-meta">Accepted format: <strong>PDF (.pdf) only</strong> &middot; Up to <?= $wizMaxMb ?> MB per file &middot; Multiple files supported</div>
+                        <div class="wiz-dropzone-title">Drop PDF or Word (.docx) files here, or <span class="wiz-dropzone-link">browse files</span></div>
+                        <div class="wiz-dropzone-meta">Accepted formats: <strong>PDF (.pdf) or Word (.docx)</strong> &middot; <code>.docx</code> auto-converts to PDF &middot; Up to <?= $wizMaxMb ?> MB per file</div>
                     </div>
                     <div class="wiz-field-error" id="wizFileError" data-err-for="wiz_documents" role="alert"></div>
 
-                    <!-- Live Queued PDF Summary & List -->
+                    <!-- Live Queued Document Summary & List -->
                     <div class="wiz-file-summary" id="wizFileSummary" hidden>
                         <span class="wiz-file-summary-text" id="wizFileSummaryText"></span>
-                        <button type="button" class="wiz-text-btn" id="wizAddMoreFilesBtn">+ Add more PDFs</button>
+                        <button type="button" class="wiz-text-btn" id="wizAddMoreFilesBtn">+ Add more files</button>
                     </div>
                     <div class="wiz-file-list" id="wizFileList" hidden></div>
 
@@ -547,8 +547,8 @@ $wizCategoryMeta = [
                         </ul>
 
                         <ul class="wiz-checklist-items" data-wiz-checklist="default">
-                            <li>Attach at least one clean <strong>PDF (.pdf)</strong> document — non-PDF files are blocked automatically.</li>
-                            <li>Additional revised PDFs can be uploaded later if the IPO requests revisions.</li>
+                            <li>Attach at least one clean <strong>PDF (.pdf)</strong> or <strong>Word (.docx)</strong> document — Word files are automatically converted to PDF upon upload.</li>
+                            <li>Additional revised PDF or Word (.docx) files can be uploaded later if the IPO requests revisions.</li>
                         </ul>
                     </div>
                 </section>

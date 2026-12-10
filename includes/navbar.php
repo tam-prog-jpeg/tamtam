@@ -150,7 +150,10 @@ $processUrl = ($navActive === 'home') ? '#process' : ($homeUrl . '#process');
                 <li class="pub-nav-mobile-auth">
                     <?php if (is_logged_in()): ?>
                         <a href="<?= BASE_URL . role_home($_SESSION['role_name']) ?>" class="pub-btn pub-btn-primary pub-btn-block">Open User Portal</a>
-                        <a href="<?= BASE_URL ?>logout.php" class="pub-btn pub-btn-outline pub-btn-block">Log Out</a>
+                        <form method="POST" action="<?= BASE_URL ?>logout.php" style="margin:0;width:100%;">
+                            <?php csrf_field(); ?>
+                            <button type="submit" class="pub-btn pub-btn-outline pub-btn-block">Log Out</button>
+                        </form>
                     <?php else: ?>
                         <a href="<?= BASE_URL ?>login.php" class="pub-btn pub-btn-outline pub-btn-block">Portal Login</a>
                         <a href="<?= BASE_URL ?>register.php" class="pub-btn pub-btn-primary pub-btn-block">Register</a>
@@ -166,7 +169,10 @@ $processUrl = ($navActive === 'home') ? '#process' : ($homeUrl . '#process');
                     <i data-lucide="layout-dashboard" aria-hidden="true"></i>
                     <span>User Portal</span>
                 </a>
-                <a href="<?= BASE_URL ?>logout.php" class="pub-btn pub-btn-ghost pub-btn-sm pub-hide-md">Log Out</a>
+                <form method="POST" action="<?= BASE_URL ?>logout.php" style="margin:0;display:inline;">
+                    <?php csrf_field(); ?>
+                    <button type="submit" class="pub-btn pub-btn-ghost pub-btn-sm pub-hide-md">Log Out</button>
+                </form>
             <?php else: ?>
                 <a href="<?= BASE_URL ?>login.php" class="pub-btn pub-btn-outline pub-btn-sm">Login</a>
                 <a href="<?= BASE_URL ?>register.php" class="pub-btn pub-btn-primary pub-btn-sm">Register</a>

@@ -15,6 +15,7 @@
 require_once __DIR__ . '/database.php';
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/auth.php';
+require_once __DIR__ . '/includes/rate_limiter.php';
 require_once __DIR__ . '/includes/otp_service.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -22,6 +23,20 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 }
 
 verify_csrf($_POST['csrf_token'] ?? '');
+
+// Sliding-window registration rate limit per IP (prevents automated account spam)
+$regIp     = rl_client_ip();
+$regBucket = rl_hash_key('ip', $regIp);
+$regCheck  = rl_check($conn, 'register_submit', $regBucket, env_int('REGISTER_MAX_PER_HOUR', 10, 3, 60), 3600);
+if (!$regCheck['allowed']) {
+    if (!headers_sent()) {
+        header('Retry-After: ' . $regCheck['retry_after']);
+    }
+    set_flash('error', 'Too many registration attempts from your network. Please wait ' . rl_format_wait($regCheck['retry_after']) . ' before trying again.');
+    redirect('register.php');
+}
+rl_record($conn, 'register_submit', $regBucket, $regIp);
+
 ensure_email_schema($conn);
 
 $nameParts = normalize_person_name_parts(
@@ -101,12 +116,10 @@ if ($college_id <= 0) {
 
 $step2HasErrors = !empty($errors);
 
-// Step 3 Password rules
-if (strlen($password) < 8) {
-    $errors[] = 'Password must be at least 8 characters.';
-}
-if (!preg_match('/[A-Z]/', $password) || !preg_match('/[a-z]/', $password) || !preg_match('/\d/', $password)) {
-    $errors[] = 'Password must include at least one uppercase letter, one lowercase letter, and one number.';
+// Step 3 Password rules (centralized strong policy + weak password denylist)
+$pwErrs = validate_strong_password($password);
+if (!empty($pwErrs)) {
+    $errors = array_merge($errors, $pwErrs);
 }
 if ($password !== $confirm_password) {
     $errors[] = 'Passwords do not match.';

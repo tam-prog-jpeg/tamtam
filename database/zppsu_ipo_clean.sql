@@ -131,6 +131,7 @@ CREATE TABLE `users` (
     `avatar`              VARCHAR(255) DEFAULT NULL,
     `avatar_prompt_seen`  TINYINT(1)   NOT NULL DEFAULT 0,
     `quick_tour_seen`     TINYINT(1)   NOT NULL DEFAULT 0,
+    `session_version`     INT UNSIGNED NOT NULL DEFAULT 1,
     `created_at`          TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `updated_at`          TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     `deleted_at`          DATETIME     DEFAULT NULL,
@@ -148,19 +149,19 @@ CREATE TABLE `users` (
 ) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Seed ONLY the primary Staff / Administrator account (password: password)
--- Replace password immediately after first login via Profile -> Security
--- or `php database/emergency_reset_admin.php admin <NewStrongPassword>`.
+-- IMPORTANT: Change this default password immediately after first login via
+-- Profile -> Security (ASVS 5.0 §6.3.2).
 INSERT INTO `users` (
     `user_id`, `role_id`, `username`, `email`, `recovery_email`, `password_hash`,
     `first_name`, `middle_initial`, `last_name`, `contact_number`,
     `status`, `is_verified`, `email_verified_at`, `email_notifications`,
-    `avatar`, `avatar_prompt_seen`, `quick_tour_seen`, `deleted_at`, `deleted_by`, `archived_email`, `archived_username`
+    `avatar`, `avatar_prompt_seen`, `quick_tour_seen`, `session_version`, `deleted_at`, `deleted_by`, `archived_email`, `archived_username`
 ) VALUES (
     1, 1, 'admin', 'admin@zppsu.edu.ph', NULL,
     '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi',
     'SYSTEM', 'A.', 'ADMINISTRATOR', NULL,
     'active', 1, NOW(), 1,
-    NULL, 1, 0, NULL, NULL, NULL, NULL
+    NULL, 1, 0, 1, NULL, NULL, NULL, NULL
 );
 
 -- ---------------------------------------------------------------------

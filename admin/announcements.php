@@ -17,7 +17,8 @@ $allowedAnnCategories = announcement_allowed_categories();
 $pageTitle   = 'Announcements';
 $currentPage = 'announcements';
 
-// Helper for announcement image upload
+// Hardened announcement image upload validator (v8.5):
+// is_uploaded_file + finfo + getimagesize + dimension bounds + GD re-encode + CSPRNG filename
 function handle_announcement_image_upload($file) {
     if (!isset($file) || $file['error'] === UPLOAD_ERR_NO_FILE) {
         return null;
@@ -25,33 +26,61 @@ function handle_announcement_image_upload($file) {
     if ($file['error'] !== UPLOAD_ERR_OK) {
         return false;
     }
-    // Max 5MB
-    if ($file['size'] > 5 * 1024 * 1024) {
+    $size = (int) ($file['size'] ?? 0);
+    if ($size <= 0 || $size > 5 * 1024 * 1024) {
         return false;
     }
-    $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+    $tmpPath = (string) ($file['tmp_name'] ?? '');
+    if ($tmpPath === '' || !is_file($tmpPath) || (PHP_SAPI !== 'cli' && !is_uploaded_file($tmpPath))) {
+        return false;
+    }
+    $rawName = (string) ($file['name'] ?? '');
+    if ($rawName === '' || str_contains($rawName, "\0") || strlen($rawName) > 255) {
+        return false;
+    }
+    $ext = strtolower(pathinfo($rawName, PATHINFO_EXTENSION));
     $allowedExts = ['jpg', 'jpeg', 'png', 'webp'];
     if (!in_array($ext, $allowedExts, true)) {
         return false;
     }
-    $finfo = finfo_open(FILEINFO_MIME_TYPE);
-    $mime = finfo_file($finfo, $file['tmp_name']);
-    finfo_close($finfo);
-    $allowedMimes = ['image/jpeg', 'image/png', 'image/webp'];
-    if (!in_array($mime, $allowedMimes, true)) {
+
+    $mimeMap = [
+        'image/jpeg' => 'jpg',
+        'image/png'  => 'png',
+        'image/webp' => 'webp',
+    ];
+    $detectedMime = '';
+    if (function_exists('finfo_open')) {
+        $finfo = @finfo_open(FILEINFO_MIME_TYPE);
+        if ($finfo) {
+            $detectedMime = strtolower((string) @finfo_file($finfo, $tmpPath));
+            @finfo_close($finfo);
+        }
+    }
+    $imgInfo = @getimagesize($tmpPath);
+    if (!is_array($imgInfo) || empty($imgInfo[0]) || empty($imgInfo[1])) {
+        return false;
+    }
+    $infoMime = strtolower((string) ($imgInfo['mime'] ?? ''));
+    $mimeToCheck = $detectedMime !== '' ? $detectedMime : $infoMime;
+    if (!isset($mimeMap[$mimeToCheck]) || ($infoMime !== '' && !isset($mimeMap[$infoMime]))) {
+        return false;
+    }
+    if ((int) $imgInfo[0] < 64 || (int) $imgInfo[1] < 64 || (int) $imgInfo[0] > 6000 || (int) $imgInfo[1] > 6000) {
         return false;
     }
 
-    $uploadDir = __DIR__ . '/../uploads/announcements';
-    if (!is_dir($uploadDir)) {
-        mkdir($uploadDir, 0777, true);
+    $canonicalExt = $mimeMap[$mimeToCheck];
+    $uploadDir = UPLOAD_DIR . 'announcements/';
+    if (!is_dir($uploadDir) && !@mkdir($uploadDir, 0755, true)) {
+        return false;
     }
-    $filename = 'ann_' . uniqid() . '_' . time() . '.' . $ext;
-    $destination = $uploadDir . '/' . $filename;
-    if (move_uploaded_file($file['tmp_name'], $destination)) {
-        return 'uploads/announcements/' . $filename;
+    $filename = 'ann_' . bin2hex(random_bytes(16)) . '.' . $canonicalExt;
+    $destination = $uploadDir . $filename;
+    if (!reencode_safe_image($tmpPath, $destination, $canonicalExt)) {
+        return false;
     }
-    return false;
+    return 'uploads/announcements/' . $filename;
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -107,18 +136,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $imagePath = $cur['image_path'] ?? null;
 
         if ($removeImage && $imagePath) {
-            @unlink(__DIR__ . '/../' . $imagePath);
+            safe_unlink_in_uploads($imagePath, 'announcements');
             $imagePath = null;
         }
 
         if (isset($_FILES['image']) && $_FILES['image']['error'] !== UPLOAD_ERR_NO_FILE) {
             $uploaded = handle_announcement_image_upload($_FILES['image']);
-            if ($uploaded !== false) {
-                if ($imagePath && file_exists(__DIR__ . '/../' . $imagePath)) {
-                    @unlink(__DIR__ . '/../' . $imagePath);
-                }
-                $imagePath = $uploaded;
+            if ($uploaded === false) {
+                set_flash('error', 'Invalid image file. Please upload a genuine JPG, PNG, or WebP image (64×64 to 6000×6000 px, up to 5MB).');
+                redirect('admin/announcements.php');
             }
+            if ($imagePath) {
+                safe_unlink_in_uploads($imagePath, 'announcements');
+            }
+            $imagePath = $uploaded;
         }
 
         $stmt = mysqli_prepare($conn, "UPDATE announcements SET title = ?, category = ?, content = ?, image_path = ? WHERE announcement_id = ?");
@@ -146,8 +177,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         mysqli_stmt_execute($curStmt);
         $cur = mysqli_fetch_assoc(mysqli_stmt_get_result($curStmt));
         mysqli_stmt_close($curStmt);
-        if (!empty($cur['image_path']) && file_exists(__DIR__ . '/../' . $cur['image_path'])) {
-            @unlink(__DIR__ . '/../' . $cur['image_path']);
+        if (!empty($cur['image_path'])) {
+            safe_unlink_in_uploads($cur['image_path'], 'announcements');
         }
 
         $stmt = mysqli_prepare($conn, "DELETE FROM announcements WHERE announcement_id = ?");

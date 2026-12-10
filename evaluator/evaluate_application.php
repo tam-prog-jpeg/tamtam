@@ -293,13 +293,16 @@ require_once __DIR__ . '/../includes/header.php';
                     <dd>
                         <div style="display:flex;flex-wrap:wrap;gap:6px;">
                             <?php foreach ($docRows as $doc):
-                                $fExt    = strtolower($doc['file_type']);
-                                $viewUrl = document_view_url($doc['document_id'], false);
-                                $dlUrl   = document_view_url($doc['document_id'], true);
+                                $fExt         = strtolower($doc['file_type']);
+                                $isLegacyDocx = ($fExt === 'docx');
+                                $previewType  = ($isLegacyDocx || is_pdf_document($fExt)) ? 'pdf' : $fExt;
+                                $displayName  = $isLegacyDocx ? (preg_replace('/\.docx$/i', '', (string) $doc['file_name']) . '.pdf') : (string) $doc['file_name'];
+                                $viewUrl      = document_view_url($doc['document_id'], false);
+                                $dlUrl        = document_view_url($doc['document_id'], true);
                             ?>
-                            <button type="button" class="btn btn-outline btn-xs" style="font-size:11.5px;padding:4px 10px;" data-doc-preview data-doc-group="eval_form_docs" data-doc-url="<?= clean($viewUrl) ?>" data-doc-download="<?= clean($dlUrl) ?>" data-doc-type="<?= clean($fExt) ?>" data-doc-name="<?= clean($doc['file_name']) ?>">
+                            <button type="button" class="btn btn-outline btn-xs" style="font-size:11.5px;padding:4px 10px;" data-doc-preview data-doc-group="eval_form_docs" data-doc-url="<?= clean($viewUrl) ?>" data-doc-download="<?= clean($dlUrl) ?>" data-doc-type="<?= clean($previewType) ?>" data-doc-name="<?= clean($displayName) ?>">
                                 <i data-lucide="eye" aria-hidden="true" style="width:12px;height:12px;"></i>
-                                <span><?= clean($doc['file_name']) ?> (v<?= (int) $doc['version'] ?>)</span>
+                                <span><?= clean($displayName) ?> (v<?= (int) $doc['version'] ?>)</span>
                             </button>
                             <?php endforeach; ?>
                         </div>

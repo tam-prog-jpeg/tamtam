@@ -21,10 +21,15 @@ Official web-based Intellectual Property (IP) filing, tracking, evaluation, and 
   - First-time-only conversational Quick Tour hosted by Edgar Coronel featuring a sequential pop-up intro, 4-pane blurred spotlight, smooth screen camera zoom, and a live 4-step Applicant **Applying a Request** walkthrough inside `#submitAppModal` (replayable anytime via the top-right Account Menu).
 - **Progressive Web App (PWA) & Full Cross-Device Responsiveness (`manifest.webmanifest`, `sw.js`, `offline.html`, `assets/css/pwa.css`, `assets/js/pwa.js`)**
   - Installable on supported Android, Chrome, and Edge browsers with official ZPPSU-IPO `any` and `maskable` icons (`assets/images/icons/`), dynamic Light/Dark `theme-color`, safe-area inset support (`viewport-fit=cover`), landscape & mobile touch-target ergonomics, live online/offline status banner + offline form submit guard, self-contained `offline.html` fallback, and user-confirmed Service Worker updates (never caching authenticated PHP HTML, POST requests, `/includes/`, or `/uploads/`).
+- **Applicant Word (`.docx`) Auto-Conversion to PDF (`includes/docx_to_pdf.php`):**
+  - Applicants can upload authentic **PDF (`.pdf`)** or **Word (`.docx`)** files in the 4-step filing wizard and revision upload box.
+  - Every `.docx` upload passes strict OOXML security inspection (PKZIP magic, MIME, Zip-bomb entry/size/ratio caps, path-traversal check, macro/executable rejection, and XXE DTD/ENTITY block) and is **automatically converted to a genuine PDF (`%PDF-1.4`)** before storage — raw `.docx` files are never saved to disk.
+  - Works out-of-the-box on plain XAMPP via the built-in pure-PHP OOXML → PDF renderer (preserving headings, bold/italic styles, bulleted/numbered lists, bordered tables, Filipino accents, and embedded JPEG/PNG images), or automatically upgrades to headless LibreOffice if installed.
+  - **Admin** (`admin/documents.php` PDF-only repository, `admin/application_view.php`) and **Technical Evaluators** (`evaluator/evaluation_view.php`, `evaluator/evaluate_application.php`) always preview inline, print, and download standard PDFs, with an on-the-fly conversion fallback in `includes/view_document.php` for any pre-existing legacy `.docx` rows.
 - **Three Consolidated Role Portals (Strict RBAC)**
-  1. **Staff / Administrator (`admin/`):** 9-column filterable applications directory, two-step **Ready to Assign** evaluator workflow (`application_view.php` → `assign_evaluator.php`) with post-assignment read-only lock and dual email notifications (evaluator + applicant), final executive sign-off, **3-step guided account provisioning modal** (`admin/users.php`) with custom password setup, hairline progress tracking bar, CSPRNG password generator + copy, single-color strength bar & 4-item checklist, **reversible soft account deletion & restore** (`Deleted / Archived` tab with mid-session logout ejection), announcements manager with image uploads & categories, audit logs, Chart.js analytics, CSV export, printable reports, profile picture uploads, and SMTP/email routing settings.
+  1. **Staff / Administrator (`admin/`):** 9-column filterable applications directory, PDF-only Document Repository (`admin/documents.php`), two-step **Ready to Assign** evaluator workflow (`application_view.php` → `assign_evaluator.php`) with post-assignment read-only lock and dual email notifications (evaluator + applicant), final executive sign-off, **3-step guided account provisioning modal** (`admin/users.php`) with custom password setup, hairline progress tracking bar, CSPRNG password generator + copy, single-color strength bar & 4-item checklist, **reversible soft account deletion & restore** (`Deleted / Archived` tab with mid-session logout ejection), announcements manager with image uploads & categories, append-only audit logs, Chart.js analytics, CSV export, printable reports, profile picture uploads, and SMTP/email routing settings.
   2. **Technical Evaluator (`evaluator/`):** Isolated, streamlined queue of assigned applications (with live workload progress bar, status tabs, category filter, column sorting, and search), editorial examination docket with inline PDF preview modal, and two-step **Ready to Evaluate** workflow (`evaluation_view.php` → `evaluate_application.php`) offering three formal determinations (*Recommending Approval*, *Return for Revision*, *Disqualify / Reject* with mandatory RA 8293 legal reference) and post-evaluation read-only lock.
-  3. **Applicant (`applicant/`):** Status-tabbed filings dashboard, dedicated filing guide + 4-step **Submit Application** modal wizard aligned with official IPOPHL physical filing forms (**Copyright `BCRR FORM 2025-1` + `2025-2`** with all 18 official Classes `A–R`, **Utility Model Request `Rev. 01, March 2015`**, and **Industrial Design `IPOPHL Form 300`** including RA 10055 Traditional Knowledge & IKSP, alongside Patent, Trademark, and Others) with progressive disclosure, auto-prefill, repeatable co-author/maker/designer cards, live sheet counters, mandatory `.pdf` upload validation, inline document preview, revision editing & atomic resubmission, personal analytics tab, one-time first-login profile photo onboarding modal (`Skip for now`), and printable Certificate of Approval (`certificate.php`).
+  3. **Applicant (`applicant/`):** Status-tabbed filings dashboard, dedicated filing guide + 4-step **Submit Application** modal wizard aligned with official IPOPHL physical filing forms (**Copyright `BCRR FORM 2025-1` + `2025-2`** with all 18 official Classes `A–R`, **Utility Model Request `Rev. 01, March 2015`**, and **Industrial Design `IPOPHL Form 300`** including RA 10055 Traditional Knowledge & IKSP, alongside Patent, Trademark, and Others) with progressive disclosure, auto-prefill, repeatable co-author/maker/designer cards, live sheet counters, PDF / Word (`.docx` → PDF) upload validation, inline document preview, revision editing & atomic resubmission, personal analytics tab, one-time first-login profile photo onboarding modal (`Skip for now`), and printable Certificate of Approval (`certificate.php`).
 - **Optimized Submission Pipeline (`v5.3`):**
   - **Pooled SMTP & Non-Blocking Redirects:** Multi-recipient emails reuse a single authenticated TLS SMTP connection via RFC 5321 `RSET` (`Mailer::beginBatch()` / `endBatch()`) with a per-batch circuit breaker for unreachable hosts, and execute post-redirect via `redirect_and_run()` after releasing the PHP session file lock (`session_write_close()`), so form submissions return immediately instead of waiting on serial SMTP handshakes.
   - **Atomic Guards & Cleanup:** Conditional `UPDATE ... WHERE status = ?` locks across application assignment, evaluation, final sign-off, and applicant resubmission block duplicate clicks/race conditions; single-query bulk `notify_role()` (`INSERT ... SELECT`), single-query `information_schema` guards, composite DB indexes, duplicate tracking-code retry (`1062`), and orphan PDF file cleanup on transaction rollback keep data consistent.
@@ -37,9 +42,10 @@ Official web-based Intellectual Property (IP) filing, tracking, evaluation, and 
 
 - **XAMPP** (recommended on Windows, macOS, or Linux) — or any LAMP/WAMP/MAMP/Laragon stack providing:
   - **Apache 2.4+** with `mod_rewrite`, `mod_headers`, and `mod_mime` enabled and `AllowOverride All` configured for `.htaccess` (required for security headers and PWA `application/manifest+json` / `sw.js` `no-cache` headers)
-  - **PHP 8.0+** with `mysqli`, `openssl`, `mbstring`, `fileinfo`, and `json` extensions enabled (included by default in XAMPP)
+  - **PHP 8.0+** with `mysqli`, `openssl`, `mbstring`, `fileinfo`, `json`, `zip`, `xml`, `dom`, `libxml`, and `zlib` extensions enabled (all included in standard XAMPP; enable `gd` in `php.ini` as recommended for avatar/banner raster re-encoding)
   - **MariaDB 10.4+** or **MySQL 8.0+**
 - **Git** (to clone the repository)
+- *(Optional)* **LibreOffice** (`soffice`) if you want native desktop-fidelity `.docx` → PDF rendering for complex multi-column Word layouts (not required — the portal ships with a built-in pure-PHP `.docx` → PDF converter that runs with zero extra installs).
 - *(Optional)* An SMTP account (Gmail App Password, Outlook/M365, Brevo, Mailtrap, or local [Mailpit](https://mailpit.axllent.org/)) for registration OTPs and automated email notifications.
 
 ---
@@ -73,9 +79,7 @@ cd zppsu_ipo
 
 ### 3. Create & Import the Clean Database (Admin-Only Seed)
 
-For a **fresh installation**, import the single all-in-one file **`database/zppsu_ipo_clean.sql`**. It includes all **17 tables**, every schema migration (including `applications.form_data`, `users.quick_tour_seen`, `users.archived_email` / `archived_username`), composite performance indexes, official reference lookups (`roles`, 15 ZPPSU `colleges`, `departments`, 6 `application_types`, default `system_settings`), and **only the primary `admin` account**.
-
-*(Note: `database/full_schema.sql`, `database/schema.sql`, and `database/zppsu_ipo.sql` are kept identically synced to `database/zppsu_ipo_clean.sql`.)*
+For a **fresh installation**, import the single all-in-one file **`database/zppsu_ipo_clean.sql`**. It includes all **17 tables**, every schema migration (including `applications.form_data`, `users.quick_tour_seen`, `users.session_version`, `users.archived_email` / `archived_username`), composite performance indexes, official reference lookups (`roles`, 15 ZPPSU `colleges`, `departments`, 6 `application_types`, default `system_settings`), and **only the primary `admin` account**.
 
 #### Option A — phpMyAdmin (Browser)
 1. Visit `http://localhost/phpmyadmin`.
@@ -108,6 +112,7 @@ Get-Content "database\migrations\2026_12_submission_indexes.sql" -Raw | & "C:\xa
 Get-Content "database\migrations\2026_12_application_form_data.sql" -Raw | & "C:\xampp\mysql\bin\mysql.exe" -u root zppsu_ipo
 Get-Content "database\migrations\2026_12_quick_tour_seen.sql" -Raw | & "C:\xampp\mysql\bin\mysql.exe" -u root zppsu_ipo
 Get-Content "database\migrations\2026_12_user_archive_release.sql" -Raw | & "C:\xampp\mysql\bin\mysql.exe" -u root zppsu_ipo
+Get-Content "database\migrations\2026_12_session_version.sql" -Raw | & "C:\xampp\mysql\bin\mysql.exe" -u root zppsu_ipo
 ```
 
 *(If your local MySQL `root` user has a password, add `-p` to each command.)*
@@ -182,6 +187,11 @@ Edit `.env` and fill in your environment values (`APP_URL` is used to build port
 | `LOGIN_IP_MAX_ATTEMPTS` | Failed logins per IP before lockout (default `20`) | `20` |
 | `LOGIN_WINDOW_MINUTES` | Sliding window duration in minutes (default `15`) | `15` |
 | `USERNAME_CHECK_MAX_PER_5M` | Max username checks per IP every 5 minutes (default `30`) | `30` |
+| `UPLOAD_MAX_PER_10M` | Max document upload batches per user every 10 minutes (default `20`) | `20` |
+| `DOC_VIEW_MAX_PER_5M` | Max inline document views per user every 5 minutes (default `120`) | `120` |
+| `TRUSTED_PROXIES` | Optional comma-separated reverse-proxy IPs trusted for `X-Forwarded-*` headers | *(blank locally)* |
+| `ALLOWED_HOSTS` | Optional comma-separated allowed `Host` headers (recommended in production) | *(blank locally)* |
+| `LIBREOFFICE_BIN` | Optional path to LibreOffice `soffice` for `.docx` → PDF (blank = auto-detect / pure-PHP fallback) | *(blank locally)* |
 
 > **Tip for Gmail SMTP:** Enable 2-Step Verification on your Google account, then create an **App Password** under *Google Account → Security → App Passwords*. Do not use your normal Gmail password.
 >
@@ -192,7 +202,7 @@ Edit `.env` and fill in your environment values (`APP_URL` is used to build port
 ### 6. Verify Upload Directories, Permissions & PHP Limits
 
 Ensure Apache/PHP has read/write access to:
-- `uploads/documents/` (applicant `.pdf` disclosures — blocked from direct HTTP download via `.htaccess`)
+- `uploads/documents/` (applicant `.pdf` disclosures — uploaded `.docx` files are converted to `.pdf` before saving; blocked from direct HTTP download via `.htaccess`)
 - `uploads/announcements/` (public announcement banner images)
 - `uploads/avatars/` (user profile pictures for Admin, Evaluator, and Applicant accounts)
 
@@ -231,15 +241,18 @@ The clean database ships with **only the primary Staff / Administrator account**
 | **Staff / Administrator** | `admin` | `admin@zppsu.edu.ph` | `password` |
 
 After signing in as **`admin`**:
-- Change the starter password right away via **Profile → Security** (or the CLI tool below).
+- Change the starter password right away via **Profile → Security** (or SQL CLI recovery below).
 - Provision **Staff / Administrator** and **Technical Evaluator** accounts (with custom password setup) under **Admin → User Management → `+ New Account`**.
 - **Applicants** self-register at `register.php` via 6-digit email OTP and await admin approval.
 
-> **Emergency CLI Password Recovery:** `database/emergency_reset_admin.php` is locked to **CLI-only** (HTTP requests return `403 Forbidden`):
+> **Emergency CLI Password Reset (if ever locked out):** Generate a bcrypt hash via PHP CLI and update the `admin` row directly in MariaDB/MySQL (also bumping `session_version` to revoke old sessions):
 > ```powershell
-> php database/emergency_reset_admin.php admin YourNewStrongPassword
+> php -r "echo password_hash('YourNewStrongPassword1', PASSWORD_BCRYPT) . PHP_EOL;"
 > ```
-> Remove or archive the file on production servers when not needed.
+> Then run in `mysql`:
+> ```sql
+> UPDATE users SET password_hash = '<paste-bcrypt-hash>', session_version = session_version + 1 WHERE username = 'admin';
+> ```
 
 ---
 
@@ -247,7 +260,7 @@ After signing in as **`admin`**:
 
 1. **Register & Verify Email:** An applicant creates an account at `register.php` using a 6-digit email OTP. The account starts as **Pending Approval** (`is_verified = 0`) and cannot log in yet.
 2. **Approve Account:** `Staff / Administrator` approves the applicant in `admin/users.php` (or `admin/applicants.php`). An automated verification email is dispatched.
-3. **Submit Filing:** The applicant signs in and submits an IP disclosure + mandatory `.pdf` attachment via the 4-step wizard (`applicant/submit_application.php`).
+3. **Submit Filing:** The applicant signs in and submits an IP disclosure + supporting `.pdf` or Word `.docx` attachment via the 4-step wizard (`applicant/submit_application.php`). Any `.docx` file is validated and automatically converted to `.pdf` upon upload.
 4. **Screen & Assign (Two-Step):** Admin reads the dossier and PDFs in `admin/application_view.php`, clicks **Ready to Assign Evaluator** → designates a verified Technical Evaluator on `admin/assign_evaluator.php`. Both the evaluator and applicant are emailed, and the admin dossier locks read-only.
 5. **Technical Evaluation (Two-Step):** The evaluator inspects the disclosures and PDFs in `evaluator/evaluation_view.php`, clicks **Ready to Evaluate** → submits a formal recommendation (*Recommending Approval*, *Return for Revision*, or *Disqualify / Reject*) on `evaluator/evaluate_application.php`. The evaluator docket locks read-only and status emails are sent.
 6. **Final Executive Sign-Off & Certificate:** When recommended for approval (`status = 'evaluated'`), **Final Executive Sign-Off** unlocks on `admin/application_view.php`. Approved applications appear in the Approved Registry (`admin/approved_applications.php`) and unlock a printable certificate (`applicant/certificate.php`).
@@ -277,23 +290,20 @@ zppsu_ipo/
 ├── admin/                     # Staff / Administrator portal & assign_evaluator.php
 ├── evaluator/                 # Technical Evaluator portal & evaluate_application.php
 ├── applicant/                 # Applicant portal, 4-step wizard & certificate.php
-├── includes/                  # Auth, CSRF, helpers, mailer, OTP, email templates, layout
+├── includes/                  # Auth, CSRF, helpers, docx_to_pdf.php, mailer, OTP, rate limiter, email templates, layout
 ├── assets/
 │   ├── css/                   # style.css, theme.css, auth.css, public.css, dark_theme.css, quick_tour.css, pwa.css
 │   ├── js/                    # main.js, public.js, ipophl_wizard.js, quick_tour.js, pwa.js
-│   └── images/                # Official seal, wordmark, campus photos, guide portrait & PWA icons/
+│   ├── vendor/                # Self-hosted pinned lucide.min.js (0.469.0) & chart.umd.min.js (4.4.1)
+│   └── images/                # Official seal, wordmark, campus/writeshop photos, guide portrait & PWA icons/
 ├── database/
-│   ├── zppsu_ipo_clean.sql    # Clean all-in-one 17-table DB (admin account ONLY)
-│   ├── zppsu_ipo.sql          # Synced copy of clean admin-only DB
-│   ├── full_schema.sql        # Synced copy of clean admin-only DB
-│   ├── schema.sql             # Synced copy of clean admin-only DB
-│   ├── migrations/            # Incremental idempotent SQL migrations (email/OTP, rate_limits, avatar, soft-delete, indexes)
-│   └── emergency_reset_admin.php
+│   ├── zppsu_ipo_clean.sql    # Single canonical 17-table clean schema (admin account ONLY)
+│   └── migrations/            # Incremental idempotent SQL migrations (email/OTP, rate_limits, avatar, soft-delete, session_version, indexes)
 └── uploads/
-    ├── .htaccess              # Disables script execution inside uploads/
+    ├── .htaccess              # Disables script/HTML/SVG execution inside uploads/
     ├── documents/             # Runtime applicant PDFs (gitignored, blocked via .htaccess)
-    ├── announcements/         # Runtime announcement banner uploads (gitignored)
-    └── avatars/               # Runtime user profile pictures (gitignored)
+    ├── announcements/         # Runtime announcement banner uploads (gitignored, GD re-encoded)
+    └── avatars/               # Runtime user profile pictures (gitignored, GD re-encoded)
 ```
 
 ---
@@ -301,6 +311,8 @@ zppsu_ipo/
 ## Troubleshooting
 
 - **Blank styling or broken links:** Confirm `BASE_URL` in `database.php` matches the exact folder name inside `htdocs` (including leading and trailing slashes, e.g., `'/zppsu_ipo/'`).
+- **Redirect loop (`ERR_TOO_MANY_REDIRECTS`) when switching between multiple XAMPP apps on `localhost`:** ZPPSU-IPO uses its own isolated `ZPPSU_IPO_SESSID` session cookie and validates canonical roles on redirect. Simply refresh the page if you previously loaded an older build.
+- **Word `.docx` conversion error:** Verify PHP's built-in `zip`, `xml`, `dom`, and `zlib` extensions are enabled in `php.ini`. Macro-enabled (`.docm` / `vbaProject.bin`), legacy binary `.doc`, and malformed archives are intentionally blocked for security.
 - **Old CSS / JS / Service Worker still showing after update:** Press **`Ctrl + F5`** (hard refresh) or use DevTools → **Application → Service Workers → Unregister** if testing local changes.
 - **PWA install button not appearing:** Make sure you are accessing via `http://localhost/zppsu_ipo/` (or `https://` in production) and that Apache `mod_mime` serves `manifest.webmanifest` as `application/manifest+json`.
 - **Cannot log in with newly registered account:** Expected behavior — an administrator must approve the account first under **Admin → User Management**.
@@ -312,17 +324,16 @@ zppsu_ipo/
 ## Security Controls & Production Checklist
 
 Built-in backend protections include:
-- **Brute-Force Rate Limiting (`includes/rate_limiter.php`):** DB-backed sliding-window throttling on `login_process.php` (5 attempts / 15 min per account, 20 / 15 min per IP + constant-time bcrypt check + failed-login audit logs) and `register_otp.php` `check_username` (30 checks / 5 min per IP → HTTP `429` + `Retry-After`).
-- **Confidential PDF Isolation:** `uploads/documents/.htaccess` blocks direct unauthenticated HTTP downloads; all PDFs stream strictly through RBAC-protected `includes/view_document.php` with `Cache-Control: no-store`.
-- **Database Directory Lockdown:** `database/.htaccess` blocks direct HTTP access to schemas/migrations, and `database/emergency_reset_admin.php` enforces `PHP_SAPI === 'cli'`.
-- **Session Hardening (`includes/auth.php`):** `use_strict_mode`, `httponly`, `samesite=Lax`, automatic `secure` flag over HTTPS, configurable idle timeout, session ID rotation on forced logout, live deleted/revoked/deactivated account checks, and `Cache-Control: no-store` on authenticated views.
-- **HTTP Security Headers (`.htaccess` & PHP):** `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy`, `Permissions-Policy`, and conditional `Strict-Transport-Security` over HTTPS.
+- **Sliding-Window Rate Limiting (`includes/rate_limiter.php`):** DB-backed rate limiting across `login_process.php`, `register_otp.php` (`send_otp`, `verify_otp`, `check_username`), `register_process.php`, profile password changes, application & PDF document uploads, profile avatar uploads, SMTP diagnostic tests, CSV exports, and `includes/view_document.php` (returns HTTP `429` + `Retry-After`).
+- **Strict File Upload Validation, Auto-PDF Conversion & Isolation:** Application disclosures accept authentic `.pdf` (`is_uploaded_file`, `%PDF-` header, `%%EOF` trailer, polyglot HTML/PHP scan, strict PDF MIME allowlist) and Word `.docx` (PKZIP magic, OOXML MIME, Zip-bomb entry/size/compression-ratio caps, path-traversal check, VBA macro/executable block, XXE DTD/ENTITY scan — automatically converted to verified `%PDF-1.4` via `includes/docx_to_pdf.php` so raw `.docx` files are never saved to `uploads/`); max 10 files/batch with CSPRNG `.pdf` names. Profile avatars and announcement banners are validated (`finfo` + `getimagesize` + dimension bounds) and re-encoded through PHP GD when enabled to strip EXIF metadata and polyglot payloads; all unlinks are `realpath()`-confined inside `UPLOAD_DIR`; `uploads/.htaccess` blocks active/script extensions & disables PHP execution; `uploads/documents/.htaccess` blocks direct downloads (streamed only via RBAC-protected `includes/view_document.php` with `Content-Security-Policy` & `Cache-Control: no-store`).
+- **Self-Hosted Vendor Scripts & Strict CSP:** Lucide and Chart.js are self-hosted locally in `assets/vendor/` (zero external script CDNs), paired with deduplicated `.htaccess` & PHP security headers (`Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy`, `Permissions-Policy`, HSTS over HTTPS) and Host/proxy validation (`TRUSTED_PROXIES` / `ALLOWED_HOSTS`).
+- **Session & Auth Hardening (`includes/auth.php`, `logout.php`):** App-isolated `ZPPSU_IPO_SESSID` cookie (`use_strict_mode`, `httponly`, `samesite=Lax`, `secure` over HTTPS), idle timeout, canonical role validation in `is_logged_in()`, CSRF-protected `POST` logout and notification actions, atomic OTP attempt reservation, centralized strong password validation + common-password blocklist, live DB role & `session_version` revocation on password change/reset/role change, append-only `admin/audit_logs.php`, and server-side admin password re-authentication on bulk purges.
 - **CSV Formula Injection Defense:** Neutralizes leading `=`, `+`, `-`, `@`, `\t`, and `\r` characters across admin and evaluator CSV exports.
 
 Before deploying publicly:
-- [ ] Set `APP_ENV=production` and a fresh 64-char `OTP_SECRET` in `.env`.
+- [ ] Run on a supported PHP version (**PHP 8.3 or 8.4**), with `display_errors=Off` and `expose_php=Off`, and a dedicated least-privilege MySQL user (never `root`).
+- [ ] Set `APP_ENV=production`, `APP_URL=https://your-domain/...`, and a fresh 64-char `OTP_SECRET` in `.env`.
 - [ ] Replace the starter **`admin`** account password immediately after importing `database/zppsu_ipo_clean.sql`.
-- [ ] Delete or move `database/emergency_reset_admin.php` outside the web root.
 - [ ] Keep `MAIL_VERIFY_PEER=true` in `.env`.
-- [ ] Confirm `/.env`, `/database/zppsu_ipo_clean.sql`, `/database/emergency_reset_admin.php`, and `/uploads/documents/` return **403 Forbidden**.
-- [ ] Serve the application over **HTTPS** and update `APP_URL` in `.env`.
+- [ ] Confirm `/.env`, `/database/zppsu_ipo_clean.sql`, and `/uploads/documents/` return **403 Forbidden** (or move `.env`, `database/`, and `uploads/documents/` outside the web root).
+- [ ] Serve the application over **HTTPS**.

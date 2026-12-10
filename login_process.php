@@ -56,12 +56,14 @@ $hasTourCol   = ensure_quick_tour_column($conn);
 $tourSelect   = $hasTourCol ? ', u.quick_tour_seen' : ', 1 AS quick_tour_seen';
 $hasSoftDel   = ensure_user_soft_delete_columns($conn);
 $delSelect    = $hasSoftDel ? ', u.deleted_at' : ', NULL AS deleted_at';
+$hasSessVer   = ensure_session_version_column($conn);
+$verSelect    = $hasSessVer ? ', u.session_version' : ', 1 AS session_version';
 $delOrder     = $hasSoftDel ? ' ORDER BY (u.deleted_at IS NULL) DESC, u.user_id DESC' : '';
 
 $stmt = mysqli_prepare($conn, "
     SELECT u.user_id, u.username, u.email, u.password_hash,
            u.first_name, u.middle_initial, u.last_name,
-           u.status, u.is_verified, u.avatar{$promptSelect}{$tourSelect}{$delSelect}, r.role_name
+           u.status, u.is_verified, u.avatar{$promptSelect}{$tourSelect}{$delSelect}{$verSelect}, r.role_name
     FROM users u
     JOIN roles r ON r.role_id = u.role_id
     WHERE u.username = ? OR u.email = ?{$delOrder}
@@ -170,6 +172,7 @@ $_SESSION['last_name']              = $user['last_name'];
 $_SESSION['full_name']              = format_person_name($user['last_name'], $user['first_name'], $user['middle_initial'] ?? '');
 $_SESSION['role_name']              = $canonicalRole;
 $_SESSION['is_verified']            = (int) ($user['is_verified'] ?? 1);
+$_SESSION['session_version']        = (int) ($user['session_version'] ?? 1);
 $_SESSION['avatar']                 = $user['avatar'] ?? null;
 $_SESSION['show_avatar_onboarding'] = $showOnboard;
 $_SESSION['show_quick_tour']        = $showTour;

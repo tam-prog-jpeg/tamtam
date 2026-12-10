@@ -6,10 +6,24 @@
 # scripts, even if someone managed to upload a disguised file, and it
 # should never expose a browsable file listing.
 
-# Block execution of any script-like file type inside uploads/
-<FilesMatch "\.(php|phtml|php3|php4|php5|php7|pl|py|cgi|asp|aspx|sh|exe)$">
-    Require all denied
+# Block execution of any script, markup, or active file type inside uploads/
+<FilesMatch "\.(php|phtml|php3|php4|php5|php7|php8|phar|pl|py|cgi|asp|aspx|sh|exe|shtml|svg|html|htm|js)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
 </FilesMatch>
+
+# Explicitly disable PHP execution inside uploads/ even for double extensions
+<IfModule mod_php.c>
+    php_flag engine off
+</IfModule>
+<IfModule mod_php8.c>
+    php_flag engine off
+</IfModule>
 
 # Disable directory browsing (no listing of files if someone visits
 # the folder URL directly without a filename)

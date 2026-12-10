@@ -24,7 +24,11 @@ require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/otp_service.php';
 
 if (is_logged_in()) {
-    redirect(role_home($_SESSION['role_name']));
+    $homeDest = role_home($_SESSION['role_name'] ?? '');
+    if ($homeDest !== 'login.php') {
+        redirect($homeDest);
+    }
+    force_session_reset();
 }
 
 $flash = get_flash();
@@ -130,7 +134,7 @@ $pwaVer   = @filemtime(__DIR__ . '/assets/css/pwa.css') ?: time();
     <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/auth.css?v=<?= $authVer ?>">
     <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/dark_theme.css?v=<?= $darkVer ?>">
     <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/pwa.css?v=<?= $pwaVer ?>">
-    <script src="https://unpkg.com/lucide@latest" defer></script>
+    <script src="<?= BASE_URL ?>assets/vendor/lucide.min.js?v=<?= @filemtime(__DIR__ . '/assets/vendor/lucide.min.js') ?: '1' ?>" defer></script>
 </head>
 <body class="auth-body auth-reg-gov">
     <a class="auth-skip-link" href="#regMain">Skip to registration form</a>
@@ -1408,7 +1412,7 @@ $pwaVer   = @filemtime(__DIR__ . '/assets/css/pwa.css') ?: time();
             'swUrl'           => BASE_URL . 'sw.js',
             'iconUrl'         => BASE_URL . 'assets/images/icons/icon-192.png',
             'isAuthenticated' => false,
-        ], JSON_UNESCAPED_SLASHES) ?>;
+        ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     </script>
     <script src="<?= BASE_URL ?>assets/js/pwa.js?v=<?= @filemtime(__DIR__ . '/assets/js/pwa.js') ?: time() ?>" defer></script>
 </body>

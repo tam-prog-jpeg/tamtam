@@ -12,6 +12,7 @@
 require_once __DIR__ . '/../database.php';
 require_once __DIR__ . '/functions.php';
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/rate_limiter.php';
 
 $wantsJson = str_contains(strtolower((string) ($_SERVER['HTTP_ACCEPT'] ?? '')), 'application/json')
     || strtolower((string) ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest'
@@ -64,6 +65,18 @@ if ($action === 'skip') {
 }
 
 if ($action === 'upload') {
+    $avBucket = 'uid:' . $uid;
+    $avCheck  = rl_check($conn, 'avatar_upload', $avBucket, 10, 600);
+    if (!$avCheck['allowed']) {
+        header('Retry-After: ' . $avCheck['retry_after']);
+        onboard_reply($wantsJson, [
+            'ok'      => false,
+            'code'    => 'rate_limited',
+            'message' => 'Too many profile photo uploads. Please wait ' . rl_format_wait($avCheck['retry_after']) . '.',
+        ], 429);
+    }
+    rl_record($conn, 'avatar_upload', $avBucket);
+
     $res = process_avatar_file_upload($conn, $uid, $_FILES['avatar'] ?? null, $role ?: 'User');
     if (empty($res['ok'])) {
         onboard_reply($wantsJson, [

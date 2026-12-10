@@ -18,6 +18,7 @@
 require_once __DIR__ . '/../database.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/rate_limiter.php';
 require_once __DIR__ . '/../includes/email_notifications.php';
 require_once __DIR__ . '/../includes/ipophl_forms.php';
 require_role(['Applicant']);
@@ -56,6 +57,13 @@ $errors = [];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf($_POST['csrf_token'] ?? '');
+
+    // Sliding-window rate limit on new application filings (prevents upload/storage flood)
+    $subBucket = 'uid:' . (int) $_SESSION['user_id'];
+    $subCheck  = rl_check($conn, 'submit_application', $subBucket, env_int('SUBMIT_MAX_PER_HOUR', 10, 3, 60), 3600);
+    if (!$subCheck['allowed']) {
+        $errors[] = 'Too many application submissions in a short period. Please wait ' . rl_format_wait($subCheck['retry_after']) . ' before submitting again.';
+    }
 
     $typeId         = (int) ($_POST['type_id'] ?? 0);
     $customCategory = sanitize_input($_POST['custom_category'] ?? '');
@@ -236,7 +244,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $uploadConfig = get_upload_config($conn);
     if (empty($uploadedFiles)) {
-        $errors[] = 'Supporting PDF Document: Please attach at least one valid .pdf file.';
+        $errors[] = 'Supporting Document: Please attach at least one valid PDF (.pdf) or Word (.docx) file.';
+    } elseif (count($uploadedFiles) > 10) {
+        $errors[] = 'You may attach at most 10 documents per submission.';
     }
     // Validate each file up front so we fail before touching the database.
     $validatedFiles = [];
@@ -250,6 +260,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if (empty($errors)) {
+        rl_record($conn, 'submit_application', $subBucket);
         $storedDiskPaths = [];
         $submitUid = (int) $_SESSION['user_id'];
         $trackingCode = '';
@@ -298,18 +309,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ");
             $seenNames = [];
+            $convertedDocxCount = 0;
             try {
                 foreach ($validatedFiles as $vf) {
-                    $stored = store_upload($vf['file'], $vf['ext'], 'documents');
-                    if (!$stored) {
-                        throw new RuntimeException('Failed to store uploaded PDF: ' . $vf['file']['name']);
+                    $stored = store_document_as_pdf($vf['file'], $vf['ext'], 'documents');
+                    if (empty($stored['ok'])) {
+                        throw new RuntimeException($stored['error'] ?: ('Failed to store uploaded document: ' . $vf['file']['name']));
                     }
                     $storedDiskPaths[] = __DIR__ . '/../' . $stored['file_path'];
-                    $fname = (string) $vf['file']['name'];
+                    $fname = (string) $stored['file_name'];
+                    $ftype = (string) $stored['file_type'];
+                    $fsize = (int) $stored['file_size'];
+                    if (!empty($stored['converted_from_docx'])) {
+                        $convertedDocxCount++;
+                    }
                     $seenNames[$fname] = ($seenNames[$fname] ?? 0) + 1;
                     $version = $seenNames[$fname];
-                    $fsize = (int) $vf['file']['size'];
-                    mysqli_stmt_bind_param($docIns, 'iissssii', $newAppId, $submitUid, $fname, $stored['stored_name'], $stored['file_path'], $vf['ext'], $fsize, $version);
+                    mysqli_stmt_bind_param($docIns, 'iissssii', $newAppId, $submitUid, $fname, $stored['stored_name'], $stored['file_path'], $ftype, $fsize, $version);
                     if (!mysqli_stmt_execute($docIns)) {
                         throw new RuntimeException('Document insert failed: ' . mysqli_stmt_error($docIns));
                     }
@@ -331,10 +347,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 "New {$notificationCat} filing ({$trackingCode}) by {$submitterFormatted}: \"{$title}\".",
                 'admin/application_view.php?id=' . $newAppId
             );
-            log_audit($conn, $submitUid, 'submit_application', "Submitted application #{$newAppId} ({$trackingCode}) under {$selectedTypeName}");
+            $auditConvNote = $convertedDocxCount > 0 ? " ({$convertedDocxCount} Word .docx auto-converted to PDF)" : '';
+            log_audit($conn, $submitUid, 'submit_application', "Submitted application #{$newAppId} ({$trackingCode}) under {$selectedTypeName}{$auditConvNote}");
 
             $_SESSION['clear_submit_draft'] = 1;
-            set_flash('success', "Application {$trackingCode} ({$selectedTypeName}) submitted successfully! You will receive updates as it progresses through formality verification.");
+            $convFlash = $convertedDocxCount > 0
+                ? ' ' . ($convertedDocxCount === 1 ? 'Your Word (.docx) file was automatically converted to PDF for Admin & Evaluator review.' : "{$convertedDocxCount} Word (.docx) files were automatically converted to PDF for Admin & Evaluator review.")
+                : '';
+            set_flash('success', "Application {$trackingCode} ({$selectedTypeName}) submitted successfully!{$convFlash} You will receive updates as it progresses through formality verification.");
 
             // Redirect immediately; dispatch pooled confirmation/admin emails right after response flush
             redirect_and_run('applicant/application_view.php?id=' . $newAppId, static function () use ($conn, $newAppId, $submitUid): void {
@@ -572,8 +592,8 @@ require_once __DIR__ . '/../includes/header.php';
                     <li>
                         <span class="filing-rem-icon"><i data-lucide="file-check-2" style="width:15px;height:15px;"></i></span>
                         <div>
-                            <strong>Strict PDF-Only Attachments</strong>
-                            Export manuscripts, claims, drawings, and images as authentic <code>.pdf</code> files (max <?= $maxMb ?> MB each). Non-PDF files are blocked automatically.
+                            <strong>PDF or Word (.docx) Attachments</strong>
+                            Attach authentic <code>.pdf</code> or Word <code>.docx</code> manuscripts, claims, and disclosures (max <?= $maxMb ?> MB each). Word <code>.docx</code> files are automatically converted to PDF for Admin &amp; Evaluator review.
                         </div>
                     </li>
                     <li>

@@ -11,7 +11,19 @@
 require_once __DIR__ . '/../database.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/rate_limiter.php';
 require_role(['Staff / Administrator']);
+
+// Sliding-window anti-scraping rate limit on CSV exports (20 exports / 10 min)
+$expBucket = 'uid:' . (int) $_SESSION['user_id'];
+$expCheck  = rl_check($conn, 'export_csv', $expBucket, env_int('EXPORT_CSV_MAX_PER_10M', 20, 5, 100), 600);
+if (!$expCheck['allowed']) {
+    http_response_code(429);
+    header('Retry-After: ' . $expCheck['retry_after']);
+    set_flash('error', 'Too many CSV exports in a short period. Please wait ' . rl_format_wait($expCheck['retry_after']) . '.');
+    redirect('admin/reports.php');
+}
+rl_record($conn, 'export_csv', $expBucket);
 
 $search    = sanitize_input($_GET['q'] ?? '');
 $status    = sanitize_input($_GET['status'] ?? '');

@@ -16,6 +16,7 @@
 require_once __DIR__ . '/../database.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/rate_limiter.php';
 require_once __DIR__ . '/../includes/email_notifications.php';
 require_once __DIR__ . '/../includes/ipophl_forms.php';
 require_role(['Applicant']);
@@ -100,8 +101,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             mysqli_stmt_close($del);
 
             if ($deleted === 1) {
-                $fullPath = __DIR__ . '/../' . $doc['file_path'];
-                if (is_file($fullPath)) { @unlink($fullPath); }
+                safe_unlink_in_uploads($doc['file_path'] ?? '', 'documents');
                 log_audit($conn, $actorUid, 'delete_document', "Applicant removed document #{$docId} from application #{$applicationId} while revising");
                 set_flash('success', 'Document removed.');
             }
@@ -163,11 +163,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect('applicant/application_view.php?id=' . $applicationId);
         }
 
+        // Sliding-window rate limit on revision document uploads
+        $upBucket = 'uid:' . $actorUid;
+        $upCheck  = rl_check($conn, 'doc_upload', $upBucket, env_int('UPLOAD_MAX_PER_10M', 20, 5, 100), 600);
+        if (!$upCheck['allowed']) {
+            set_flash('error', 'Too many document uploads. Please wait ' . rl_format_wait($upCheck['retry_after']) . ' before uploading again.');
+            redirect('applicant/application_view.php?id=' . $applicationId);
+        }
+
         $uploadConfig = get_upload_config($conn);
         $validBatch = [];
         $uploadErrs = [];
+        $fileCount  = 0;
         foreach ($_FILES['documents']['name'] as $i => $name) {
             if ($_FILES['documents']['error'][$i] === UPLOAD_ERR_NO_FILE) continue;
+            $fileCount++;
+            if ($fileCount > 10) {
+                $uploadErrs[] = 'At most 10 documents may be uploaded at once.';
+                break;
+            }
             $file = [
                 'name'     => $name,
                 'type'     => $_FILES['documents']['type'][$i],
@@ -184,6 +198,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         if (!empty($validBatch)) {
+            rl_record($conn, 'doc_upload', $upBucket);
             $storedDiskPaths = [];
             mysqli_begin_transaction($conn);
             try {
@@ -199,18 +214,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 mysqli_stmt_close($vStmt);
 
                 $docIns = mysqli_prepare($conn, "INSERT INTO documents (application_id, uploaded_by, file_name, stored_name, file_path, file_type, file_size, version) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+                $convertedDocxCount = 0;
                 try {
                     foreach ($validBatch as $item) {
-                        $stored = store_upload($item['file'], $item['ext'], 'documents');
-                        if (!$stored) {
-                            throw new RuntimeException('Could not save ' . $item['file']['name']);
+                        $stored = store_document_as_pdf($item['file'], $item['ext'], 'documents');
+                        if (empty($stored['ok'])) {
+                            throw new RuntimeException($stored['error'] ?: ('Could not save ' . $item['file']['name']));
                         }
                         $storedDiskPaths[] = __DIR__ . '/../' . $stored['file_path'];
-                        $fn = (string) $item['file']['name'];
+                        $fn  = (string) $stored['file_name'];
+                        $ft  = (string) $stored['file_type'];
+                        $fsz = (int) $stored['file_size'];
+                        if (!empty($stored['converted_from_docx'])) {
+                            $convertedDocxCount++;
+                        }
                         $verMap[$fn] = ($verMap[$fn] ?? 0) + 1;
                         $ver = $verMap[$fn];
-                        $fsz = (int) $item['file']['size'];
-                        mysqli_stmt_bind_param($docIns, 'iissssii', $applicationId, $actorUid, $fn, $stored['stored_name'], $stored['file_path'], $item['ext'], $fsz, $ver);
+                        mysqli_stmt_bind_param($docIns, 'iissssii', $applicationId, $actorUid, $fn, $stored['stored_name'], $stored['file_path'], $ft, $fsz, $ver);
                         mysqli_stmt_execute($docIns);
                     }
                 } finally {
@@ -219,11 +239,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 mysqli_commit($conn);
                 $cnt = count($validBatch);
-                log_audit($conn, $actorUid, 'upload_document', "Applicant uploaded {$cnt} document(s) to application #{$applicationId}");
+                $auditConvNote = $convertedDocxCount > 0 ? " ({$convertedDocxCount} Word .docx auto-converted to PDF)" : '';
+                log_audit($conn, $actorUid, 'upload_document', "Applicant uploaded {$cnt} document(s) to application #{$applicationId}{$auditConvNote}");
+                $convNote = $convertedDocxCount > 0
+                    ? (' ' . ($convertedDocxCount === 1 ? 'Word (.docx) file was automatically converted to PDF for Admin & Evaluator review.' : "{$convertedDocxCount} Word (.docx) files were automatically converted to PDF for Admin & Evaluator review."))
+                    : '';
                 if (!empty($uploadErrs)) {
-                    set_flash('warning', "{$cnt} PDF document(s) uploaded. Skipped: " . implode(' ', $uploadErrs));
+                    set_flash('warning', "{$cnt} PDF document(s) uploaded.{$convNote} Skipped: " . implode(' ', $uploadErrs));
                 } else {
-                    set_flash('success', $cnt === 1 ? 'Document uploaded successfully.' : "{$cnt} documents uploaded successfully.");
+                    set_flash('success', ($cnt === 1 ? 'Document uploaded successfully.' : "{$cnt} documents uploaded successfully.") . $convNote);
                 }
             } catch (Throwable $e) {
                 mysqli_rollback($conn);
@@ -729,13 +753,13 @@ require_once __DIR__ . '/../includes/header.php';
                     <input type="hidden" name="action" value="upload">
                     <div class="form-group" style="margin-bottom:12px;">
                         <div class="form-label-row">
-                            <label for="extra_docs" class="form-label" style="font-weight:600;">Upload Additional PDF Document</label>
+                            <label for="extra_docs" class="form-label" style="font-weight:600;">Upload Additional Document (PDF or Word .docx)</label>
                             <span class="optional-badge">Max <?= (int) $appUploadConfig['max_mb'] ?>MB</span>
                         </div>
-                        <input type="file" id="extra_docs" name="documents[]" class="form-control" multiple accept=".pdf,application/pdf" data-pdf-only style="padding-top:8px;">
+                        <input type="file" id="extra_docs" name="documents[]" class="form-control" multiple accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" data-pdf-only style="padding-top:8px;">
                         <div class="form-hint" style="margin-top:6px;">
                             <i data-lucide="shield-check"></i>
-                            <span>Strict policy: <strong>PDF documents (.pdf) only</strong>. Non-PDF files are blocked.</span>
+                            <span>Accepted formats: <strong>PDF (.pdf) or Word (.docx)</strong>. Word <code>.docx</code> files are automatically converted to PDF for Admin &amp; Evaluator review.</span>
                         </div>
                     </div>
                     <button type="submit" class="btn btn-primary btn-sm" style="height:36px;padding:0 16px;">

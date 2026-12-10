@@ -15,30 +15,35 @@ require_role(['Applicant']);
 $pageTitle   = 'Notifications';
 $currentPage = 'notifications';
 
-// ---- Mark all as read ----
-if (isset($_GET['mark_all'])) {
-    $stmt = mysqli_prepare($conn, "UPDATE notifications SET is_read = 1 WHERE user_id = ?");
-    mysqli_stmt_bind_param($stmt, 'i', $_SESSION['user_id']);
-    mysqli_stmt_execute($stmt);
-    mysqli_stmt_close($stmt);
+// ---- CSRF-protected POST notification state changes (v8.5) ----
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    verify_csrf($_POST['csrf_token'] ?? '');
+    $action = $_POST['action'] ?? '';
+
+    if ($action === 'mark_all') {
+        $stmt = mysqli_prepare($conn, "UPDATE notifications SET is_read = 1 WHERE user_id = ?");
+        mysqli_stmt_bind_param($stmt, 'i', $_SESSION['user_id']);
+        mysqli_stmt_execute($stmt);
+        mysqli_stmt_close($stmt);
+        redirect('applicant/notifications.php');
+    }
+
+    if ($action === 'mark') {
+        $notifId = (int) ($_POST['notification_id'] ?? 0);
+        $stmt = mysqli_prepare($conn, "SELECT link FROM notifications WHERE notification_id = ? AND user_id = ?");
+        mysqli_stmt_bind_param($stmt, 'ii', $notifId, $_SESSION['user_id']);
+        mysqli_stmt_execute($stmt);
+        $link = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt))['link'] ?? null;
+        mysqli_stmt_close($stmt);
+
+        $upd = mysqli_prepare($conn, "UPDATE notifications SET is_read = 1 WHERE notification_id = ? AND user_id = ?");
+        mysqli_stmt_bind_param($upd, 'ii', $notifId, $_SESSION['user_id']);
+        mysqli_stmt_execute($upd);
+        mysqli_stmt_close($upd);
+
+        redirect($link ?: 'applicant/notifications.php');
+    }
     redirect('applicant/notifications.php');
-}
-
-// ---- Mark one as read, then follow its link if present ----
-if (isset($_GET['mark'])) {
-    $notifId = (int) $_GET['mark'];
-    $stmt = mysqli_prepare($conn, "SELECT link FROM notifications WHERE notification_id = ? AND user_id = ?");
-    mysqli_stmt_bind_param($stmt, 'ii', $notifId, $_SESSION['user_id']);
-    mysqli_stmt_execute($stmt);
-    $link = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt))['link'] ?? null;
-    mysqli_stmt_close($stmt);
-
-    $upd = mysqli_prepare($conn, "UPDATE notifications SET is_read = 1 WHERE notification_id = ? AND user_id = ?");
-    mysqli_stmt_bind_param($upd, 'ii', $notifId, $_SESSION['user_id']);
-    mysqli_stmt_execute($upd);
-    mysqli_stmt_close($upd);
-
-    redirect($link ?: 'applicant/notifications.php');
 }
 
 $filter = sanitize_input($_GET['filter'] ?? 'all');
@@ -84,9 +89,13 @@ require_once __DIR__ . '/../includes/header.php';
     </div>
     <div class="action-controls-group">
         <?php if ($kpiStats['total_unread'] > 0): ?>
-        <a href="<?= BASE_URL ?>applicant/notifications.php?mark_all=1" class="btn btn-outline btn-sm" style="gap:6px;">
-            <i data-lucide="check-check" style="width:14px;height:14px;"></i> Mark All Read
-        </a>
+        <form method="POST" action="<?= BASE_URL ?>applicant/notifications.php" style="margin:0;display:inline-flex;">
+            <?php csrf_field(); ?>
+            <input type="hidden" name="action" value="mark_all">
+            <button type="submit" class="btn btn-outline btn-sm" style="gap:6px;">
+                <i data-lucide="check-check" style="width:14px;height:14px;"></i> Mark All Read
+            </button>
+        </form>
         <?php endif; ?>
     </div>
 </div>
@@ -177,28 +186,33 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
         <?php else: ?>
             <?php while ($n = mysqli_fetch_assoc($notifications)): ?>
-            <a href="<?= BASE_URL ?>applicant/notifications.php?mark=<?= $n['notification_id'] ?>"
-               style="display:flex;gap:14px;padding:16px 20px;border-bottom:1px solid var(--color-border);<?= $n['is_read'] ? 'background:var(--color-surface);' : 'background:rgba(16,84,48,0.04);' ?>color:inherit;text-decoration:none;transition:background var(--transition-fast);">
-                <div style="width:36px;height:36px;border-radius:50%;background:<?= $n['is_read'] ? 'var(--color-bg)' : 'rgba(16,84,48,0.12)' ?>;display:flex;align-items:center;justify-content:center;color:<?= $n['is_read'] ? 'var(--color-text-muted)' : 'var(--color-primary)' ?>;flex-shrink:0;">
-                    <i data-lucide="<?= $n['is_read'] ? 'bell' : 'bell-ring' ?>" style="width:17px;height:17px;"></i>
-                </div>
-                <div style="flex:1;">
-                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-                        <div style="font-weight:600;font-size:13.5px;color:var(--color-text);">
-                            <?= clean($n['title']) ?>
-                            <?php if (!$n['is_read']): ?>
-                                <span class="badge badge-info" style="font-size:10.5px;margin-left:6px;padding:2px 6px;">New</span>
-                            <?php endif; ?>
+            <form method="POST" action="<?= BASE_URL ?>applicant/notifications.php" style="margin:0;">
+                <?php csrf_field(); ?>
+                <input type="hidden" name="action" value="mark">
+                <input type="hidden" name="notification_id" value="<?= (int) $n['notification_id'] ?>">
+                <button type="submit"
+                   style="display:flex;width:100%;text-align:left;border:none;gap:14px;padding:16px 20px;border-bottom:1px solid var(--color-border);<?= $n['is_read'] ? 'background:var(--color-surface);' : 'background:rgba(16,84,48,0.04);' ?>color:inherit;font-family:inherit;cursor:pointer;transition:background var(--transition-fast);">
+                    <div style="width:36px;height:36px;border-radius:50%;background:<?= $n['is_read'] ? 'var(--color-bg)' : 'rgba(16,84,48,0.12)' ?>;display:flex;align-items:center;justify-content:center;color:<?= $n['is_read'] ? 'var(--color-text-muted)' : 'var(--color-primary)' ?>;flex-shrink:0;">
+                        <i data-lucide="<?= $n['is_read'] ? 'bell' : 'bell-ring' ?>" style="width:17px;height:17px;"></i>
+                    </div>
+                    <div style="flex:1;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+                            <div style="font-weight:600;font-size:13.5px;color:var(--color-text);">
+                                <?= clean($n['title']) ?>
+                                <?php if (!$n['is_read']): ?>
+                                    <span class="badge badge-info" style="font-size:10.5px;margin-left:6px;padding:2px 6px;">New</span>
+                                <?php endif; ?>
+                            </div>
+                            <span class="tabular" style="font-size:11.5px;color:var(--color-text-muted);white-space:nowrap;">
+                                <?= format_date($n['created_at'], 'M d, Y · h:i A') ?>
+                            </span>
                         </div>
-                        <span class="tabular" style="font-size:11.5px;color:var(--color-text-muted);white-space:nowrap;">
-                            <?= format_date($n['created_at'], 'M d, Y · h:i A') ?>
-                        </span>
+                        <div style="font-size:13px;color:var(--color-text-muted);line-height:1.5;">
+                            <?= clean($n['message']) ?>
+                        </div>
                     </div>
-                    <div style="font-size:13px;color:var(--color-text-muted);line-height:1.5;">
-                        <?= clean($n['message']) ?>
-                    </div>
-                </div>
-            </a>
+                </button>
+            </form>
             <?php endwhile; ?>
         <?php endif; ?>
     </div>
