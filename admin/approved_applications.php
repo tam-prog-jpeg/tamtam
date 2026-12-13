@@ -293,7 +293,7 @@ require_once __DIR__ . '/../includes/header.php';
                                 <div style="font-size:11px;color:var(--color-text-muted);max-width:170px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="<?= clean($app['college_name']) ?>"><?= clean($app['college_name']) ?></div>
                             <?php endif; ?>
                         </td>
-                        <td><span class="badge badge-secondary"><?= clean($app['applicant_type'] ?: 'Applicant') ?></span></td>
+                        <td><span class="badge badge-role-applicant">Applicant</span></td>
                         <td>
                             <span class="badge badge-secondary"><?= clean(get_application_category_label($app)) ?></span>
                             <div style="font-size:11px;color:var(--color-text-muted);max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:3px;" title="<?= clean($app['title']) ?>"><?= clean($app['title']) ?></div>

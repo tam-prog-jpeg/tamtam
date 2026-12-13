@@ -489,7 +489,7 @@ require_once __DIR__ . '/../includes/report_period_picker.php';
                             <div style="font-size:11px;color:var(--color-text-muted);max-width:170px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="<?= clean($a['college_name']) ?>"><?= clean($a['college_name']) ?></div>
                         <?php endif; ?>
                     </td>
-                    <td><span class="badge badge-secondary"><?= clean($a['applicant_type'] ?: 'Applicant') ?></span></td>
+                    <td><span class="badge badge-role-applicant">Applicant</span></td>
                     <td>
                         <span class="badge badge-secondary" style="font-size:10.5px;"><?= clean(get_application_category_label($a)) ?></span>
                         <div style="font-size:11px;color:var(--color-text-muted);max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:3px;" title="<?= clean($a['title']) ?>"><?= clean($a['title']) ?></div>

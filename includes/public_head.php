@@ -51,6 +51,8 @@ $pwaCssVer = @filemtime(__DIR__ . '/../assets/css/pwa.css') ?: time();
     <?php endif; ?>
     <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/public.css?v=<?= $pubCssVer ?>">
     <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/pwa.css?v=<?= $pwaCssVer ?>">
+    <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/ipophl_theme.css?v=<?= @filemtime(__DIR__ . '/../assets/css/ipophl_theme.css') ?: time() ?>">
+    <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/institutional_forms.css?v=<?= @filemtime(__DIR__ . '/../assets/css/institutional_forms.css') ?: time() ?>">
     <script src="<?= BASE_URL ?>assets/vendor/lucide.min.js?v=<?= @filemtime(__DIR__ . '/../assets/vendor/lucide.min.js') ?: '1' ?>" defer></script>
 </head>
 <body class="pub-body">

@@ -1,0 +1,90 @@
+/* Institutional IPO-style borders, cards, and progress milestones */
+:root { --ipo-form-border: #C9D2CC; --ipo-form-radius: 4px; }
+.card, .kpi-card, .pipeline-card, .dossier-header-card, .dossier-sheet,
+.dossier-table-box, .dossier-summary-box, .modal-box, .wiz-dialog, .prov-dialog,
+.pub-card, .pub-service-card, .pub-notice-board, .pub-hero-hub {
+    border-radius: var(--ipo-form-radius) !important;
+}
+.form-control, .form-select, .input, select, input[type="text"], input[type="email"],
+input[type="tel"], input[type="password"], input[type="number"], textarea {
+    border-radius: var(--ipo-form-radius) !important;
+    border-color: var(--ipo-form-border) !important;
+}
+.wiz-stepper {
+    grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0;
+    border: 1px solid var(--ipo-form-border); border-radius: var(--ipo-form-radius); overflow: hidden;
+}
+.wiz-step-item:not(:last-child) { border-right: 1px solid var(--ipo-form-border); }
+.wiz-step-btn { min-height: 54px; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; }
+.wiz-step-item.is-active .wiz-step-btn { background: #105430; color: #FFFFFF; }
+.wiz-step-item.is-active .wiz-step-dot { background: #FFFFFF; color: #105430; box-shadow: none; }
+.wiz-step-item.is-active .wiz-step-label { color: #FFFFFF; }
+.wiz-step-dot { border-radius: 2px; }
+.wiz-progress-track, .prov-progress-track, .reg-progress-track { height: 4px; border-radius: 0; }
+.wiz-progress-fill, .prov-progress-fill, .reg-progress-fill { border-radius: 0; }
+.pipeline-track { gap: 0; border: 1px solid var(--ipo-form-border); }
+.pipeline-step { min-height: 112px; padding: 14px; gap: 8px; border-right: 1px solid var(--ipo-form-border); }
+.pipeline-step:last-child { border-right: 0; }
+.pipeline-step-top { height: 30px; }
+.pipeline-node { width: 30px; height: 30px; border-radius: 2px; border-width: 1px; }
+.pipeline-connector { height: 1px; margin-left: 6px; }
+.pipeline-step.active { background: #F2F6F3; }
+.pipeline-step.active .pipeline-node { box-shadow: none; animation: none; }
+[data-theme="dark"] .pipeline-step.active { background: #1B2720; }
+
+/* Landing-page government service cards and process strips */
+.pub-hero-hub, .pub-notice-board, .pub-service-card, .pub-filing-step-card,
+.pub-faq-item, .pub-process-card { border-radius: var(--ipo-form-radius) !important; }
+
+.ipo-filing-receipt { display: none; }
+
+@media (max-width: 900px) {
+    .wiz-stepper { overflow-x: auto; grid-template-columns: repeat(4, minmax(150px, 1fr)); }
+    .pipeline-track { grid-template-columns: repeat(2, 1fr); }
+    .pipeline-step:nth-child(2) { border-right: 0; }
+    .pipeline-step:nth-child(-n+2) { border-bottom: 1px solid var(--ipo-form-border); }
+}
+@media (max-width: 600px) {
+    .pipeline-track { grid-template-columns: 1fr; }
+    .pipeline-step, .pipeline-step:nth-child(2) { border-right: 0; border-bottom: 1px solid var(--ipo-form-border); }
+    .pipeline-step:last-child { border-bottom: 0; }
+}
+
+@media print {
+    body.printing-receipt .app-shell, body.printing-receipt .sidebar,
+    body.printing-receipt .topbar, body.printing-receipt .sidebar-scrim,
+    body.printing-receipt .no-print, body.printing-receipt .pipeline-card,
+    body.printing-receipt .dossier-layout, body.printing-receipt .dossier-header-card,
+    body.printing-receipt .dossier-mobile-toc { display: none !important; }
+    body.printing-receipt .main-content, body.printing-receipt .page-body {
+        width: 100% !important; margin: 0 !important; padding: 0 !important;
+    }
+    body.printing-receipt .ipo-filing-receipt {
+        display: block !important; max-width: 780px; margin: 0 auto;
+        color: #111; background: #fff; font-family: Arial, sans-serif;
+    }
+    .ipo-receipt-head { display: grid; grid-template-columns: 72px 1fr; align-items: center; gap: 14px; padding: 12px 0 14px; border-bottom: 3px solid #105430; text-align: center; }
+    .ipo-receipt-head img { margin: 0 auto; }
+    .ipo-receipt-head p, .ipo-receipt-head h2, .ipo-receipt-head span { margin: 0; }
+    .ipo-receipt-head p { font-size: 13px; font-weight: 700; }
+    .ipo-receipt-head h2 { font-family: Merriweather, Georgia, serif; font-size: 21px; }
+    .ipo-receipt-head span { font-size: 11px; letter-spacing: 0.12em; }
+    .ipo-receipt-code-row { display: grid; grid-template-columns: 1.2fr 1fr 1fr; border: 1px solid #9DAAA2; border-top: 0; margin-bottom: 16px; }
+    .ipo-receipt-code-row div { min-height: 58px; padding: 8px 10px; border-right: 1px solid #9DAAA2; }
+    .ipo-receipt-code-row div:last-child { border-right: 0; }
+    .ipo-receipt-code-row span, .ipo-receipt-code-row strong { display: block; }
+    .ipo-receipt-code-row span { font-size: 9px; text-transform: uppercase; letter-spacing: 0.05em; }
+    .ipo-receipt-code-row strong { margin-top: 5px; font-size: 12px; }
+    .ipo-receipt-table { width: 100%; border-collapse: collapse; margin: 0 0 16px; }
+    .ipo-receipt-table th, .ipo-receipt-table td { border: 1px solid #9DAAA2; padding: 8px 10px; font-size: 11px; }
+    .ipo-receipt-table th { width: 28%; background: #EDF2EE; text-align: left; }
+    .ipo-receipt-progress { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid #9DAAA2; }
+    .ipo-receipt-step { padding: 8px; text-align: center; border-right: 1px solid #9DAAA2; }
+    .ipo-receipt-step:last-child { border-right: 0; }
+    .ipo-receipt-step span { display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center; border: 1px solid #9DAAA2; margin-right: 5px; }
+    .ipo-receipt-step.is-complete { background: #EDF5EF; }
+    .ipo-receipt-step.is-complete span { background: #105430; color: #fff; border-color: #105430; }
+    .ipo-receipt-step strong { font-size: 9px; }
+    .ipo-receipt-note { margin: 14px 0; padding: 9px 10px; border: 1px solid #9DAAA2; font-size: 9.5px; line-height: 1.5; }
+    .ipo-receipt-foot { display: flex; justify-content: space-between; border-top: 1px solid #9DAAA2; padding-top: 8px; font-size: 9px; }
+}

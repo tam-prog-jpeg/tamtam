@@ -369,7 +369,7 @@ require_once __DIR__ . '/../includes/header.php';
                                 <div style="font-size:11px;color:var(--color-text-muted);"><?= clean($a['college_code']) ?></div>
                             <?php endif; ?>
                         </td>
-                        <td><span class="badge badge-secondary"><?= clean($a['applicant_type'] ?: 'Applicant') ?></span></td>
+                        <td><span class="badge badge-role-applicant">Applicant</span></td>
                         <td>
                             <span class="badge badge-secondary"><?= clean(get_application_category_label($a)) ?></span>
                             <div style="font-size:11px;color:var(--color-text-muted);max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:3px;" title="<?= clean($a['title']) ?>"><?= clean($a['title']) ?></div>
@@ -380,9 +380,14 @@ require_once __DIR__ . '/../includes/header.php';
                         <td><span class="badge <?= status_badge_class($a['status']) ?>"><?= status_label($a['status']) ?></span></td>
                         <td class="tabular" style="font-family:var(--font-mono);font-size:11.5px;color:var(--color-text-muted);white-space:nowrap;"><?= format_date($a['submitted_at'], 'M d, Y') ?></td>
                         <td style="text-align:right;white-space:nowrap;">
-                            <a class="btn btn-outline btn-sm" href="<?= BASE_URL ?>applicant/application_view.php?id=<?= (int) $a['application_id'] ?>">
-                                <i data-lucide="eye" style="width:13px;height:13px;"></i> View
-                            </a>
+                            <div style="display:inline-flex;gap:6px;">
+                                <a class="btn btn-outline btn-sm" href="<?= BASE_URL ?>applicant/receipt.php?id=<?= (int) $a['application_id'] ?>" target="_blank" title="Official Filing Receipt">
+                                    <i data-lucide="receipt-text" style="width:13px;height:13px;"></i> Receipt
+                                </a>
+                                <a class="btn btn-outline btn-sm" href="<?= BASE_URL ?>applicant/application_view.php?id=<?= (int) $a['application_id'] ?>">
+                                    <i data-lucide="eye" style="width:13px;height:13px;"></i> View
+                                </a>
+                            </div>
                         </td>
                     </tr>
                     <?php endwhile; ?>

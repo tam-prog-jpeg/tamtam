@@ -788,10 +788,10 @@ document.addEventListener('DOMContentLoaded', function() {
                     $uFmtName = format_user_row_name($u);
                     $isSelf = (int)$u['user_id'] === (int)$_SESSION['user_id'];
                     $isDeletedRow = !empty($u['deleted_at']);
-                    $roleBadgeClass = match ($u['role_name']) {
-                        ROLE_ADMIN     => 'badge-primary',
-                        ROLE_EVALUATOR => 'badge-orange',
-                        ROLE_APPLICANT => 'badge-info',
+                    $roleBadgeClass = match (normalize_role_name($u['role_name'] ?? '')) {
+                        ROLE_ADMIN     => 'badge-role-admin',
+                        ROLE_EVALUATOR => 'badge-role-evaluator',
+                        ROLE_APPLICANT => 'badge-role-applicant',
                         default        => 'badge-secondary',
                     };
                 ?>

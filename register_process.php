@@ -52,7 +52,7 @@ $email            = otp_normalize_email($_POST['email'] ?? '');
 $password         = (string) ($_POST['password'] ?? '');
 $confirm_password = (string) ($_POST['confirm_password'] ?? '');
 $contact_number   = sanitize_input($_POST['contact_number'] ?? '');
-$applicant_type   = sanitize_input($_POST['applicant_type'] ?? 'Faculty');
+$applicant_type   = sanitize_input($_POST['applicant_type'] ?? 'Applicant');
 $college_id       = !empty($_POST['college_id']) ? (int) $_POST['college_id'] : 0;
 $department_id    = !empty($_POST['department_id']) ? (int) $_POST['department_id'] : null;
 $address          = sanitize_input($_POST['address'] ?? '');
@@ -94,8 +94,8 @@ if (strlen($username) < 4 || strlen($username) > 50) {
 } elseif (!preg_match('/^[A-Za-z0-9._@-]+$/', $username)) {
     $errors[] = 'Username may only contain letters, numbers, dots, underscores, @, or hyphens.';
 }
-if (!in_array($applicant_type, ['Student', 'Faculty', 'Staff'], true)) {
-    $errors[] = 'Please choose a valid applicant type.';
+if (!in_array($applicant_type, ['Applicant', 'Student', 'Faculty', 'Staff'], true)) {
+    $applicant_type = 'Applicant';
 }
 
 $collegeName = '—';

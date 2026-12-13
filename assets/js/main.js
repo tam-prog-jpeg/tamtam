@@ -1147,15 +1147,35 @@ function _renderPdfViewerItem() {
     pill.textContent = (ext || 'DOC').toUpperCase();
     pill.style.background = ext === 'pdf' ? '#105430' : '#B84718';
 
+    const isEvaluator = (document.body.dataset.appRole === 'Technical Evaluator');
+
     const newTabBtn = document.getElementById('pdfViewerNewTab');
-    newTabBtn.href = item.url;
+    if (isEvaluator) {
+        newTabBtn.style.display = 'none';
+        newTabBtn.removeAttribute('href');
+    } else {
+        newTabBtn.style.display = 'inline-flex';
+        newTabBtn.href = item.url;
+    }
 
     const dlBtn = document.getElementById('pdfViewerDownload');
-    dlBtn.href = dlUrl;
-    dlBtn.setAttribute('download', cleanTitle);
+    if (isEvaluator) {
+        dlBtn.style.display = 'none';
+        dlBtn.removeAttribute('href');
+        dlBtn.removeAttribute('download');
+    } else {
+        dlBtn.style.display = 'inline-flex';
+        dlBtn.href = dlUrl;
+        dlBtn.setAttribute('download', cleanTitle);
+    }
 
     const printBtn = document.getElementById('pdfViewerPrint');
-    printBtn.style.display = ext === 'pdf' ? 'inline-flex' : 'none';
+    printBtn.style.display = (!isEvaluator && ext === 'pdf') ? 'inline-flex' : 'none';
+
+    const overlayEl = document.getElementById('pdfViewerOverlay');
+    if (overlayEl) {
+        overlayEl.oncontextmenu = isEvaluator ? (ev) => { ev.preventDefault(); return false; } : null;
+    }
 
     const total = _pdfViewerState.gallery.length;
     const counter = document.getElementById('pdfViewerCounter');
@@ -1188,7 +1208,9 @@ function _renderPdfViewerItem() {
         const iframe = document.createElement('iframe');
         iframe.id = 'pdfViewerIframe';
         iframe.title = cleanTitle;
-        const hashSuffix = item.url.includes('#') ? '' : '#view=FitH&toolbar=1';
+        const hashSuffix = item.url.includes('#')
+            ? ''
+            : (isEvaluator ? '#view=FitH&toolbar=0&navpanes=0' : '#view=FitH&toolbar=1');
         iframe.src = item.url + hashSuffix;
         iframe.onload = hideLoader;
         wrap.appendChild(iframe);
@@ -1204,8 +1226,8 @@ function _renderPdfViewerItem() {
                 <div class="pdf-viewer-fallback">
                     <i data-lucide="alert-circle" style="width:42px;height:42px;color:#FDBA74;"></i>
                     <h3>Unable to Load Image</h3>
-                    <p>This legacy image attachment could not be rendered inline. Download it to inspect locally.</p>
-                    <a class="pdf-viewer-btn primary" href="${escapeHtml(dlUrl)}" download="${escapeHtml(cleanTitle)}">Download File</a>
+                    <p>This legacy image attachment could not be rendered inline.${isEvaluator ? '' : ' Download it to inspect locally.'}</p>
+                    ${isEvaluator ? '' : `<a class="pdf-viewer-btn primary" href="${escapeHtml(dlUrl)}" download="${escapeHtml(cleanTitle)}">Download File</a>`}
                 </div>`;
             if (typeof lucide !== 'undefined') lucide.createIcons();
         };
@@ -1218,12 +1240,12 @@ function _renderPdfViewerItem() {
                 <h3>Legacy .${escapeHtml(ext.toUpperCase() || 'FILE')} Attachment</h3>
                 <p>
                     Uploaded before the ZPPSU-IPO <strong>PDF-only</strong> document standard took effect.
-                    In-browser preview is only available for PDF files and images; download this legacy file to inspect it locally.
+                    ${isEvaluator ? 'Downloads are disabled for Technical Evaluators to protect applicant copyright.' : 'In-browser preview is only available for PDF files and images; download this legacy file to inspect it locally.'}
                 </p>
-                <a class="pdf-viewer-btn primary" href="${escapeHtml(dlUrl)}" download="${escapeHtml(cleanTitle)}" style="display:inline-flex;">
+                ${isEvaluator ? '' : `<a class="pdf-viewer-btn primary" href="${escapeHtml(dlUrl)}" download="${escapeHtml(cleanTitle)}" style="display:inline-flex;">
                     <i data-lucide="download" style="width:15px;height:15px;"></i>
                     Download Legacy File
-                </a>
+                </a>`}
             </div>`;
         if (typeof lucide !== 'undefined') lucide.createIcons();
     }

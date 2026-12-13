@@ -252,6 +252,9 @@ require_once __DIR__ . '/../includes/header.php';
                     <i data-lucide="stamp" style="width:14px;height:14px;"></i> Final Sign-Off
                 </a>
             <?php endif; ?>
+            <a href="<?= BASE_URL ?>applicant/receipt.php?id=<?= (int) $applicationId ?>" class="btn btn-outline btn-sm" target="_blank">
+                <i data-lucide="file-text" style="width:14px;height:14px;"></i> Application Form
+            </a>
             <button type="button" onclick="window.print()" class="btn btn-outline btn-sm">
                 <i data-lucide="printer" style="width:14px;height:14px;"></i> Print Dossier
             </button>
@@ -281,6 +284,8 @@ require_once __DIR__ . '/../includes/header.php';
         </div>
     </dl>
 </section>
+
+<?= render_ipophl_workflow_tracker((string) ($application['status'] ?? 'pending')) ?>
 
 <!-- Mobile / Tablet Horizontal Section Jump Bar -->
 <nav class="dossier-mobile-toc no-print" data-dossier-toc aria-label="Dossier sections">

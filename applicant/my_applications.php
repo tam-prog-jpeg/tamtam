@@ -293,7 +293,7 @@ document.addEventListener('DOMContentLoaded', function() {
                             <div style="font-size:11px;color:var(--color-text-muted);"><?= clean($a['college_code']) ?></div>
                         <?php endif; ?>
                     </td>
-                    <td><span class="badge badge-secondary"><?= clean($a['applicant_type'] ?: 'Applicant') ?></span></td>
+                    <td><span class="badge badge-role-applicant">Applicant</span></td>
                     <td>
                         <span class="badge badge-secondary" style="font-weight:500;">
                             <?= clean(get_application_category_label($a)) ?>
@@ -312,10 +312,15 @@ document.addEventListener('DOMContentLoaded', function() {
                         <?= format_date($a['submitted_at'], 'M d, Y') ?>
                     </td>
                     <td style="text-align:right;white-space:nowrap;">
-                        <a class="btn btn-outline btn-sm" href="<?= BASE_URL ?>applicant/application_view.php?id=<?= (int) $a['application_id'] ?>" title="View Application Dossier">
+                        <div style="display:inline-flex;gap:6px;">
+                            <a class="btn btn-outline btn-sm" href="<?= BASE_URL ?>applicant/receipt.php?id=<?= (int) $a['application_id'] ?>" target="_blank" title="Official Filing Receipt">
+                                <i data-lucide="receipt-text" style="width:13px;height:13px;"></i> Receipt
+                            </a>
+                            <a class="btn btn-outline btn-sm" href="<?= BASE_URL ?>applicant/application_view.php?id=<?= (int) $a['application_id'] ?>" title="View Application Dossier">
                             <i data-lucide="eye" style="width:13px;height:13px;"></i>
                             View
                         </a>
+                        </div>
                     </td>
                 </tr>
                 <?php endwhile; ?>

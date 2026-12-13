@@ -1,0 +1,1030 @@
+/**
+ * assets/css/ipophl_theme.css
+ * -----------------------------------------------------------------
+ * IPOPHL (ipophil.gov.ph) Color Scheme, Crisp Borders, Typography,
+ * and Connected Chevron Progress Trackers across:
+ *   - Public / Landing Pages (index.php, services.php, about.php, announcements.php)
+ *   - Auth & Registration (login.php, register.php)
+ *   - Applicant Portal (dashboard, my_applications, wizard modal, application_view)
+ *   - Admin Portal (dashboard, applications, users, application_view, documents)
+ *   - Technical Evaluator Portal (dashboard, evaluations, evaluation_view, evaluate_application)
+ *
+ * IPOPHL Reference Palette:
+ *   - Orange / Amber : #F29120
+ *   - Teal / Emerald : #2F9E7D
+ *   - Steel Blue     : #4A6B8C
+ *   - Cool Slate     : #9BA3A9
+ * -----------------------------------------------------------------
+ */
+
+/* =================================================================
+   1. IPOPHL COLOR TOKENS & FONT HIERARCHY (LIGHT + DARK MODE)
+   ================================================================= */
+:root {
+    --ipophl-radius: 2px;
+    --ipophl-orange: #F29120;
+    --ipophl-teal: #2F9E7D;
+    --ipophl-blue: #4A6B8C;
+    --ipophl-slate: #AEB4B8;
+    --ipophl-border: #C5CDD3;
+    --ipophl-border-strong: #8F99A1;
+    --ipophl-chev-active: #005B96;
+    --ipophl-chev-active-tip: #00416D;
+    --ipophl-chev-done: #E4EEF6;
+    --ipophl-chev-done-tip: #005B96;
+    --ipophl-chev-idle-num: #B8BEC2;
+    --ipophl-chev-idle-bg: #F4F5F6;
+    --ipophl-chev-idle-txt: #5F6970;
+    /* Bolder interior surface tints paired with IPOPHL borders */
+    --ipophl-tint-orange: #FFEED9;
+    --ipophl-tint-teal: #E2F4ED;
+    --ipophl-tint-blue: #E4EEF6;
+    --ipophl-tint-slate: #EBEEF2;
+    --ipophl-ink-orange: #422604;
+    --ipophl-ink-teal: #0B3327;
+    --ipophl-ink-blue: #142A3F;
+    --ipophl-ink-slate: #222B33;
+    --ipophl-ink-strong: #0E151C;
+    --ipophl-font: "Public Sans", "Open Sans", system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+}
+
+[data-theme="dark"] {
+    --ipophl-orange: #E58A1E;
+    --ipophl-teal: #34A885;
+    --ipophl-blue: #5D84AA;
+    --ipophl-slate: #5A636E;
+    --ipophl-border: #30363D;
+    --ipophl-border-strong: #4B5563;
+    --ipophl-chev-active: #1F6FEB;
+    --ipophl-chev-active-tip: #1158C7;
+    --ipophl-chev-done: #152230;
+    --ipophl-chev-done-tip: #1F6FEB;
+    --ipophl-chev-idle-num: #2D333B;
+    --ipophl-chev-idle-bg: #161B22;
+    --ipophl-chev-idle-txt: #8B949E;
+    --ipophl-tint-orange: #291E12;
+    --ipophl-tint-teal: #112921;
+    --ipophl-tint-blue: #152230;
+    --ipophl-tint-slate: #1A2027;
+    --ipophl-ink-orange: #FCD9A8;
+    --ipophl-ink-teal: #A7F3D0;
+    --ipophl-ink-blue: #BFDBFE;
+    --ipophl-ink-slate: #D0D7DE;
+    --ipophl-ink-strong: #F0F6FC;
+}
+
+/* IPOPHL Clean Sans-Serif Typography across portals & cards */
+body,
+.card-header h3,
+.dossier-title,
+.dossier-section-title,
+.sub-header-left h1,
+.dash-hero-title,
+.pub-h1,
+.pub-h2,
+.pub-service-card h3 {
+    font-family: var(--ipophl-font) !important;
+}
+
+/* =================================================================
+   2. CRISP IPOPHL COLORED BORDERS (ADMIN, APPLICANT, EVALUATOR, AUTH)
+   ================================================================= */
+.card,
+.kpi-card,
+.dossier-header-card,
+.dossier-sheet,
+.dossier-rail-card,
+.dossier-table-box,
+.staff-table-card,
+.staff-toolbar,
+.dash-pipeline-card,
+.pipeline-card,
+.ipophl-chevron-card,
+.modal,
+.wiz-dialog.is-sheet,
+.auth-card,
+.reg-card,
+.pub-card,
+.pub-news-card,
+.pub-service-card,
+.pub-empty-box,
+.pub-eligibility-bar,
+.pub-hero-stage,
+.pub-notices-rail,
+.pub-stat-strip,
+.ipfd-group,
+.ipfd-banner,
+.filing-step-card,
+.wiz-checklist-box {
+    border-radius: var(--ipophl-radius) !important;
+    border-width: 2px !important;
+    border-style: solid !important;
+}
+
+/* Default card/sheet border + crisp tinted interior header */
+.card,
+.staff-table-card,
+.dossier-table-box,
+.modal,
+.wiz-dialog.is-sheet,
+.auth-card,
+.reg-card {
+    border-color: var(--ipophl-blue) !important;
+}
+
+.card > .card-header,
+.staff-table-card > .card-header,
+.dossier-header-card,
+.dossier-rail-card {
+    background: var(--ipophl-tint-blue) !important;
+}
+
+.card > .card-header h3,
+.staff-table-card > .card-header h3,
+.dossier-header-card .dossier-title,
+.dossier-rail-card .dossier-rail-title {
+    color: var(--ipophl-ink-strong) !important;
+}
+
+.staff-toolbar,
+.dash-pipeline-card,
+.pipeline-card,
+.ipophl-chevron-card {
+    border-color: var(--ipophl-blue) !important;
+    background: var(--ipophl-tint-blue) !important;
+}
+
+.staff-toolbar *,
+.dash-pipeline-card .dash-pipeline-title,
+.pipeline-card .pipeline-header h3,
+.ipophl-chevron-card .ipophl-chevron-head h3 {
+    color: var(--ipophl-ink-strong);
+}
+
+.dossier-header-card,
+.dossier-rail-card {
+    border-color: var(--ipophl-blue) !important;
+}
+
+/* KPI Grid 4-Card IPOPHL Color Cycle (Border + Matching Interior Tint + AAA Legible Ink) */
+.kpi-grid > .kpi-card:nth-child(4n + 1),
+.kpi-grid > a.kpi-card:nth-child(4n + 1) {
+    border-color: var(--ipophl-orange) !important;
+    background: var(--ipophl-tint-orange) !important;
+}
+.kpi-grid > .kpi-card:nth-child(4n + 1) .kpi-label,
+.kpi-grid > a.kpi-card:nth-child(4n + 1) .kpi-label,
+.kpi-grid > .kpi-card:nth-child(4n + 1) .kpi-foot,
+.kpi-grid > a.kpi-card:nth-child(4n + 1) .kpi-foot,
+.kpi-grid > .kpi-card:nth-child(4n + 1) .kpi-sub,
+.kpi-grid > a.kpi-card:nth-child(4n + 1) .kpi-sub {
+    color: var(--ipophl-ink-orange) !important;
+}
+
+.kpi-grid > .kpi-card:nth-child(4n + 2),
+.kpi-grid > a.kpi-card:nth-child(4n + 2) {
+    border-color: var(--ipophl-teal) !important;
+    background: var(--ipophl-tint-teal) !important;
+}
+.kpi-grid > .kpi-card:nth-child(4n + 2) .kpi-label,
+.kpi-grid > a.kpi-card:nth-child(4n + 2) .kpi-label,
+.kpi-grid > .kpi-card:nth-child(4n + 2) .kpi-foot,
+.kpi-grid > a.kpi-card:nth-child(4n + 2) .kpi-foot,
+.kpi-grid > .kpi-card:nth-child(4n + 2) .kpi-sub,
+.kpi-grid > a.kpi-card:nth-child(4n + 2) .kpi-sub {
+    color: var(--ipophl-ink-teal) !important;
+}
+
+.kpi-grid > .kpi-card:nth-child(4n + 3),
+.kpi-grid > a.kpi-card:nth-child(4n + 3) {
+    border-color: var(--ipophl-blue) !important;
+    background: var(--ipophl-tint-blue) !important;
+}
+.kpi-grid > .kpi-card:nth-child(4n + 3) .kpi-label,
+.kpi-grid > a.kpi-card:nth-child(4n + 3) .kpi-label,
+.kpi-grid > .kpi-card:nth-child(4n + 3) .kpi-foot,
+.kpi-grid > a.kpi-card:nth-child(4n + 3) .kpi-foot,
+.kpi-grid > .kpi-card:nth-child(4n + 3) .kpi-sub,
+.kpi-grid > a.kpi-card:nth-child(4n + 3) .kpi-sub {
+    color: var(--ipophl-ink-blue) !important;
+}
+
+.kpi-grid > .kpi-card:nth-child(4n + 4),
+.kpi-grid > a.kpi-card:nth-child(4n + 4) {
+    border-color: var(--ipophl-slate) !important;
+    background: var(--ipophl-tint-slate) !important;
+}
+.kpi-grid > .kpi-card:nth-child(4n + 4) .kpi-label,
+.kpi-grid > a.kpi-card:nth-child(4n + 4) .kpi-label,
+.kpi-grid > .kpi-card:nth-child(4n + 4) .kpi-foot,
+.kpi-grid > a.kpi-card:nth-child(4n + 4) .kpi-foot,
+.kpi-grid > .kpi-card:nth-child(4n + 4) .kpi-sub,
+.kpi-grid > a.kpi-card:nth-child(4n + 4) .kpi-sub {
+    color: var(--ipophl-ink-slate) !important;
+}
+
+.kpi-grid .kpi-value {
+    color: var(--ipophl-ink-strong) !important;
+}
+
+/* Dossier Main Sections — consistent IPOPHL Steel Blue */
+.dossier-main > .dossier-sheet {
+    border-color: var(--ipophl-blue) !important;
+    background: var(--ipophl-tint-blue) !important;
+}
+.dossier-main > .dossier-sheet .dossier-section-title {
+    color: var(--ipophl-ink-strong) !important;
+}
+
+/* Card Headers crisp bottom border */
+.card-header,
+.staff-table-card .card-header {
+    border-bottom: 2px solid var(--ipophl-blue) !important;
+}
+
+/* =================================================================
+   2B. EVERY TABLE (BOLDER IPOPHL BORDERS + TINTED HEADERS & ROWS)
+   ================================================================= */
+.table-wrap {
+    border-radius: 2px !important;
+}
+
+.data-table,
+.disclosure-table,
+.dossier-narrative-table,
+.ipfd-table {
+    border-collapse: collapse !important;
+    border: 2px solid var(--ipophl-blue) !important;
+}
+
+.data-table thead th,
+.disclosure-table th[scope="row"],
+.dossier-narrative-table .narr-head-row th,
+.ipfd-table th[scope="row"] {
+    background: var(--ipophl-tint-blue) !important;
+    color: var(--ipophl-ink-blue) !important;
+    border-bottom: 2px solid var(--ipophl-blue) !important;
+    border-right: 1px solid rgba(74, 107, 140, 0.25) !important;
+    font-weight: 700 !important;
+}
+
+.data-table tbody td,
+.disclosure-table td,
+.dossier-narrative-table .narr-body-row td,
+.ipfd-table td {
+    border-bottom: 1.5px solid rgba(74, 107, 140, 0.28) !important;
+    border-right: 1px solid rgba(74, 107, 140, 0.16) !important;
+    color: var(--ipophl-ink-strong);
+}
+
+.data-table tbody tr:nth-child(even) {
+    background: rgba(74, 107, 140, 0.04) !important;
+}
+
+.data-table tbody tr:hover {
+    background: rgba(47, 158, 125, 0.09) !important;
+}
+
+[data-theme="dark"] .data-table tbody tr:nth-child(even) {
+    background: rgba(93, 132, 170, 0.05) !important;
+}
+
+[data-theme="dark"] .data-table tbody tr:hover {
+    background: rgba(52, 168, 133, 0.12) !important;
+}
+
+/* Inline announcement cards inside applicant/admin/evaluator dashboards */
+.card-body [style*="border-radius:11px"] {
+    border-radius: 2px !important;
+    border: 1.5px solid var(--ipophl-teal) !important;
+    background: var(--ipophl-tint-teal) !important;
+}
+.card-body [style*="border-radius:11px"] strong {
+    color: var(--ipophl-ink-strong) !important;
+}
+.card-body [style*="border-radius:11px"] p,
+.card-body [style*="border-radius:11px"] span {
+    color: var(--ipophl-ink-teal) !important;
+}
+
+.form-control,
+.btn,
+.staff-search-input,
+.staff-tab-pill,
+.category-pill,
+.copy-code-btn,
+.tracking-chip {
+    border-radius: var(--ipophl-radius) !important;
+}
+
+.form-control:focus,
+.staff-search-input:focus {
+    border-color: var(--ipophl-blue) !important;
+}
+
+.badge,
+.badge-pdf,
+.badge-legacy,
+.verified-pill,
+.unverified-pill {
+    border-radius: 2px !important;
+}
+
+/* =================================================================
+   3. DISTINCT ROLE BADGES (USER MANAGEMENT & TABLES)
+   - Staff / Administrator : Solid IPOPHL Steel-Navy Blue (#2B4C7E)
+   - Technical Evaluator   : IPOPHL Warm Amber/Orange (#F29120)
+   - Applicant             : IPOPHL Teal/Emerald (#2F9E7D)
+   ================================================================= */
+.badge-role-admin {
+    background: #2B4C7E !important;
+    color: #FFFFFF !important;
+    border: 1px solid #1E375C !important;
+    font-weight: 700 !important;
+}
+
+.badge-role-evaluator {
+    background: #FFF4E5 !important;
+    color: #9A4E00 !important;
+    border: 1px solid #F29120 !important;
+    font-weight: 700 !important;
+}
+
+.badge-role-applicant {
+    background: #E6F4EF !important;
+    color: #0F5E45 !important;
+    border: 1px solid #2F9E7D !important;
+    font-weight: 700 !important;
+}
+
+[data-theme="dark"] .badge-role-admin {
+    background: #1F6FEB !important;
+    color: #FFFFFF !important;
+    border-color: #388BFD !important;
+}
+
+[data-theme="dark"] .badge-role-evaluator {
+    background: rgba(242, 145, 32, 0.16) !important;
+    color: #FDBA74 !important;
+    border-color: #F29120 !important;
+}
+
+[data-theme="dark"] .badge-role-applicant {
+    background: rgba(47, 158, 125, 0.18) !important;
+    color: #6EE7B7 !important;
+    border-color: #2F9E7D !important;
+}
+
+/* =================================================================
+   4. LANDING PAGE IPOPHL SERVICE CARDS (MATCHING IPOPHIL.GOV.PH)
+   ================================================================= */
+.pub-services-grid {
+    gap: 18px !important;
+}
+
+.pub-service-card {
+    border-radius: 2px !important;
+    box-shadow: none !important;
+    padding: 24px 22px 22px !important;
+    transition: border-color 160ms ease, transform 160ms ease, box-shadow 160ms ease !important;
+}
+
+.pub-service-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08) !important;
+}
+
+/* Card 1 (Deep IPOPHL Amber-Orange Solid - WCAG AA >= 4.8:1 with white) */
+.pub-service-card:nth-child(4n + 1) {
+    background: #B85600 !important;
+    border-color: #B85600 !important;
+    color: #FFFFFF !important;
+}
+.pub-service-card:nth-child(4n + 1) h3,
+.pub-service-card:nth-child(4n + 1) p,
+.pub-service-card:nth-child(4n + 1) .pub-service-meta,
+.pub-service-card:nth-child(4n + 1) .pub-service-meta *,
+.pub-service-card:nth-child(4n + 1) dt,
+.pub-service-card:nth-child(4n + 1) dd,
+.pub-service-card:nth-child(4n + 1) span {
+    color: #FFFFFF !important;
+}
+.pub-service-card:nth-child(4n + 1) .pub-service-meta {
+    border-top-color: rgba(255, 255, 255, 0.35) !important;
+    border-bottom-color: rgba(255, 255, 255, 0.35) !important;
+}
+.pub-service-card:nth-child(4n + 1) .pub-service-icon,
+.pub-service-card:nth-child(4n + 1) .pub-service-badge {
+    background: rgba(255, 255, 255, 0.18) !important;
+    color: #FFFFFF !important;
+    border-color: rgba(255, 255, 255, 0.35) !important;
+    border-radius: 2px !important;
+}
+.pub-service-card:nth-child(4n + 1) .pub-text-action,
+.pub-service-card:nth-child(4n + 1) .pub-text-action * {
+    background: #F2F4F5 !important;
+    color: #1A1A1A !important;
+}
+
+/* Card 2 (Tinted Warm Ivory + Orange Border) */
+.pub-service-card:nth-child(4n + 2) {
+    background: var(--ipophl-tint-orange) !important;
+    border-color: var(--ipophl-orange) !important;
+}
+
+/* Card 3 (Deep IPOPHL Slate Solid - WCAG AA >= 6.0:1 with white) */
+.pub-service-card:nth-child(4n + 3) {
+    background: #5A646B !important;
+    border-color: #5A646B !important;
+    color: #FFFFFF !important;
+}
+.pub-service-card:nth-child(4n + 3) h3,
+.pub-service-card:nth-child(4n + 3) p,
+.pub-service-card:nth-child(4n + 3) .pub-service-meta,
+.pub-service-card:nth-child(4n + 3) .pub-service-meta *,
+.pub-service-card:nth-child(4n + 3) dt,
+.pub-service-card:nth-child(4n + 3) dd {
+    color: #FFFFFF !important;
+}
+.pub-service-card:nth-child(4n + 3) .pub-service-meta {
+    border-top-color: rgba(255, 255, 255, 0.4) !important;
+    border-bottom-color: rgba(255, 255, 255, 0.4) !important;
+}
+.pub-service-card:nth-child(4n + 3) .pub-service-icon,
+.pub-service-card:nth-child(4n + 3) .pub-service-badge {
+    background: rgba(255, 255, 255, 0.22) !important;
+    color: #FFFFFF !important;
+    border-color: rgba(255, 255, 255, 0.4) !important;
+    border-radius: 2px !important;
+}
+.pub-service-card:nth-child(4n + 3) .pub-text-action,
+.pub-service-card:nth-child(4n + 3) .pub-text-action * {
+    background: #F2F4F5 !important;
+    color: #1A1A1A !important;
+}
+
+/* Card 4 (Tinted Mint-Teal + Teal Border) */
+.pub-service-card:nth-child(4n + 4) {
+    background: var(--ipophl-tint-teal) !important;
+    border-color: var(--ipophl-teal) !important;
+}
+
+/* Second row accents (5th Deep Teal Solid >= 5.6:1, 6th Tinted Blue + Steel Blue Border) */
+.pub-service-card:nth-child(6n + 5) {
+    background: #1E7259 !important;
+    border-color: #1E7259 !important;
+    color: #FFFFFF !important;
+}
+.pub-service-card:nth-child(6n + 5) h3,
+.pub-service-card:nth-child(6n + 5) p,
+.pub-service-card:nth-child(6n + 5) .pub-service-meta,
+.pub-service-card:nth-child(6n + 5) .pub-service-meta * {
+    color: #FFFFFF !important;
+}
+.pub-service-card:nth-child(6n + 5) .pub-service-meta {
+    border-top-color: rgba(255, 255, 255, 0.35) !important;
+    border-bottom-color: rgba(255, 255, 255, 0.35) !important;
+}
+.pub-service-card:nth-child(6n + 5) .pub-text-action,
+.pub-service-card:nth-child(6n + 5) .pub-text-action * {
+    background: #F2F4F5 !important;
+    color: #1A1A1A !important;
+}
+.pub-service-card:nth-child(6n + 6) {
+    background: var(--ipophl-tint-blue) !important;
+    border-color: var(--ipophl-blue) !important;
+}
+
+.pub-service-card .pub-service-icon,
+.pub-service-card .pub-service-badge {
+    border-radius: 2px !important;
+}
+
+.pub-service-card h3 {
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    font-size: 15.5px !important;
+}
+
+.pub-service-card .pub-text-action {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    margin-top: auto;
+    padding: 8px 18px !important;
+    border-radius: 999px !important;
+    background: #EAECEF;
+    color: #222222;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    text-decoration: none;
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    align-self: flex-start;
+}
+
+.pub-service-card .pub-text-action:hover {
+    filter: brightness(0.95);
+}
+
+[data-theme="dark"] .pub-service-card:nth-child(4n + 2),
+[data-theme="dark"] .pub-service-card:nth-child(4n + 4),
+[data-theme="dark"] .pub-service-card:nth-child(6n + 6) {
+    background: #161B22 !important;
+}
+
+/* =================================================================
+   5. IPOPHL CHEVRON / RIBBON PROGRESS STEPPER (UNIFIED COMPONENT)
+   ================================================================= */
+.wiz-dialog.is-sheet .wiz-stepper,
+.reg-progress-head .reg-stepper,
+.prov-progress-header .prov-stepper {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    gap: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    list-style: none !important;
+    border: 1.5px solid var(--ipophl-blue) !important;
+    border-radius: 2px !important;
+    overflow: hidden;
+    background: var(--ipophl-chev-idle-bg) !important;
+}
+
+.wiz-dialog.is-sheet .wiz-step-item,
+.reg-progress-head .reg-step-item,
+.prov-progress-header .prov-stepper-item {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+    border-right: 1px solid var(--ipophl-border) !important;
+}
+
+.wiz-dialog.is-sheet .wiz-step-item:last-child,
+.reg-progress-head .reg-step-item:last-child,
+.prov-progress-header .prov-stepper-item:last-child {
+    border-right: none !important;
+}
+
+.wiz-dialog.is-sheet .wiz-step-btn,
+.reg-progress-head .reg-step-btn,
+.prov-progress-header .prov-stepper-btn {
+    width: 100% !important;
+    height: 100% !important;
+    min-height: 44px;
+    padding: 0 10px 0 0 !important;
+    margin: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: var(--ipophl-chev-idle-bg) !important;
+    color: var(--ipophl-chev-idle-txt) !important;
+    display: flex !important;
+    align-items: stretch !important;
+    justify-content: flex-start !important;
+    gap: 10px !important;
+    text-align: left !important;
+    transition: background-color 150ms ease, color 150ms ease !important;
+}
+
+.wiz-dialog.is-sheet .wiz-step-dot,
+.reg-progress-head .reg-step-dot,
+.prov-progress-header .prov-stepper-num {
+    flex: 0 0 42px !important;
+    width: 42px !important;
+    height: auto !important;
+    min-height: 44px !important;
+    border-radius: 0 !important;
+    background: var(--ipophl-chev-idle-num) !important;
+    color: #FFFFFF !important;
+    font-family: var(--ipophl-font) !important;
+    font-size: 16px !important;
+    font-weight: 800 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding-right: 6px !important;
+    margin: 0 !important;
+    clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 0 100%);
+    box-shadow: none !important;
+}
+
+.wiz-dialog.is-sheet .wiz-step-label,
+.reg-progress-head .reg-step-text,
+.prov-progress-header .prov-stepper-label {
+    display: flex !important;
+    flex-direction: column;
+    justify-content: center;
+    padding: 6px 4px 6px 0;
+    min-width: 0;
+    font-size: 12.5px !important;
+    font-weight: 600 !important;
+    line-height: 1.25 !important;
+}
+
+.reg-progress-head .reg-step-title {
+    font-size: 12.5px !important;
+    font-weight: 600 !important;
+    color: inherit !important;
+}
+.reg-progress-head .reg-step-sub {
+    font-size: 10.5px !important;
+    opacity: 0.78;
+}
+
+.wiz-dialog.is-sheet .wiz-step-item.is-active .wiz-step-btn,
+.reg-progress-head .reg-step-item.is-active .reg-step-btn,
+.prov-progress-header .prov-stepper-item.is-active .prov-stepper-btn {
+    background: var(--ipophl-chev-active) !important;
+    color: #FFFFFF !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+
+.wiz-dialog.is-sheet .wiz-step-item.is-active .wiz-step-dot,
+.reg-progress-head .reg-step-item.is-active .reg-step-dot,
+.prov-progress-header .prov-stepper-item.is-active .prov-stepper-num {
+    background: var(--ipophl-chev-active-tip) !important;
+    color: #FFFFFF !important;
+}
+
+.reg-progress-head .reg-step-item.is-active .reg-step-title,
+.reg-progress-head .reg-step-item.is-active .reg-step-sub,
+.wiz-dialog.is-sheet .wiz-step-item.is-active .wiz-step-label,
+.prov-progress-header .prov-stepper-item.is-active .prov-stepper-label {
+    color: #FFFFFF !important;
+    font-weight: 700 !important;
+}
+
+.wiz-dialog.is-sheet .wiz-step-item.is-completed .wiz-step-btn,
+.reg-progress-head .reg-step-item.is-completed .reg-step-btn,
+.prov-progress-header .prov-stepper-item.is-done .prov-stepper-btn {
+    background: var(--ipophl-chev-done) !important;
+    color: var(--ipophl-ink-blue) !important;
+}
+
+[data-theme="dark"] .wiz-dialog.is-sheet .wiz-step-item.is-completed .wiz-step-btn,
+[data-theme="dark"] .reg-progress-head .reg-step-item.is-completed .reg-step-btn,
+[data-theme="dark"] .prov-progress-header .prov-stepper-item.is-done .prov-stepper-btn {
+    background: var(--ipophl-chev-done) !important;
+    color: var(--ipophl-ink-blue) !important;
+}
+
+.wiz-dialog.is-sheet .wiz-step-item.is-completed .wiz-step-dot,
+.reg-progress-head .reg-step-item.is-completed .reg-step-dot,
+.prov-progress-header .prov-stepper-item.is-done .prov-stepper-num {
+    background: var(--ipophl-chev-done-tip) !important;
+    color: #FFFFFF !important;
+}
+
+.wiz-dialog.is-sheet .wiz-progress-track,
+.reg-progress-head .reg-progress-track,
+.prov-progress-header .prov-progress-track {
+    height: 3px !important;
+    border-radius: 0 !important;
+    margin-top: 8px !important;
+}
+
+.wiz-dialog.is-sheet .wiz-progress-fill,
+.reg-progress-head .reg-progress-fill,
+.prov-progress-header .prov-progress-fill {
+    border-radius: 0 !important;
+    background: var(--ipophl-chev-active) !important;
+}
+
+/* Applicant Application Dossier Pipeline (.pipeline-track) */
+.pipeline-card .pipeline-track {
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 0 !important;
+    padding: 0 !important;
+    border: 1.5px solid var(--ipophl-blue) !important;
+    border-radius: 2px !important;
+    overflow: hidden;
+    background: var(--ipophl-chev-idle-bg) !important;
+}
+
+.pipeline-card .pipeline-step {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    padding: 0 !important;
+    gap: 10px !important;
+    min-height: 44px !important;
+    border-right: 1px solid var(--ipophl-border) !important;
+    background: var(--ipophl-chev-idle-bg);
+}
+
+.pipeline-card .pipeline-step:last-child {
+    border-right: none !important;
+}
+
+.pipeline-card .pipeline-step-top {
+    flex: 0 0 42px !important;
+    width: 42px !important;
+    height: 44px !important;
+    margin: 0 !important;
+    display: flex !important;
+    align-items: stretch !important;
+}
+
+.pipeline-card .pipeline-connector {
+    display: none !important;
+}
+
+.pipeline-card .pipeline-node {
+    width: 42px !important;
+    height: 44px !important;
+    min-height: 44px !important;
+    border-radius: 0 !important;
+    border: none !important;
+    background: var(--ipophl-chev-idle-num) !important;
+    color: #FFFFFF !important;
+    font-weight: 800 !important;
+    font-size: 16px !important;
+    padding-right: 6px;
+    clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 0 100%);
+    box-shadow: none !important;
+}
+
+.pipeline-card .pipeline-step-body {
+    padding: 6px 8px 6px 0 !important;
+    text-align: left !important;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+}
+
+.pipeline-card .pipeline-step-title {
+    font-size: 12.5px !important;
+    font-weight: 700 !important;
+    line-height: 1.2;
+}
+
+.pipeline-card .pipeline-step-desc {
+    display: none !important;
+}
+
+.pipeline-card .pipeline-step.active {
+    background: var(--ipophl-chev-active) !important;
+}
+.pipeline-card .pipeline-step.active .pipeline-node {
+    background: var(--ipophl-chev-active-tip) !important;
+}
+.pipeline-card .pipeline-step.active .pipeline-step-title,
+.pipeline-card .pipeline-step.active .pipeline-step-desc {
+    color: #FFFFFF !important;
+}
+
+.pipeline-card .pipeline-step.completed,
+.pipeline-card .pipeline-step.success {
+    background: var(--ipophl-chev-done) !important;
+    color: var(--ipophl-ink-blue) !important;
+}
+.pipeline-card .pipeline-step.completed .pipeline-step-title,
+.pipeline-card .pipeline-step.completed .pipeline-step-desc,
+.pipeline-card .pipeline-step.success .pipeline-step-title,
+.pipeline-card .pipeline-step.success .pipeline-step-desc {
+    color: var(--ipophl-ink-blue) !important;
+}
+.pipeline-card .pipeline-step.completed .pipeline-node,
+.pipeline-card .pipeline-step.success .pipeline-node {
+    background: var(--ipophl-chev-done-tip) !important;
+}
+
+.pipeline-card .pipeline-step.warning {
+    background: #FFF4E5 !important;
+}
+.pipeline-card .pipeline-step.warning .pipeline-node {
+    background: #F29120 !important;
+}
+.pipeline-card .pipeline-step.warning .pipeline-step-title {
+    color: #9A4E00 !important;
+}
+
+.pipeline-card .pipeline-step.danger {
+    background: #FEE2E2 !important;
+}
+.pipeline-card .pipeline-step.danger .pipeline-node {
+    background: #B91C1C !important;
+}
+.pipeline-card .pipeline-step.danger .pipeline-step-title {
+    color: #991B1B !important;
+}
+
+/* Reusable Compact IPOPHL Chevron Workflow Tracker (Admin & Evaluator Dossiers) */
+.ipophl-chevron-card {
+    background: var(--color-surface, #FFFFFF);
+    border: 1.5px solid var(--ipophl-teal);
+    border-radius: 2px;
+    padding: 16px 18px;
+    margin-bottom: 20px;
+}
+
+.ipophl-chevron-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.ipophl-chevron-head h3 {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--color-text, #161816);
+}
+
+.ipophl-chevron-track {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    border: 1.5px solid var(--ipophl-blue);
+    border-radius: 2px;
+    overflow: hidden;
+    background: var(--ipophl-chev-idle-bg);
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.ipophl-chevron-step {
+    display: flex;
+    align-items: stretch;
+    gap: 10px;
+    border-right: 1px solid var(--ipophl-border);
+    background: var(--ipophl-chev-idle-bg);
+    color: var(--ipophl-chev-idle-txt);
+    min-width: 0;
+}
+
+.ipophl-chevron-step:last-child {
+    border-right: none;
+}
+
+.ipophl-chevron-num {
+    flex: 0 0 42px;
+    width: 42px;
+    height: 44px;
+    min-height: 44px;
+    background: var(--ipophl-chev-idle-num);
+    color: #FFFFFF;
+    font-weight: 800;
+    font-size: 16px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding-right: 6px;
+    clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 0 100%);
+}
+
+.ipophl-chevron-body {
+    padding: 6px 8px 6px 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+}
+
+.ipophl-chevron-title {
+    font-size: 12.5px;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.ipophl-chevron-sub {
+    display: none;
+}
+
+.ipophl-chevron-step.is-active {
+    background: var(--ipophl-chev-active);
+    color: #FFFFFF;
+}
+.ipophl-chevron-step.is-active .ipophl-chevron-num {
+    background: var(--ipophl-chev-active-tip);
+}
+.ipophl-chevron-step.is-done {
+    background: var(--ipophl-chev-done);
+    color: var(--ipophl-ink-blue);
+}
+.ipophl-chevron-step.is-done .ipophl-chevron-num {
+    background: var(--ipophl-chev-done-tip);
+}
+.ipophl-chevron-step.is-warn {
+    background: #FFF4E5;
+    color: #9A4E00;
+}
+.ipophl-chevron-step.is-warn .ipophl-chevron-num {
+    background: #F29120;
+}
+.ipophl-chevron-step.is-danger {
+    background: #FEE2E2;
+    color: #991B1B;
+}
+.ipophl-chevron-step.is-danger .ipophl-chevron-num {
+    background: #B91C1C;
+}
+
+/* Landing Page 5-Step Process */
+.pub-process-list {
+    display: grid !important;
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+    gap: 0 !important;
+    padding: 0 !important;
+    border: 1.5px solid var(--ipophl-blue) !important;
+    border-radius: 2px !important;
+    overflow: hidden;
+    background: #FFFFFF !important;
+}
+
+.pub-process-step {
+    border: none !important;
+    border-right: 1.5px solid var(--ipophl-border) !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    background: #FFFFFF !important;
+}
+
+.pub-process-step:last-child {
+    border-right: none !important;
+}
+
+.pub-process-step .pub-step-num {
+    width: 100% !important;
+    height: 40px !important;
+    border-radius: 0 !important;
+    background: #EEF2F5 !important;
+    color: #4A6B8C !important;
+    font-size: 14px !important;
+    font-weight: 800 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    padding: 0 16px !important;
+    border-bottom: 1.5px solid var(--ipophl-border);
+}
+
+.pub-process-step:first-child .pub-step-num {
+    background: #005B96 !important;
+    color: #FFFFFF !important;
+}
+
+.pub-process-step h3 {
+    padding: 16px 16px 6px !important;
+    margin: 0 !important;
+    font-size: 14px !important;
+}
+
+.pub-process-step p {
+    padding: 0 16px 18px !important;
+    margin: 0 !important;
+    font-size: 12.5px !important;
+}
+
+/* =================================================================
+   6. RESPONSIVE CHEVRON TRACKER RULES
+   ================================================================= */
+@media (max-width: 900px) {
+    .pub-process-list,
+    .pipeline-card .pipeline-track,
+    .ipophl-chevron-track {
+        grid-template-columns: 1fr !important;
+    }
+    .pub-process-step,
+    .pipeline-card .pipeline-step,
+    .ipophl-chevron-step {
+        border-right: none !important;
+        border-bottom: 1px solid var(--ipophl-border) !important;
+    }
+    .pub-process-step:last-child,
+    .pipeline-card .pipeline-step:last-child,
+    .ipophl-chevron-step:last-child {
+        border-bottom: none !important;
+    }
+}
+
+@media (max-width: 640px) {
+    .wiz-dialog.is-sheet .wiz-stepper,
+    .reg-progress-head .reg-stepper,
+    .prov-progress-header .prov-stepper {
+        flex-wrap: wrap !important;
+    }
+    .wiz-dialog.is-sheet .wiz-step-item,
+    .reg-progress-head .reg-step-item,
+    .prov-progress-header .prov-stepper-item {
+        flex: 1 1 50% !important;
+        border-bottom: 1px solid var(--ipophl-border) !important;
+    }
+    .wiz-dialog.is-sheet .wiz-step-label {
+        display: flex !important;
+        font-size: 11px !important;
+    }
+    .wiz-dialog.is-sheet .wiz-step-btn {
+        justify-content: flex-start !important;
+        padding: 0 6px 0 0 !important;
+    }
+}

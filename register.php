@@ -134,6 +134,8 @@ $pwaVer   = @filemtime(__DIR__ . '/assets/css/pwa.css') ?: time();
     <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/auth.css?v=<?= $authVer ?>">
     <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/dark_theme.css?v=<?= $darkVer ?>">
     <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/pwa.css?v=<?= $pwaVer ?>">
+    <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/ipophl_theme.css?v=<?= @filemtime(__DIR__ . '/assets/css/ipophl_theme.css') ?: time() ?>">
+    <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/institutional_forms.css?v=<?= @filemtime(__DIR__ . '/assets/css/institutional_forms.css') ?: time() ?>">
     <script src="<?= BASE_URL ?>assets/vendor/lucide.min.js?v=<?= @filemtime(__DIR__ . '/assets/vendor/lucide.min.js') ?: '1' ?>" defer></script>
 </head>
 <body class="auth-body auth-reg-gov">
@@ -476,12 +478,10 @@ $pwaVer   = @filemtime(__DIR__ . '/assets/css/pwa.css') ?: time();
                     <div class="auth-two-col">
                         <div class="auth-field">
                             <label class="auth-field-label" for="applicant_type">
-                                Applicant type <span class="required-mark" aria-hidden="true">*</span>
+                                Account role <span class="required-mark" aria-hidden="true">*</span>
                             </label>
                             <select class="auth-field-input" id="applicant_type" name="applicant_type" required>
-                                <?php foreach ($typeOptions as $type): ?>
-                                    <option value="<?= clean($type) ?>" <?= $selectedType === $type ? 'selected' : '' ?>><?= clean($type) ?></option>
-                                <?php endforeach; ?>
+                                <option value="Applicant" selected>Applicant</option>
                             </select>
                             <div class="reg-field-err" data-reg-err="applicant_type" role="alert"></div>
                         </div>

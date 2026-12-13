@@ -602,7 +602,7 @@ $sStatus = ['next' => 'status_asc', 'aria' => $sortKey === 'status_asc' ? 'ascen
                             <?php endif; ?>
                         </td>
                         <td>
-                            <span class="badge badge-secondary"><?= clean($a['applicant_type'] ?: 'Applicant') ?></span>
+                            <span class="badge badge-role-applicant">Applicant</span>
                         </td>
                         <td>
                             <span class="badge badge-secondary"><?= clean(get_application_category_label($a)) ?></span>

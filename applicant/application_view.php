@@ -370,8 +370,11 @@ require_once __DIR__ . '/../includes/header.php';
                     <i data-lucide="award" style="width:14px;height:14px;"></i> View Certificate
                 </a>
             <?php endif; ?>
+            <a href="<?= BASE_URL ?>applicant/receipt.php?id=<?= (int) $applicationId ?>" class="btn btn-outline btn-sm" target="_blank">
+                <i data-lucide="receipt-text" style="width:14px;height:14px;"></i> Official Receipt
+            </a>
             <button type="button" onclick="window.print()" class="btn btn-outline btn-sm">
-                <i data-lucide="printer" style="width:14px;height:14px;"></i> Print
+                <i data-lucide="printer" style="width:14px;height:14px;"></i> Print Dossier
             </button>
             <a href="<?= BASE_URL ?>applicant/my_applications.php" class="btn btn-outline btn-sm">
                 <i data-lucide="list" style="width:14px;height:14px;"></i> My Filings
@@ -864,5 +867,78 @@ require_once __DIR__ . '/../includes/header.php';
         </div>
     </aside>
 </div>
+
+<!-- Official Applicant Filing Receipt (print-only) -->
+<section id="applicationReceipt" class="ipo-filing-receipt" aria-label="Official application filing receipt">
+    <div class="ipo-receipt-head">
+        <img src="<?= BASE_URL ?>assets/images/zppsu_ipo_logo.png" alt="ZPPSU IPO seal" width="72" height="72">
+        <div>
+            <p>ZAMBOANGA PENINSULA POLYTECHNIC STATE UNIVERSITY</p>
+            <h2>Intellectual Property Office</h2>
+            <span>OFFICIAL APPLICATION FILING RECEIPT</span>
+        </div>
+    </div>
+
+    <div class="ipo-receipt-code-row">
+        <div>
+            <span>Application Tracking Code</span>
+            <strong><?= clean($code) ?></strong>
+        </div>
+        <div>
+            <span>Date Submitted</span>
+            <strong><?= format_date($application['submitted_at'], 'F d, Y') ?></strong>
+        </div>
+        <div>
+            <span>Current Status</span>
+            <strong><?= clean(status_label($st)) ?></strong>
+        </div>
+    </div>
+
+    <table class="ipo-receipt-table">
+        <tbody>
+            <tr><th>Applicant</th><td><?= clean($ownerName) ?></td></tr>
+            <tr><th>Office / Department</th><td><?= clean($academicUnit) ?></td></tr>
+            <tr><th>IP Category</th><td><?= clean($categoryLabel) ?></td></tr>
+            <tr><th>Application Title</th><td><?= clean($application['title']) ?></td></tr>
+            <?php if (!empty($coAuthorsList)): ?>
+            <tr><th>Co-Author(s)</th><td><?= clean(is_array($coAuthorsList) ? implode(', ', $coAuthorsList) : (string) $coAuthorsList) ?></td></tr>
+            <?php endif; ?>
+            <tr><th>Submitted Documents</th><td><?= count($docRows) ?> <?= count($docRows) === 1 ? 'file' : 'files' ?> attached</td></tr>
+        </tbody>
+    </table>
+
+    <div class="ipo-receipt-progress" aria-label="Application filing status">
+        <?php
+        $receiptSteps = [
+            ['Submitted', $step1Class !== 'upcoming'],
+            ['Technical Review', in_array($step2Class, ['completed', 'active', 'success', 'danger'], true)],
+            ['Final Sign-Off', in_array($step3Class, ['completed', 'active', 'success', 'danger'], true)],
+            ['Determination', in_array($step4Class, ['success', 'danger'], true)],
+        ];
+        foreach ($receiptSteps as $index => $step):
+            $done = (bool) $step[1];
+        ?>
+        <div class="ipo-receipt-step <?= $done ? 'is-complete' : '' ?>">
+            <span><?= $index + 1 ?></span>
+            <strong><?= clean($step[0]) ?></strong>
+        </div>
+        <?php endforeach; ?>
+    </div>
+
+    <p class="ipo-receipt-note">
+        This receipt acknowledges filing with the ZPPSU Intellectual Property Office. It is not a certificate of registration or a determination of protectability.
+        Keep this document and use the tracking code for follow-up and portal inquiries.
+    </p>
+    <div class="ipo-receipt-foot">
+        <span>Receipt generated: <?= format_date(date('Y-m-d H:i:s'), 'F d, Y · h:i A') ?></span>
+        <span>System Ref: <?= clean($code) ?></span>
+    </div>
+</section>
+
+<script>
+function printApplicationReceipt() {
+    window.open('<?= BASE_URL ?>applicant/receipt.php?id=<?= (int) $applicationId ?>&print=1', '_blank');
+}
+</script>
 
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>

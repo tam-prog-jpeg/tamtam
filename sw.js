@@ -35,6 +35,7 @@ const OPTIONAL_SHELL_ASSETS = [
     './assets/images/zppsu_ipo_logo.png',
     './assets/images/zppsu_wordmark.png',
     './assets/css/pwa.css',
+    './assets/css/ipophl_theme.css',
     './assets/js/pwa.js'
 ];
 

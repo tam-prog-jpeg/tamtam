@@ -118,6 +118,9 @@ require_once __DIR__ . '/../includes/header.php';
         </div>
 
         <div class="dossier-header-actions no-print">
+            <a href="<?= BASE_URL ?>applicant/receipt.php?id=<?= (int) $applicationId ?>" class="btn btn-outline btn-sm" target="_blank">
+                <i data-lucide="file-text" aria-hidden="true" style="width:14px;height:14px;"></i> Application Form
+            </a>
             <button type="button" onclick="window.print()" class="btn btn-outline btn-sm">
                 <i data-lucide="printer" aria-hidden="true" style="width:14px;height:14px;"></i> Print Docket
             </button>
@@ -146,6 +149,8 @@ require_once __DIR__ . '/../includes/header.php';
         </div>
     </dl>
 </section>
+
+<?= render_ipophl_workflow_tracker((string) ($application['status'] ?? 'under_review')) ?>
 
 <!-- Mobile / Tablet Jump Bar -->
 <nav class="dossier-mobile-toc no-print" data-dossier-toc aria-label="Docket sections">
@@ -339,11 +344,10 @@ require_once __DIR__ . '/../includes/header.php';
                             $previewType = $isPdf ? 'pdf' : $fExt;
                             $displayName = $isLegacyDocx ? (preg_replace('/\.docx$/i', '', (string) $doc['file_name']) . '.pdf') : (string) $doc['file_name'];
                             $viewUrl = document_view_url($doc['document_id'], false);
-                            $dlUrl   = document_view_url($doc['document_id'], true);
                         ?>
                         <tr>
                             <td>
-                                <button type="button" class="doc-preview-link" data-doc-preview data-doc-group="eval_docs" data-doc-url="<?= clean($viewUrl) ?>" data-doc-download="<?= clean($dlUrl) ?>" data-doc-type="<?= clean($previewType) ?>" data-doc-name="<?= clean($displayName) ?>">
+                                <button type="button" class="doc-preview-link" data-doc-preview data-doc-group="eval_docs" data-doc-url="<?= clean($viewUrl) ?>" data-doc-type="<?= clean($previewType) ?>" data-doc-name="<?= clean($displayName) ?>">
                                     <i data-lucide="<?= $isPdf ? 'file-text' : 'file-warning' ?>" style="width:15px;height:15px;flex-shrink:0;"></i>
                                     <span><?= clean($displayName) ?></span>
                                 </button>
@@ -360,12 +364,9 @@ require_once __DIR__ . '/../includes/header.php';
                             <td class="tabular" style="font-family:var(--font-mono);font-size:11.5px;color:var(--color-text-muted);"><?= format_date($doc['uploaded_at'], 'M d, Y') ?></td>
                             <td style="text-align:right;" class="no-print">
                                 <div style="display:inline-flex;gap:6px;">
-                                    <button type="button" class="btn btn-primary btn-sm" data-doc-preview data-doc-group="eval_docs" data-doc-url="<?= clean($viewUrl) ?>" data-doc-download="<?= clean($dlUrl) ?>" data-doc-type="<?= clean($previewType) ?>" data-doc-name="<?= clean($displayName) ?>" title="Read inline without downloading">
+                                    <button type="button" class="btn btn-primary btn-sm" data-doc-preview data-doc-group="eval_docs" data-doc-url="<?= clean($viewUrl) ?>" data-doc-type="<?= clean($previewType) ?>" data-doc-name="<?= clean($displayName) ?>" title="View inline only (downloads disabled for copyright protection)">
                                         <i data-lucide="eye" style="width:13px;height:13px;"></i> Preview
                                     </button>
-                                    <a class="btn btn-outline btn-sm" href="<?= clean($dlUrl) ?>" download title="Download File" aria-label="Download <?= clean($doc['file_name']) ?>">
-                                        <i data-lucide="download" style="width:13px;height:13px;"></i>
-                                    </a>
                                 </div>
                             </td>
                         </tr>

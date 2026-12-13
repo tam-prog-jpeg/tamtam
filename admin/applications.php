@@ -519,7 +519,7 @@ require_once __DIR__ . '/../includes/header.php';
                         <?php endif; ?>
                     </td>
                     <td>
-                        <span class="badge badge-secondary"><?= clean($a['applicant_type'] ?: 'Applicant') ?></span>
+                        <span class="badge badge-role-applicant">Applicant</span>
                     </td>
                     <td>
                         <span class="badge badge-secondary" style="font-size:11px;">

@@ -72,6 +72,13 @@ if (!$authorized) {
     die('You are not authorized to access this document.');
 }
 
+// Copyright protection: Technical Evaluators may inspect inline only and cannot download files
+if ($role === ROLE_EVALUATOR && $forceDownload) {
+    log_audit($conn, $uid ?: null, 'download_blocked', "Blocked download attempt by Technical Evaluator on document #{$docId} (copyright protection)");
+    http_response_code(403);
+    die('Document downloads are disabled for Technical Evaluators to protect applicant copyright.');
+}
+
 $uploadRoot = realpath(UPLOAD_DIR);
 $candidate  = realpath(__DIR__ . '/../' . ltrim((string) $doc['file_path'], '/\\'));
 

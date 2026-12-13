@@ -1877,3 +1877,63 @@ function handle_profile_avatar_post(mysqli $conn, int $userId, string $roleLabel
     set_flash('success', 'Profile picture updated successfully.');
     redirect($redirectPath);
 }
+
+/**
+ * Render an IPOPHL-style 4-stage chevron progress tracker for Admin & Evaluator dossier views.
+ */
+function render_ipophl_workflow_tracker(string $status): string
+{
+    $st = strtolower(trim($status));
+    $stages = [
+        ['1', 'Intake Screening', 'Staff formality check', ''],
+        ['2', 'Technical Review', 'Evaluator examination', ''],
+        ['3', 'Executive Sign-Off', 'IPO Director review', ''],
+        ['4', 'Determination', 'Registry finalization', ''],
+    ];
+
+    if ($st === 'pending') {
+        $stages[0][3] = 'is-active';
+    } elseif ($st === 'returned') {
+        $stages[0][3] = 'is-warn';
+        $stages[0][2] = 'Returned for revision';
+    } elseif ($st === 'under_review') {
+        $stages[0][3] = 'is-done';
+        $stages[1][3] = 'is-active';
+    } elseif ($st === 'evaluated') {
+        $stages[0][3] = 'is-done';
+        $stages[1][3] = 'is-done';
+        $stages[2][3] = 'is-active';
+    } elseif ($st === 'approved') {
+        $stages[0][3] = 'is-done';
+        $stages[1][3] = 'is-done';
+        $stages[2][3] = 'is-done';
+        $stages[3][3] = 'is-done';
+        $stages[3][2] = 'Approved & Registered';
+    } elseif ($st === 'rejected') {
+        $stages[0][3] = 'is-done';
+        $stages[1][3] = 'is-done';
+        $stages[2][3] = 'is-done';
+        $stages[3][3] = 'is-danger';
+        $stages[3][2] = 'Disqualified / Rejected';
+    }
+
+    $badgeHtml = '<span class="badge ' . status_badge_class($st) . '">' . clean(status_label($st)) . '</span>';
+    $itemsHtml = '';
+    foreach ($stages as [$num, $title, $sub, $cls]) {
+        $itemsHtml .= '<li class="ipophl-chevron-step ' . $cls . '">'
+            . '<span class="ipophl-chevron-num" aria-hidden="true">' . clean($num) . '</span>'
+            . '<div class="ipophl-chevron-body">'
+            . '<span class="ipophl-chevron-title">' . clean($title) . '</span>'
+            . '<span class="ipophl-chevron-sub">' . clean($sub) . '</span>'
+            . '</div>'
+            . '</li>';
+    }
+
+    return '<section class="ipophl-chevron-card no-print" aria-label="Application workflow progress">'
+        . '<div class="ipophl-chevron-head">'
+        . '<h3>Application Progress Tracker</h3>'
+        . $badgeHtml
+        . '</div>'
+        . '<ol class="ipophl-chevron-track">' . $itemsHtml . '</ol>'
+        . '</section>';
+}

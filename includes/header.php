@@ -44,6 +44,8 @@
     <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/dark_theme.css?v=<?= @filemtime(__DIR__ . '/../assets/css/dark_theme.css') ?: time() ?>">
     <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/quick_tour.css?v=<?= @filemtime(__DIR__ . '/../assets/css/quick_tour.css') ?: time() ?>">
     <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/pwa.css?v=<?= @filemtime(__DIR__ . '/../assets/css/pwa.css') ?: time() ?>">
+    <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/ipophl_theme.css?v=<?= @filemtime(__DIR__ . '/../assets/css/ipophl_theme.css') ?: time() ?>">
+    <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/institutional_forms.css?v=<?= @filemtime(__DIR__ . '/../assets/css/institutional_forms.css') ?: time() ?>">
     <?php if (!empty($extraStyles)): foreach ($extraStyles as $style): ?>
     <link rel="stylesheet" href="<?= BASE_URL . $style ?>?v=<?= @filemtime(__DIR__ . '/../' . $style) ?: time() ?>">
     <?php endforeach; endif; ?>
@@ -51,7 +53,7 @@
     <!-- Lucide Outline Icons (self-hosted pinned build — zero external CDN risk) -->
     <script src="<?= BASE_URL ?>assets/vendor/lucide.min.js?v=<?= @filemtime(__DIR__ . '/../assets/vendor/lucide.min.js') ?: '1' ?>"></script>
 </head>
-<body>
+<body data-app-role="<?= clean(normalize_role_name($_SESSION['role_name'] ?? '')) ?>">
 <a href="#main-content" class="skip-link">Skip to main content</a>
 <?php
 $__shellRole = normalize_role_name($_SESSION['role_name'] ?? '');
